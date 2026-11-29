@@ -1,4 +1,4 @@
-import Avatar from "../Avatar";
+import Avatar from "../globalcomp/Avatar";
 
 function CallingOverlay({
     selectedUser,
@@ -17,7 +17,6 @@ function CallingOverlay({
                     name={displayName || selectedUser}
                     className="call-avatar"
                     size={80}
-                    fallback="👤"
                 />
 
                 <h2>

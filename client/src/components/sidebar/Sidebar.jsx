@@ -1,20 +1,15 @@
-import ProfileMenu from "./ProfileMenu";
 import UserSearch from "./UserSearch";
 import UserList from "./UserList";
 
 const TABS = ["online", "meet", "discover", "requests"];
 
 function Sidebar({
-    user,activeTab,setActiveTab,users,selectedUser,
+    activeTab,setActiveTab,users,selectedUser,
     onSelectUser,searchText,setSearchText,lastMessages,unreadCounts,
     typingUsers,onAction,onScrollEnd,loading,error,pendingCount
 }) {
     return (
         <aside className="chat-sidebar">
-
-            <ProfileMenu
-                user={user}
-            />
 
             <div className="connection-tabs" role="tablist" aria-label="People">
                 {TABS.map((tab) =>

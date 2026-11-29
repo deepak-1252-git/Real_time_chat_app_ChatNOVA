@@ -1,6 +1,6 @@
-import Avatar from "./Avatar";
+import Avatar from "../globalcomp/Avatar";
 import { ArrowLeftIcon } from "lucide-react"
-import FormatLastSeen from "./LastSeen";
+import FormatLastSeen from "../globalcomp/LastSeen";
 
 function ChatHeader({
     headerUsername,

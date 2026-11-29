@@ -1,5 +1,5 @@
 import { useEffect, useState } from "react";
-import Avatar from "./Avatar";
+import Avatar from "../globalcomp/Avatar";
 
 function ProfileModal({ onClose, user: fallbackUser, onProfileUpdated }) {
     const [profile, setProfile] = useState(fallbackUser || null);

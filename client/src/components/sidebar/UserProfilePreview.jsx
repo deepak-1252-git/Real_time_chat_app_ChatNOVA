@@ -1,0 +1,114 @@
+import { useEffect } from "react";
+import { createPortal } from "react-dom";
+import { X, MessageCircle, UserRound, Clock, User2 } from "lucide-react";
+import Avatar from "../globalcomp/Avatar";
+import FormatLastSeen from "../globalcomp/LastSeen";
+
+function UserProfilePreview({
+    user,
+    isOnline,
+    onClose,
+    onMessage,
+    onViewProfile
+}) {
+    useEffect(() => {
+        const handleEscape = (event) => {
+            if (event.key === "Escape") onClose();
+        };
+
+        document.addEventListener("keydown", handleEscape);
+        document.body.style.overflow = "hidden";
+
+        return () => {
+            document.removeEventListener("keydown", handleEscape);
+            document.body.style.overflow = "";
+        };
+    }, [onClose]);
+
+    if (!user) return null;
+
+    return createPortal(
+        <div className="profile-modal-backdrop" onClick={onClose}>
+
+            <div
+                className="profile-modal"
+                role="dialog"
+                aria-modal="true"
+                aria-label={`${user.username}'s profile`}
+                onClick={(e) => e.stopPropagation()}
+            >
+
+                <button
+                    className="profile-modal-close"
+                    onClick={onClose}
+                    aria-label="Close profile"
+                >
+                    <X size={21} />
+                </button>
+
+
+                <div className="profile-cover">
+                    <div className="profile-cover-overlay" />
+                </div>
+
+                <div className="profile-main">
+
+                    <div className="profile-avatar-wrapper">
+                        <Avatar
+                            src={user.profilePicture}
+                            name={user.username}
+                            size={112}
+                            className="profile-large-avatar"
+                            isOnline={isOnline}
+                        />
+                    </div>
+
+                    <h2 className="profile-username">
+                        {user.username}
+                    </h2>
+
+                    {user.bio && (
+                        <p className="profile-bio">{user.bio}</p>
+                    )}
+
+                    {!isOnline && user.lastSeen && (
+                        <p className="profile-last-seen">
+                            <Clock size={14} />
+                            {FormatLastSeen(user.lastSeen)}
+                        </p>
+                    )}
+
+                    {/* Actions */}
+                    <div className="profile-actions">
+
+                        <button
+                            className="profile-action-primary"
+                            onClick={() => {
+                                onClose();
+                                onMessage?.();
+                            }}
+                        >
+                            <MessageCircle size={17} />
+                            Message
+                        </button>
+
+                        <button
+                            className="profile-action-secondary"
+                            onClick={() => onViewProfile(user)}
+                        >
+                            <UserRound size={17} />
+                            View Profile
+                        </button>
+
+                    </div>
+
+                </div>
+
+            </div>
+
+        </div>,
+        document.body
+    );
+}
+
+export default UserProfilePreview;

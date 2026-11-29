@@ -1,4 +1,4 @@
-import Avatar from "../Avatar";
+import Avatar from "../globalcomp/Avatar";
 
 function IncomingCallOverlay({
     caller,
@@ -18,7 +18,6 @@ function IncomingCallOverlay({
                     name={displayName || caller}
                     className="call-avatar"
                     size={80}
-                    fallback="👤"
                 />
 
                 <h2>

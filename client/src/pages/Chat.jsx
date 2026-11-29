@@ -3,13 +3,21 @@ import useWebRTC from "../hooks/useWebRTC";
 import useConnections from "../hooks/useConnections";
 import useDiscoverUsers from "../hooks/useDiscoverUsers";
 
-import Sidebar from "../components/chat/Sidebar";
+import ProfileMenu from "../components/profilemenu/ProfileMenu";
+import Sidebar from "../components/sidebar/Sidebar";
 import ChatWindow from "../components/chat/ChatWindow";
-import CallingOverlay from "../components/chat/calls/CallingOverlay";
-import IncomingCallOverlay from "../components/chat/calls/IncomingCallOverlay";
-import ConnectedCallOverlay from "../components/chat/calls/ConnectedCallOverlay";
-import VideoCall from "../components/chat/calls/VideoCall";
+import CallingOverlay from "../components/calls/CallingOverlay";
+import IncomingCallOverlay from "../components/calls/IncomingCallOverlay";
+import ConnectedCallOverlay from "../components/calls/ConnectedCallOverlay";
+import VideoCall from "../components/calls/VideoCall";
+
 import "../styles/chat.css";
+import "../styles/profilemenu.css";
+import "../styles/sidebar.css";
+import "../styles/calls.css";
+import "../styles/globalcom.css";
+import "../styles/variables.css";
+
 import { playNotificationSound } from "../utils/notificationSounds";
 
 
@@ -1000,8 +1008,12 @@ function Chat() {
     return (
         <div className={`chat-page ${showChat ? "mobile-chat-open" : "mobile-sidebar-open"}`}>
 
-            <Sidebar
+            
+            <ProfileMenu
                 user={user}
+            />
+
+            <Sidebar
                 activeTab={activeTab}
                 setActiveTab={(tab) => { setActiveTab(tab); setActionError(""); }}
                 users={sidebarUsers}

@@ -1,4 +1,4 @@
-import Avatar from "../Avatar";
+import Avatar from "../globalcomp/Avatar";
 
 function ConnectedCallOverlay({
     caller,
@@ -20,7 +20,6 @@ function ConnectedCallOverlay({
                     name={displayName || caller || selectedUser}
                     className="call-avatar"
                     size={80}
-                    fallback={callType === "video" ? "📹" : "🎙️"}
                 />
 
                 <h2>

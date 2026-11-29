@@ -1,0 +1,713 @@
+.profile-menu h2 {
+    margin: 0;
+}
+
+.profile-info {
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+
+    gap: 10px;
+}
+
+.profile-info .status-dot,
+.profile-modal .status-dot {
+    display: none;
+}
+
+.profile-avatar {
+    width: 42px;
+    height: 42px;
+
+    display: flex;
+    align-items: center;
+    justify-content: center;
+
+    border-radius: 50%;
+
+    background: #e5e7eb;
+}
+
+.profile-info h2 {
+    margin: 0;
+    font-size: 12px;
+}
+
+.profile-dropdown button {
+    width: 100%;
+    padding: 10px;
+    display: flex;
+    border: none;
+    background: transparent;
+    border-radius: 50%;
+    cursor: pointer;
+    margin: 15px 0;
+}
+
+.menu-button:hover {
+    background: #f1f5f9;
+}
+
+.logout-button:hover {
+    background: #dc2626;
+}
+
+/* -------------------------------- */
+.profile-bio-value {
+    display: flex;
+    align-items: flex-start;
+    justify-content: space-between;
+    gap: 12px;
+}
+
+.profile-bio-value strong {
+    font-weight: 500;
+    line-height: 1.5;
+    white-space: pre-wrap;
+}
+
+.profile-bio-value button {
+    flex: 0 0 auto;
+    border: 0;
+    background: transparent;
+    color: #2563eb;
+    font-weight: 600;
+    cursor: pointer;
+}
+
+.profile-bio-form {
+    display: grid;
+    gap: 8px;
+}
+
+.profile-bio-form textarea {
+    width: 100%;
+    resize: vertical;
+    box-sizing: border-box;
+    padding: 10px 12px;
+    border: 1px solid #cbd5e1;
+    border-radius: 9px;
+    background: #fff;
+    color: #172033;
+    font: inherit;
+}
+
+.profile-bio-footer {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 10px;
+}
+
+.profile-bio-footer small {
+    color: #64748b;
+}
+
+/* Profile modal */
+.profile-avatar {
+    object-fit: cover;
+    flex-shrink: 0;
+}
+
+.profile-modal-backdrop {
+    position: fixed;
+    inset: 0;
+    z-index: 1000;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    padding: 20px;
+    background: rgba(15, 23, 42, 0.55);
+}
+
+.profile-modal {
+    width: min(100%, 430px);
+    max-height: 95%;
+    padding: 24px;
+    border-radius: 16px;
+    background: #fff;
+    color: #172033;
+    box-shadow: 0 24px 70px rgba(0, 0, 0, 0.25);
+
+    overflow-y: auto;
+    scrollbar-width: none;
+}
+
+.profile-modal-heading {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    margin-bottom: 22px;
+}
+
+.profile-modal-heading h2 {
+    margin: 0;
+    font-size: 20px;
+}
+
+.profile-modal-close {
+    position: absolute;
+    top: 15px;
+    right: 15px;
+    z-index: 5;
+    width: 36px;
+    height: 36px;
+    display: grid;
+    place-items: center;
+    border: none;
+    border-radius: 50%;
+    color: white;
+    background: rgba(0, 0, 0, 0.45);
+    cursor: pointer;
+}
+
+.profile-modal-close:hover {
+    background: rgba(255, 255, 255, 0.2);
+}
+
+.profile-modal-user {
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    gap: 7px;
+    padding: 4px 0 22px;
+}
+
+.profile-modal-avatar {
+    width: 88px;
+    height: 88px;
+    border-radius: 50%;
+    object-fit: cover;
+}
+
+.profile-modal-avatar-fallback {
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    background: #e2e8f0;
+    font-size: 38px;
+}
+
+.profile-modal-user h3 {
+    margin: 5px 0 0;
+    font-size: 19px;
+}
+
+.profile-status {
+    color: #64748b;
+    font-size: 13px;
+    text-transform: capitalize;
+}
+
+.profile-status.is-online {
+    color: #16a34a;
+}
+
+.profile-details {
+    border-top: 1px solid #e2e8f0;
+}
+
+.profile-details>div {
+    display: flex;
+    flex-direction: column;
+    gap: 5px;
+    padding: 13px 2px;
+    border-bottom: 1px solid #e2e8f0;
+}
+
+.profile-details span {
+    color: #64748b;
+    font-size: 12px;
+}
+
+.profile-details strong {
+    overflow-wrap: anywhere;
+    font-size: 14px;
+    font-weight: 600;
+}
+
+.profile-modal-message,
+.profile-modal-error {
+    text-align: center;
+    padding: 20px 0;
+}
+
+.profile-modal-error {
+    color: #dc2626;
+}
+
+.profile-dropdown button:focus-visible,
+.profile-menu-button:focus-visible,
+.profile-modal button:focus-visible {
+    outline: 2px solid #0f766e;
+    outline-offset: 2px;
+}
+
+
+/* Username editing in profile modal */
+.profile-username-value {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 12px;
+}
+
+.profile-username-value button,
+.profile-edit-actions button {
+    border: 0;
+    border-radius: 7px;
+    padding: 7px 12px;
+    background: #0f766e;
+    color: #fff;
+    font: inherit;
+    font-size: 13px;
+    cursor: pointer;
+}
+
+.profile-edit-form {
+    width: 100%;
+    display: grid;
+    gap: 9px;
+}
+
+.profile-edit-form input {
+    width: 100%;
+    box-sizing: border-box;
+    padding: 10px 12px;
+    border: 1px solid #cbd5e1;
+    border-radius: 8px;
+    color: #172033;
+    background: #fff;
+    font: inherit;
+}
+
+.profile-edit-actions {
+    display: flex;
+    gap: 8px;
+}
+
+.profile-edit-actions button[type="button"] {
+    background: #e2e8f0;
+    color: #334155;
+}
+
+.profile-edit-actions button:disabled {
+    opacity: .6;
+    cursor: wait;
+}
+
+/* Profile picture upload */
+.profile-avatar-change {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    margin-top: 4px;
+    padding: 7px 11px;
+    border: 1px solid #cbd5e1;
+    border-radius: 8px;
+    color: #0f766e;
+    background: #f8fafc;
+    font-size: 12px;
+    font-weight: 600;
+    cursor: pointer;
+}
+
+.profile-avatar-change input {
+    display: none;
+}
+
+.profile-avatar-actions {
+    width: 100%;
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    justify-content: center;
+    gap: 8px;
+    margin-top: 5px;
+}
+
+.profile-avatar-actions span {
+    max-width: 100%;
+    overflow-wrap: anywhere;
+    color: #64748b;
+    font-size: 11px;
+}
+
+.profile-avatar-actions button {
+    border: 0;
+    border-radius: 7px;
+    padding: 7px 10px;
+    color: #fff;
+    background: #0f766e;
+    font: inherit;
+    font-size: 12px;
+    cursor: pointer;
+}
+
+.profile-avatar-actions button:last-child {
+    color: #334155;
+    background: #e2e8f0;
+}
+
+.profile-avatar-actions button:disabled {
+    opacity: .6;
+    cursor: wait;
+}
+
+
+/* Settings modal */
+.settings-modal {
+    width: min(100%, 500px);
+}
+
+.settings-options {
+    display: grid;
+    gap: 0;
+}
+
+.settings-option {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 18px;
+    padding: 17px 2px;
+    border-bottom: 1px solid #e2e8f0;
+}
+
+.settings-option>div {
+    display: grid;
+    gap: 5px;
+}
+
+.settings-option strong {
+    color: #172033;
+    font-size: 14px;
+}
+
+.settings-option span {
+    color: #64748b;
+    font-size: 12px;
+    line-height: 1.45;
+}
+
+.settings-switch {
+    position: relative;
+    display: flex;
+    align-items: center;
+    width: 46px;
+    height: 26px;
+    flex: 0 0 auto;
+    border: 0;
+    border-radius: 5px;
+    padding: 3px;
+    background: #cbd5e1;
+    cursor: pointer;
+    transition: background .18s ease;
+}
+
+.settings-switch span {
+    display: flex;
+    align-items: center;
+    justify-content: center;
+
+    width: 20px;
+    height: 20px;
+    border-radius: 50%;
+    background: #fff;
+    transition: transform .18s ease;
+}
+
+.settings-switch.is-on {
+    background: #0f766e;
+}
+
+.settings-switch.is-on span {
+    transform: translateX(20px);
+}
+
+.settings-switch:disabled,
+.settings-option select:disabled {
+    opacity: .55;
+    cursor: wait;
+}
+
+.settings-saving,
+.settings-success {
+    text-align: center;
+    margin: 12px 0 0;
+    font-size: 13px;
+}
+
+.settings-saving {
+    color: #64748b;
+}
+
+.settings-success {
+    color: #15803d;
+}
+
+
+
+/* Notification tone selector and preview */
+.settings-sound-option {
+    align-items: flex-start;
+}
+
+.settings-sound-controls {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    flex: 0 0 auto;
+}
+
+.settings-preview-button {
+    border: 1px solid #cbd5e1;
+    border-radius: 8px;
+    padding: 8px 10px;
+    background: #f8fafc;
+    color: #334155;
+    font: inherit;
+    font-size: 12px;
+    font-weight: 600;
+    cursor: pointer;
+    white-space: nowrap;
+}
+
+.settings-preview-button:hover {
+    background: #e2e8f0;
+}
+
+/* Compact security row inside Settings */
+.settings-security-section {
+    padding-top: 20px;
+    margin-top: 4px;
+}
+
+.settings-password-heading {
+    display: grid;
+    gap: 5px;
+    margin-bottom: 12px;
+}
+
+.settings-password-heading strong {
+    color: #172033;
+    font-size: 14px;
+}
+
+.settings-password-heading span {
+    color: #64748b;
+    font-size: 12px;
+    line-height: 1.45;
+}
+
+.settings-password-card {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 16px;
+    padding: 14px;
+    margin: 10px auto;
+    border: 1px solid #e2e8f0;
+    border-radius: 10px;
+    background: #f8fafc;
+}
+
+.settings-password-card-copy {
+    display: grid;
+    gap: 5px;
+}
+
+.settings-password-card-copy strong {
+    color: #172033;
+    font-size: 13px;
+}
+
+.settings-password-card-copy span {
+    color: #64748b;
+    font-size: 12px;
+    line-height: 1.4;
+}
+
+.settings-password-open {
+    flex: 0 0 auto;
+    border: 1px solid #cbd5e1;
+    border-radius: 8px;
+    padding: 9px 12px;
+    background: #fff;
+    color: #0f766e;
+    font: inherit;
+    font-size: 12px;
+    font-weight: 650;
+    cursor: pointer;
+    white-space: nowrap;
+}
+
+.settings-password-open:hover {
+    background: #f0fdfa;
+    border-color: #99f6e4;
+}
+
+.settings-password-open:disabled {
+    opacity: .55;
+    cursor: wait;
+}
+
+/* Dedicated Change Password dialog */
+.change-password-backdrop {
+    z-index: 1200;
+}
+
+.change-password-modal {
+    width: min(100%, 440px);
+    max-height: min(90vh, 680px);
+    overflow-y: auto;
+}
+
+.change-password-subtitle {
+    margin: 5px 0 0;
+    color: #64748b;
+    font-size: 12px;
+    line-height: 1.45;
+}
+
+.change-password-form {
+    display: grid;
+    gap: 14px;
+    padding-top: 8px;
+}
+
+.change-password-form>label:not(.change-password-show-toggle) {
+    display: grid;
+    gap: 6px;
+}
+
+.change-password-form label>span {
+    color: #64748b;
+    font-size: 12px;
+}
+
+.change-password-form input:not([type="checkbox"]) {
+    width: 100%;
+    box-sizing: border-box;
+    padding: 11px 12px;
+    border: 1px solid #cbd5e1;
+    border-radius: 8px;
+    background: #fff;
+    color: #172033;
+    font: inherit;
+    font-size: 13px;
+}
+
+.change-password-form input:focus {
+    outline: 2px solid #0f766e;
+    outline-offset: 1px;
+}
+
+.change-password-form input:disabled {
+    opacity: .6;
+    cursor: wait;
+}
+
+.change-password-show-toggle {
+    display: inline-flex;
+    align-items: center;
+    gap: 8px;
+    width: fit-content;
+    cursor: pointer;
+}
+
+.change-password-show-toggle input {
+    accent-color: #0f766e;
+}
+
+.change-password-actions {
+    display: flex;
+    justify-content: flex-end;
+    gap: 9px;
+    margin-top: 4px;
+}
+
+.change-password-actions button {
+    border-radius: 8px;
+    padding: 10px 14px;
+    font: inherit;
+    font-size: 13px;
+    font-weight: 600;
+    cursor: pointer;
+}
+
+.change-password-cancel {
+    border: 1px solid #cbd5e1;
+    background: #fff;
+    color: #334155;
+}
+
+.change-password-actions .settings-password-submit {
+    margin: 0;
+    justify-self: auto;
+    border: 0;
+}
+
+.change-password-actions button:disabled {
+    opacity: .6;
+    cursor: wait;
+}
+
+/* Delete account / danger zone */
+
+
+.settings-delete-open,
+.delete-account-submit {
+    flex: 0 0 auto;
+    border: 1px solid #dc2626;
+    border-radius: 8px;
+    padding: 9px 12px;
+    background: #dc2626;
+    color: #fff;
+    font: inherit;
+    font-size: 12px;
+    font-weight: 650;
+    cursor: pointer;
+    white-space: nowrap;
+}
+
+.settings-delete-open:hover,
+.delete-account-submit:hover {
+    background: #b91c1c;
+}
+
+.settings-delete-open:disabled,
+.delete-account-submit:disabled {
+    opacity: .55;
+    cursor: wait;
+}
+
+.delete-account-backdrop {
+    z-index: 1300;
+}
+
+.delete-account-modal {
+    width: min(100%, 440px);
+    max-height: min(90vh, 680px);
+    overflow-y: auto;
+}
+
+.delete-account-warning {
+    margin: 0 0 16px;
+    padding: 12px 14px;
+    border: 1px solid #fecaca;
+    border-radius: 9px;
+    background: #fef2f2;
+    color: #991b1b;
+    font-size: 13px;
+    line-height: 1.5;
+}
+
+.delete-account-warning strong {
+    display: block;
+    margin-bottom: 3px;
+}
+
+.delete-account-submit {
+    min-width: 145px;
+}

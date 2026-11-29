@@ -1,5 +1,7 @@
-import Avatar from "./Avatar";
-import FormatLastSeen from "./LastSeen"
+import { useState } from "react";
+import Avatar from "../globalcomp/Avatar";
+import FormatLastSeen from "../globalcomp/LastSeen";
+import UserProfilePreview from "./UserProfilePreview";
 
 function UserItem({
     user,
@@ -9,34 +11,50 @@ function UserItem({
     unreadCount,
     onClick,
     isTyping,
-    actions = []
+    actions = [],
+    onViewProfile
 }) {
-
+    const [showPreview, setShowPreview] = useState(false);
+ 
     const formatTime = (date) => {
-
         if (!date) {
             return "";
         }
-
         return new Date(date).toLocaleTimeString([], {
             hour: "2-digit",
             minute: "2-digit"
         });
     };
 
+    const handleAvatarClick = (event) => {
+        event.stopPropagation();
+
+        if (showPreview) {
+            setShowPreview(false);
+            return;
+        }
+ 
+        setShowPreview(true);
+    };
+
     return (
         <div className={`user-item ${isSelected ? "selected" : ""} ${onClick ? "user-item-clickable" : ""}`}
             onClick={onClick}>
-            <Avatar
-                src={user.profilePicture}
-                name={user.username}
-                className="user-avatar"
-                size={45}
-                isOnline={isOnline}
-            />
+            <button
+                type="button"
+                className="user-avatar-trigger"
+                onClick={handleAvatarClick}
+                aria-label={`View ${user.username}'s profile preview`}
+            >
+                <Avatar
+                    src={user.profilePicture}
+                    name={user.username}
+                    className="user-avatar"
+                    size={45}
+                    isOnline={isOnline}
+                />
+            </button>
             <div className="user-info">
-                {/* {actions.map((item) => {
-                    item.label === "connected" && */}
 
                 <div className="user-top-row">
                     <h4>{user.username}</h4>
@@ -69,8 +87,6 @@ function UserItem({
 
                 </div>
 
-
-
                 {
                     actions.length > 0 && <div className="connection-actions">
                         {actions.map((action, index) =>
@@ -85,6 +101,16 @@ function UserItem({
                     </div>
                 }
             </div>
+            
+            {showPreview && (
+                <UserProfilePreview
+                    user={user}
+                    isOnline={isOnline}
+                    onClose={() => setShowPreview(false)}
+                    onMessage={onClick}
+                    onViewProfile={onViewProfile}
+                />
+            )}
         </div>
     );
 }
