@@ -1,0 +1,149 @@
+// Only the profile, a cross-tab change marker and pre-upgrade tokens use localStorage.
+const api = import.meta.env.VITE_API_URL || "";
+const marker = "chatnova.sessionChange";
+let access = null;
+let pending = null;
+let ended = false;
+
+function withSessionLock(action) {
+    return navigator.locks ? navigator.locks.request("chatnova-web-session", action) : action();
+}
+
+function webRequest(action, body) {
+    return fetch(`${api}/api/auth/web/${action}`, {
+        method: "POST", credentials: "include", cache: "no-store",
+        headers: { "X-ChatNOVA-Web": "1", "Content-Type": "application/json" },
+        body: JSON.stringify(body || {})
+    });
+}
+
+function keepAccess(data) {
+    access = { token: data.token, userId: String(data.userId), until: Date.now() + data.expiresInMs };
+    ended = false;
+    return access;
+}
+
+function clearLocal() {
+    access = null;
+    ended = true;
+    localStorage.removeItem("token");
+    localStorage.removeItem("user");
+    window.dispatchEvent(new Event("chatnova:signed-out"));
+}
+
+function publish(action) {
+    localStorage.setItem(marker, action + ":" + crypto.getRandomValues(new Uint32Array(4)).join("-"));
+}
+
+export function accountDeleted() {
+    clearLocal();
+    publish("logout");
+}
+
+export function remoteSignOutHandler() {
+    const initialMarker = localStorage.getItem(marker);
+    const legacy = localStorage.getItem("token");
+    return () => {
+        if (initialMarker !== localStorage.getItem(marker) || legacy !== localStorage.getItem("token")) return;
+        clearLocal();
+        publish("remote-logout");
+        // Leaving the document also releases active calls and outstanding media requests.
+        window.location.replace("/login?reason=session-ended");
+    };
+}
+
+window.addEventListener("storage", (event) => {
+    if (event.key === marker) {
+        access = null;
+        const target = event.newValue?.startsWith("remote-logout:") ? "/login?reason=session-ended" : "/login";
+        window.location.replace(event.newValue?.startsWith("login:") ? "/chat" : target);
+    }
+});
+
+export async function signIn(email, password, rememberMe) {
+    return withSessionLock(async () => {
+        const response = await webRequest("login", { email, password, rememberMe });
+        const data = await response.json();
+        if (!response.ok) throw new Error(data.message || "Could not sign in.");
+        keepAccess(data);
+        localStorage.removeItem("token");
+        localStorage.setItem("user", JSON.stringify(data.user));
+        publish("login");
+    });
+}
+
+export async function signOut() {
+    return withSessionLock(async () => {
+        const response = await webRequest("logout");
+        if (!response.ok) throw new Error("Could not sign out. Try again.");
+        clearLocal();
+        publish("logout");
+    });
+}
+
+export function getAccess(force = false) {
+    if (!force && access && access.until > Date.now() + 2000) return Promise.resolve(access);
+    if (pending) return pending;
+    if (ended) return Promise.resolve(null);
+    const epoch = localStorage.getItem(marker);
+    const legacy = localStorage.getItem("token");
+    if (!force && legacy) return Promise.resolve({ token: legacy, legacy: true });
+
+    pending = withSessionLock(async () => {
+        if (epoch !== localStorage.getItem(marker) || ended) throw new Error("Session changed");
+        if (legacy && localStorage.getItem("token") === legacy) {
+            const probe = await fetch(`${api}/api/users/profile`, {
+                headers: { Authorization: "Bearer " + legacy }, credentials: "omit", cache: "no-store"
+            });
+            if (epoch !== localStorage.getItem(marker)) throw new Error("Session changed");
+            if (probe.ok) return { token: legacy, legacy: true };
+            if (probe.status !== 401) throw new Error("Session temporarily unavailable");
+        }
+        const response = await webRequest("refresh");
+        if (epoch !== localStorage.getItem(marker)) throw new Error("Session changed");
+        if (response.status === 401) {
+            const hadCredentials = Boolean(access || legacy);
+            clearLocal();
+            if (hadCredentials) window.location.replace("/login?reason=session-ended");
+            return null;
+        }
+        if (!response.ok) throw new Error("Session temporarily unavailable");
+        const data = await response.json();
+        if (epoch !== localStorage.getItem(marker)) throw new Error("Session changed");
+        if (access && access.userId !== String(data.userId)) {
+            window.location.replace("/chat");
+            throw new Error("Account changed");
+        }
+        localStorage.removeItem("token");
+        return keepAccess(data);
+    }).finally(() => { pending = null; });
+    return pending;
+}
+
+export async function authFetch(url, options = {}) {
+    const destination = new URL(url, location.href);
+    if (destination.origin !== new URL(api || "/", location.href).origin || !destination.pathname.startsWith("/api/")) {
+        throw new Error("Unexpected API destination");
+    }
+    const epoch = localStorage.getItem(marker);
+    const send = (entry) => {
+        if (epoch !== localStorage.getItem(marker)) throw new Error("Account changed");
+        const headers = new Headers(options.headers);
+        headers.set("Authorization", "Bearer " + entry.token);
+        return fetch(url, { ...options, headers, credentials: "omit" });
+    };
+    const entry = await getAccess();
+    if (!entry) return Response.json({ success: false, message: "Sign in again" }, { status: 401 });
+    const response = await send(entry);
+    if (response.status !== 401 || response.headers.get("WWW-Authenticate") !== "Bearer") return response;
+    // The authentication middleware rejected the request before a route could mutate data.
+    const next = access && access !== entry ? access : await getAccess(true);
+    if (!next) return response;
+    if (entry.legacy && !next.legacy) {
+        // An old tab can discover a different browser session. Reopen before sending any mutation.
+        window.location.replace("/chat");
+        return response;
+    }
+    if (entry.userId && next.userId !== entry.userId) return response;
+    return send(next);
+}

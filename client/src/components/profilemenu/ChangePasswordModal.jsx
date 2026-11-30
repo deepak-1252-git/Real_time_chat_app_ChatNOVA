@@ -1,3 +1,4 @@
+import { authFetch } from "../../auth/webSession";
 import { useEffect, useRef, useState } from "react";
 
 function ChangePasswordModal({ onClose }) {
@@ -45,12 +46,11 @@ function ChangePasswordModal({ onClose }) {
 
         setBusy(true);
         try {
-            const token = localStorage.getItem("token");
-            const response = await fetch(`${import.meta.env.VITE_API_URL}/api/users/me/password`, {
+
+            const response = await authFetch(`${import.meta.env.VITE_API_URL}/api/users/me/password`, {
                 method: "PUT",
                 headers: {
-                    "Content-Type": "application/json",
-                    Authorization: `Bearer ${token}`
+                    "Content-Type": "application/json"
                 },
                 body: JSON.stringify(form)
             });

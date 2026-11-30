@@ -1,3 +1,4 @@
+import { signOut } from "../../auth/webSession";
 import { useEffect, useState } from "react";
 import { useNavigate } from "react-router-dom";
 import { LogOutIcon, SettingsIcon, UserCircle } from "lucide-react";
@@ -12,13 +13,21 @@ function ProfileMenu({ user }) {
     const [currentUser, setCurrentUser] = useState(user);
  
     useEffect(() => { setCurrentUser(user); }, [user]);
+    const [logoutError, setLogoutError] = useState("");
+    const [loggingOut, setLoggingOut] = useState(false);
     const navigate = useNavigate();
 
-    const handleLogout = () => {
-        socket.disconnect();
-        localStorage.removeItem("token");
-        localStorage.removeItem("user");
-        navigate("/login", { replace: true });
+    const handleLogout = async () => {
+        setLoggingOut(true);
+        setLogoutError("");
+        try {
+            await signOut();
+            socket.disconnect();
+            navigate("/login", { replace: true });
+        } catch {
+            setLogoutError("Sign-out failed. Check your connection and try again.");
+            setLoggingOut(false);
+        }
     };
 
     const openProfile = () => {
@@ -42,10 +51,11 @@ function ProfileMenu({ user }) {
                     <h2>{currentUser?.username || "My Account"}</h2>
                 </div>
 
+                {logoutError && <p role="alert">{logoutError}</p>}
                 <div className="profile-dropdown">
                     <button type="button" role="menuitem" className="menu-button" onClick={openProfile}><UserCircle /> </button>
-                    <button type="button" role="menuitem" className="menu-button" onClick={openSettings}><SettingsIcon /> </button>
-                    <button type="button" role="menuitem" className="logout-button" onClick={handleLogout}><LogOutIcon /></button>
+                    <button type="button" role="menuitem" className="menu-button" aria-label="Settings" onClick={openSettings}><SettingsIcon /> </button>
+                    <button type="button" role="menuitem" className="logout-button" aria-label="Sign out" disabled={loggingOut} onClick={handleLogout}><LogOutIcon /></button>
                 </div>
 
             </div>

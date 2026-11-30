@@ -1,3 +1,4 @@
+import { authFetch } from "../auth/webSession";
 import useChatSocket from "../hooks/useChatSocket";
 import useWebRTC from "../hooks/useWebRTC";
 import useConnections from "../hooks/useConnections";
@@ -433,15 +434,11 @@ function Chat() {
 
         try {
 
-            const token = localStorage.getItem("token");
 
-            const response = await fetch(
+            const response = await authFetch(
                 `${import.meta.env.VITE_API_URL}/api/messages/${userId}`,
                 {
                     method: "GET",
-                    headers: {
-                        Authorization: `Bearer ${token}`
-                    }
                 }
             );
 
@@ -466,15 +463,11 @@ function Chat() {
 
         try {
 
-            const token = localStorage.getItem("token");
 
-            const response = await fetch(
+            const response = await authFetch(
                 `${import.meta.env.VITE_API_URL}/api/messages/unread`,
                 {
                     method: "GET",
-                    headers: {
-                        Authorization: `Bearer ${token}`
-                    }
                 }
             );
 
@@ -503,19 +496,10 @@ function Chat() {
 
             try {
 
-                const token = localStorage.getItem("token");
-
-                if (!token) {
-                    return;
-                }
-
-                const response = await fetch(
+                const response = await authFetch(
                     `${import.meta.env.VITE_API_URL}/api/messages/unread`,
                     {
                         method: "GET",
-                        headers: {
-                            Authorization: `Bearer ${token}`
-                        }
                     }
                 );
 
@@ -963,15 +947,11 @@ function Chat() {
 
         try {
 
-            const token = localStorage.getItem("token");
 
-            await fetch(
+            await authFetch(
                 `${import.meta.env.VITE_API_URL}/api/messages/read/${userId}`,
                 {
                     method: "PUT",
-                    headers: {
-                        Authorization: `Bearer ${token}`
-                    }
                 }
             );
 

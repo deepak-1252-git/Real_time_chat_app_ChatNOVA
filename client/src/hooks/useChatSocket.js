@@ -1,3 +1,4 @@
+import { bindSocketSession } from "../auth/socketSession";
 import { useEffect, useRef, useState, useCallback } from "react";
 import socket from "../socket";
 
@@ -210,8 +211,7 @@ function useChatSocket(
         const handleConnectionRemoved = (data) => callbacksRef.current.onConnectionRemoved?.(data);
         const handleActionRejected = (data) => callbacksRef.current.onActionRejected?.(data);
 
-        // Refresh the JWT on each authenticated session (including reconnects).
-        socket.auth = { token: localStorage.getItem("token") };
+        const unbindSession = bindSocketSession(socket);
         socket.on("connect", handleConnect);
 
         socket.on("disconnect", handleDisconnect);
@@ -285,6 +285,7 @@ function useChatSocket(
             socket.off("connectionAccepted", handleConnectionAccepted);
             socket.off("connectionRemoved", handleConnectionRemoved);
             socket.off("actionRejected", handleActionRejected);
+            unbindSession();
             // This hook owns the authenticated socket lifecycle.
             socket.disconnect();
 

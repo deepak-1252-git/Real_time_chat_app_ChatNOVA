@@ -1,109 +1,75 @@
+import { authFetch } from "../auth/webSession";
 import { useEffect, useState } from "react";
 import { Navigate, useLocation } from "react-router-dom";
 import "../styles/appLoader.css";
 
 function AppLoader({ children }) {
   const location = useLocation();
-  const [checkingAuth, setCheckingAuth] = useState(true);
-  const [isAuthenticated, setIsAuthenticated] = useState(false);
-  const [isStarted, setIsStarted] = useState(false);
+  const [status, setStatus] = useState("checking");
+  const [attempt, setAttempt] = useState(0);
+
   useEffect(() => {
-    const checkAuth = async () => {
-      const token = localStorage.getItem("token");
-
-      if (!token) {
-        setIsAuthenticated(false);
-        setCheckingAuth(false);
-        return;
-      }
-
+    const controller = new AbortController();
+    const onSignedOut = () => setStatus("signed-out");
+    window.addEventListener("chatnova:signed-out", onSignedOut);
+    async function checkAuth() {
+      setStatus("checking");
       try {
-        const response = await fetch(
-          `${import.meta.env.VITE_API_URL}/api/users/profile`,
-          {
-            method: "GET",
-            headers: {
-              Authorization: `Bearer ${token}`
-            }
-          }
-        );
-
-        const data = await response.json();
-
-        if (response.ok && data.success) {
-          const storedUser = localStorage.getItem("user");
-          let user = {};
-          if (storedUser) {
-            try {
-              user = JSON.parse(storedUser);
-            } catch (error) {
-              console.error("Failed to parse stored user:", error);
-            }
-          }
-          user.id = data.userId;
-          localStorage.setItem("user", JSON.stringify(user));
-          setIsAuthenticated(true);
-        } else {
-          localStorage.removeItem("token");
-          localStorage.removeItem("user");
-          setIsAuthenticated(false);
+        const response = await authFetch(`${import.meta.env.VITE_API_URL}/api/users/me`, {
+          signal: controller.signal
+        });
+        if (controller.signal.aborted) return;
+        if (response.status === 401) {
+          setStatus("signed-out");
+          return;
         }
-      } catch (error) {
-        console.error("Auth check failed:", error);
-        setIsAuthenticated(false);
-      } finally {
-        setCheckingAuth(false);
+        if (!response.ok) throw new Error("Profile unavailable");
+        const data = await response.json();
+        if (controller.signal.aborted) return;
+        if (!data.success || !data.user?.id) throw new Error("Profile unavailable");
+        localStorage.setItem("user", JSON.stringify(data.user));
+        setStatus("authenticated");
+      } catch {
+        if (!controller.signal.aborted) setStatus("unavailable");
       }
-    };
+    }
 
     checkAuth();
-  }, [location.pathname]);
+    return () => {
+      controller.abort();
+      window.removeEventListener("chatnova:signed-out", onSignedOut);
+    };
+  }, [location.pathname, attempt]);
 
-  if (checkingAuth) {
-    return (
-      <div className="app-loader">
-        <div className="loader-content">
-          <div className="auth--logo">
-            <img src="/favicon.jpg" alt="ChatNOVA" className="logo--img" />
-          </div>
-          <h2>ChatNOVA</h2>
+  if (status === "authenticated") return children;
+  if (status === "signed-out") return <Navigate to="/login" replace />;
 
-          <div className="loader-stage">
-            <div className="center-pin"></div>
-            <div className="loader-spinner"></div>
-          </div>
-          <p>Checking authentication...</p>
+  return (
+    <div className="app-loader">
+      <div className="loader-content">
+        <div className="auth--logo">
+          <img src="/favicon.jpg" alt="" className="logo--img" />
         </div>
+        <h2>ChatNOVA</h2>
+        {status === "checking" ? (
+          <>
+            <div className="loader-stage" aria-hidden="true">
+              <div className="center-pin"></div>
+              <div className="loader-spinner"></div>
+            </div>
+            <p role="status">Checking authentication...</p>
+          </>
+        ) : (
+          <>
+            <p role="status">Couldn't check your session. Check your connection and try again.</p>
+            <button type="button" className="get-started-btn" onClick={() => setAttempt((value) => value + 1)}>
+              Try again
+            </button>
+          </>
+        )}
       </div>
-    );
-  }
-
-  if (!isAuthenticated) {
-    return <Navigate to="/login" replace />;
-  }
-
-  // if (!isStarted) {
-  //   return (
-  //     <div className="app-loader">
-  //       <div className="loader-content welcome-card">
-  //         <div className="auth--logo">
-  //           <img src="/favicon.jpg" alt="ChatNOVA" className="logo--img" />
-  //         </div>
-  //         <h2>Welcome to ChatNOVA</h2>
-  //         <p className="ready-text">Identity verified. You may now start !</p>
-
-  //         <button
-  //           className="get-started-btn"
-  //           onClick={() => setIsStarted(true)}
-  //         >
-  //           Get Started
-  //         </button>
-  //       </div>
-  //     </div>
-  //   );
-  // }
-
-  return children;
+    </div>
+  );
 }
 
 export default AppLoader;

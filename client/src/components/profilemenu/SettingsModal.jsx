@@ -1,7 +1,9 @@
-import { useEffect, useState } from "react";
+import { authFetch } from "../../auth/webSession";
+import { useEffect, useRef, useState } from "react";
 import { MoonIcon, SunDimIcon } from 'lucide-react';
 import { NOTIFICATION_SOUND_OPTIONS, playNotificationSound } from "../../utils/notificationSounds";
 import ChangePasswordModal from './ChangePasswordModal';
+import DeviceSessions from "./DeviceSessions";
 import DeleteAccountModal from "./DeleteAccountModal";
 
 const DEFAULT_SETTINGS = {
@@ -25,15 +27,16 @@ function SettingsModal({ onClose }) {
     const [error, setError] = useState("");
     const [notice, setNotice] = useState("");
     const [showPasswordModal, setShowPasswordModal] = useState(false);
+    const devicesButton = useRef(null);
+    const [showDevices, setShowDevices] = useState(false);
     const [showDeleteModal, setShowDeleteModal] = useState(false);
 
     useEffect(() => {
         let active = true;
         const loadSettings = async () => {
             try {
-                const token = localStorage.getItem("token");
-                const response = await fetch(`${import.meta.env.VITE_API_URL}/api/users/me`, {
-                    headers: { Authorization: `Bearer ${token}` }
+
+                const response = await authFetch(`${import.meta.env.VITE_API_URL}/api/users/me`, {
                 });
                 const data = await response.json();
                 if (!response.ok) throw new Error(data.message || "Unable to load settings");
@@ -66,11 +69,11 @@ function SettingsModal({ onClose }) {
 
     useEffect(() => {
         const onKeyDown = (event) => {
-            if (event.key === "Escape" && !savingKey) onClose();
+            if (event.key === "Escape" && !savingKey && !showDevices) onClose();
         };
         document.addEventListener("keydown", onKeyDown);
         return () => document.removeEventListener("keydown", onKeyDown);
-    }, [onClose, savingKey, showPasswordModal]);
+    }, [onClose, savingKey, showDevices]);
 
     const updateSetting = async (key, value) => {
         setError("");
@@ -81,12 +84,11 @@ function SettingsModal({ onClose }) {
         setSettings(next);
 
         try {
-            const token = localStorage.getItem("token");
-            const response = await fetch(`${import.meta.env.VITE_API_URL}/api/users/me/settings`, {
+
+            const response = await authFetch(`${import.meta.env.VITE_API_URL}/api/users/me/settings`, {
                 method: "PUT",
                 headers: {
-                    "Content-Type": "application/json",
-                    Authorization: `Bearer ${token}`
+                    "Content-Type": "application/json"
                 },
                 body: JSON.stringify({ [key]: value })
             });
@@ -211,6 +213,11 @@ function SettingsModal({ onClose }) {
                                 <span>Manage your account password and sign-in security.</span>
                             </div>
                             <div className="settings-password-card">
+                                <div className="settings-password-card-copy"><strong>Signed-in devices</strong></div>
+                                <button type="button" className="settings-password-open" ref={devicesButton} onClick={() => setShowDevices(true)}
+                                    disabled={Boolean(savingKey)}>Manage devices</button>
+                            </div>
+                            <div className="settings-password-card">
                                 <div className="settings-password-card-copy">
                                     <strong>Change password</strong>
                                 </div>
@@ -229,6 +236,10 @@ function SettingsModal({ onClose }) {
                 {error && <p className="profile-modal-error" role="alert">{error}</p>}
                 {notice && !error && <p className="settings-success" role="status">{notice}</p>}
             </section>
+            {showDevices && <DeviceSessions onClose={() => {
+                setShowDevices(false);
+                requestAnimationFrame(() => devicesButton.current?.focus());
+            }} />}
             {showPasswordModal && <ChangePasswordModal onClose={() => setShowPasswordModal(false)} />}
             {showDeleteModal && <DeleteAccountModal onClose={() => setShowDeleteModal(false)} />}
         </div>

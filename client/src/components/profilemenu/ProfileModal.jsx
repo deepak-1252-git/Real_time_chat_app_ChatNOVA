@@ -1,3 +1,4 @@
+import { authFetch } from "../../auth/webSession";
 import { useEffect, useState } from "react";
 import Avatar from "../globalcomp/Avatar";
 
@@ -19,11 +20,10 @@ function ProfileModal({ onClose, user: fallbackUser, onProfileUpdated }) {
 
         const loadProfile = async () => {
             try {
-                const token = localStorage.getItem("token");
-                const response = await fetch(
+
+                const response = await authFetch(
                     `${import.meta.env.VITE_API_URL}/api/users/me`,
                     {
-                        headers: { Authorization: `Bearer ${token}` },
                         signal: controller.signal
                     }
                 );
@@ -70,12 +70,11 @@ function ProfileModal({ onClose, user: fallbackUser, onProfileUpdated }) {
         setSaving(true);
         setError("");
         try {
-            const token = localStorage.getItem("token");
-            const response = await fetch(`${import.meta.env.VITE_API_URL}/api/users/me`, {
+
+            const response = await authFetch(`${import.meta.env.VITE_API_URL}/api/users/me`, {
                 method: "PUT",
                 headers: {
-                    "Content-Type": "application/json",
-                    Authorization: `Bearer ${token}`
+                    "Content-Type": "application/json"
                 },
                 body: JSON.stringify({ username: trimmedUsername })
             });
@@ -106,12 +105,11 @@ function ProfileModal({ onClose, user: fallbackUser, onProfileUpdated }) {
         setSaving(true);
         setError("");
         try {
-            const token = localStorage.getItem("token");
-            const response = await fetch(`${import.meta.env.VITE_API_URL}/api/users/me`, {
+
+            const response = await authFetch(`${import.meta.env.VITE_API_URL}/api/users/me`, {
                 method: "PUT",
                 headers: {
-                    "Content-Type": "application/json",
-                    Authorization: `Bearer ${token}`
+                    "Content-Type": "application/json"
                 },
                 body: JSON.stringify({ bio: trimmedBio })
             });
@@ -155,12 +153,11 @@ function ProfileModal({ onClose, user: fallbackUser, onProfileUpdated }) {
         setUploadingAvatar(true);
         setError("");
         try {
-            const token = localStorage.getItem("token");
+
             const formData = new FormData();
             formData.append("avatar", avatarFile);
-            const response = await fetch(`${import.meta.env.VITE_API_URL}/api/users/me/avatar`, {
+            const response = await authFetch(`${import.meta.env.VITE_API_URL}/api/users/me/avatar`, {
                 method: "POST",
-                headers: { Authorization: `Bearer ${token}` },
                 body: formData
             });
             const data = await response.json();

@@ -1,3 +1,4 @@
+import { authFetch, accountDeleted } from "../../auth/webSession";
 import { useEffect, useState } from "react";
 import { useNavigate } from "react-router-dom";
 import socket from "../../socket";
@@ -30,12 +31,11 @@ function DeleteAccountModal({ onClose }) {
 
         setLoading(true);
         try {
-            const token = localStorage.getItem("token");
-            const response = await fetch(`${import.meta.env.VITE_API_URL}/api/users/me`, {
+
+            const response = await authFetch(`${import.meta.env.VITE_API_URL}/api/users/me`, {
                 method: "DELETE",
                 headers: {
-                    "Content-Type": "application/json",
-                    Authorization: `Bearer ${token}`
+                    "Content-Type": "application/json"
                 },
                 body: JSON.stringify({ password })
             });
@@ -43,8 +43,7 @@ function DeleteAccountModal({ onClose }) {
             if (!response.ok) throw new Error(data.message || "Unable to delete account");
 
             socket.disconnect();
-            localStorage.removeItem("token");
-            localStorage.removeItem("user");
+            accountDeleted();
             localStorage.removeItem("chatnova_theme");
             localStorage.removeItem("chatnova_notification_sound");
             localStorage.removeItem("chatnova_notification_sound_type");

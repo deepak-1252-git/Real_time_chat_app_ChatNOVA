@@ -1,11 +1,12 @@
+import { signIn } from "../auth/webSession";
 import { useState } from "react";
-import { useNavigate } from "react-router-dom";
+import { useNavigate, useLocation } from "react-router-dom";
 import "../styles/auth.css";
-import socket from "../socket";
 
 function Login() {
 
     const navigate = useNavigate();
+    const sessionEnded = new URLSearchParams(useLocation().search).get("reason") === "session-ended";
     const [email, setEmail] = useState("");
     const [password, setPassword] = useState("");
     const [loading, setLoading] = useState(false);
@@ -17,41 +18,10 @@ function Login() {
         setError("");
         setLoading(true);
         try {
-            const response = await fetch(
-                `${import.meta.env.VITE_API_URL}/api/auth/login`,
-                {
-                    method: "POST",
-                    headers: {
-                        "Content-Type": "application/json"
-                    },
-                    body: JSON.stringify({
-                        email,
-                        password
-                    })
-                }
-            );
-
-            const data = await response.json();
-
-            if (data.success) {
-                localStorage.setItem(
-                    "token",
-                    data.token
-                );
-                localStorage.setItem(
-                    "user",
-                    JSON.stringify(data.user)
-                );
-
-                socket.connect();
-                navigate("/chat");
-            } else {
-                setError(data.message || "Login failed");
-            }
-
+            await signIn(email, password, rememberMe);
+            navigate("/chat");
         } catch (error) {
-            console.error("Login Error:", error);
-            setError("Server error. Please try again.");
+            setError(error.message || "Could not sign in. Please try again.");
         } finally {
             setLoading(false);
         }
@@ -71,7 +41,7 @@ function Login() {
                             <h1 className="title">Sign into Account</h1>
                             <div className="divider"></div>
 
-                            <p className="subtitle">use your registered email</p>
+                            <p className="subtitle">{sessionEnded ? "Your session ended. Sign in to continue." : "use your registered email"}</p>
 
                             <form onSubmit={handleLogin} className="form">
                                 <div className="input-box active-field">

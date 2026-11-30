@@ -1,8 +1,8 @@
+import { authFetch } from "../auth/webSession";
 import { useCallback, useEffect, useState } from "react";
 import socket from "../socket";
 
 const API = import.meta.env.VITE_API_URL;
-const authHeaders = () => ({ Authorization: `Bearer ${localStorage.getItem("token")}` });
 
 export default function useConnections({ onRequestReceived, onConnectionRemoved } = {}) {
     const [connections, setConnections] = useState([]);
@@ -12,13 +12,12 @@ export default function useConnections({ onRequestReceived, onConnectionRemoved 
     const [error, setError] = useState("");
 
     const refresh = useCallback(async () => {
-        if (!localStorage.getItem("token")) return;
         setLoading(true);
         setError("");
         try {
             const [connectionResponse, requestResponse] = await Promise.all([
-                fetch(`${API}/api/connections`, { headers: authHeaders() }),
-                fetch(`${API}/api/connections/requests`, { headers: authHeaders() })
+                authFetch(`${API}/api/connections`),
+                authFetch(`${API}/api/connections/requests`)
             ]);
             const connectionData = await connectionResponse.json();
             const requestData = await requestResponse.json();
@@ -50,26 +49,26 @@ export default function useConnections({ onRequestReceived, onConnectionRemoved 
     }, [refresh, onRequestReceived, onConnectionRemoved]);
 
     const request = async (userId) => {
-        const response = await fetch(`${API}/api/connections/request/${userId}`, { method: "POST", headers: authHeaders() });
+        const response = await authFetch(`${API}/api/connections/request/${userId}`, { method: "POST" });
         const data = await response.json();
         if (!response.ok || !data.success) throw new Error(data.message || "Request failed");
         await refresh();
         return data;
     };
     const accept = async (connectionId) => {
-        const response = await fetch(`${API}/api/connections/${connectionId}/accept`, { method: "PUT", headers: authHeaders() });
+        const response = await authFetch(`${API}/api/connections/${connectionId}/accept`, { method: "PUT" });
         const data = await response.json();
         if (!response.ok || !data.success) throw new Error(data.message || "Accept failed");
         await refresh();
     };
     const reject = async (connectionId) => {
-        const response = await fetch(`${API}/api/connections/${connectionId}/reject`, { method: "PUT", headers: authHeaders() });
+        const response = await authFetch(`${API}/api/connections/${connectionId}/reject`, { method: "PUT" });
         const data = await response.json();
         if (!response.ok || !data.success) throw new Error(data.message || "Reject failed");
         await refresh();
     };
     const remove = async (connectionId) => {
-        const response = await fetch(`${API}/api/connections/${connectionId}`, { method: "DELETE", headers: authHeaders() });
+        const response = await authFetch(`${API}/api/connections/${connectionId}`, { method: "DELETE" });
         const data = await response.json();
         if (!response.ok || !data.success) throw new Error(data.message || "Remove failed");
         await refresh();

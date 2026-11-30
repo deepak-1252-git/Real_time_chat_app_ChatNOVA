@@ -1,3 +1,4 @@
+import { authFetch } from "../auth/webSession";
 import { useCallback, useEffect, useRef, useState } from "react";
 
 const API = import.meta.env.VITE_API_URL;
@@ -17,9 +18,7 @@ export default function useDiscoverUsers(query) {
         setError("");
         try {
             const params = new URLSearchParams({ page: String(targetPage), limit: "20", q: query.trim() });
-            const response = await fetch(`${API}/api/users/discover?${params}`, {
-                headers: { Authorization: `Bearer ${localStorage.getItem("token")}` }
-            });
+            const response = await authFetch(`${API}/api/users/discover?${params}`);
             const data = await response.json();
             if (!response.ok || !data.success) throw new Error(data.message || "Could not discover users");
             if (requestId !== requestRef.current) return;
