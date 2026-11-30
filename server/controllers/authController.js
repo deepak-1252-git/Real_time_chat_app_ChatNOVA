@@ -1,4 +1,5 @@
-const jwt = require("jsonwebtoken");
+const { issueDeviceSession } = require("../services/deviceSessions");
+const { completeWebLogin } = require("./webAuthController");
 const bcrypt = require("bcryptjs");
 const User = require("../models/userModel");
 
@@ -59,12 +60,15 @@ const registerUser = async (req, res) => {
     }
 };
 
-const loginUser = async (req, res) => {
+const login = async (req, res, web) => {
+    if (!web && !req.app.locals.runtime.legacyLoginEnabled) {
+        return res.status(410).json({ success: false, message: "Update ChatNOVA to sign in." });
+    }
     try {
         const { email, password } = req.body;
 
         // Check required fields
-        if (!email || !password) {
+        if (typeof email !== "string" || !email || typeof password !== "string" || !password) {
             return res.status(400).json({
                 success: false,
                 message: "Email and password are required"
@@ -94,25 +98,11 @@ const loginUser = async (req, res) => {
             });
         }
 
-        const token = jwt.sign(
-            { userId: user._id },
-            process.env.JWT_SECRET,
-            { expiresIn: "7d" }
-        );
-
-        // Login successful
-        res.status(200).json({
-            success: true,
-            message: "Login successful",
-            user: {
-                id: user._id,
-                username: user.username,
-                email: user.email,
-                status: user.status,
-                profilePicture: user.profilePicture
-            },
-            token: token
-        });
+        const profile = { id: user._id, username: user.username, email: user.email, status: user.status,
+            profilePicture: user.profilePicture };
+        if (web) return await completeWebLogin(req, res, profile);
+        const token = await issueDeviceSession(user._id, req.get("user-agent"));
+        res.set("Cache-Control", "no-store").json({ success: true, message: "Login successful", user: profile, token });
 
     } catch (error) {
         console.error("Login Error:", error);
@@ -126,5 +116,6 @@ const loginUser = async (req, res) => {
 
 module.exports = {
     registerUser,
-    loginUser
+    loginUser: (req, res) => login(req, res, false),
+    loginWebUser: (req, res) => login(req, res, true)
 };

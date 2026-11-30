@@ -1,33 +1,20 @@
-const jwt = require("jsonwebtoken");
+const { authenticateAccessToken } = require("../services/deviceSessions");
 
-const protect = (req, res, next) => {
-    try {
-        const authHeader = req.headers.authorization;
-
-        if (!authHeader || !authHeader.startsWith("Bearer ")) {
-            return res.status(401).json({
-                success: false,
-                message: "Authentication required"
-            });
-        }
-
-        const token = authHeader.split(" ")[1];
-
-        const decoded = jwt.verify(
-            token,
-            process.env.JWT_SECRET
-        );
-
-        req.user = decoded;
-
-        next();
-
-    } catch (error) {
-        return res.status(401).json({
-            success: false,
-            message: "Invalid or expired token"
-        });
+async function protect(req, res, next) {
+    const header = req.headers.authorization;
+    if (!header?.startsWith("Bearer ")) {
+        return res.set("WWW-Authenticate", "Bearer").status(401).json({ success: false, message: "Authentication required" });
     }
-};
+    try {
+        const auth = await authenticateAccessToken(header.slice(7));
+        if (!auth) {
+            return res.set("WWW-Authenticate", "Bearer").status(401).json({ success: false, message: "Invalid or expired token" });
+        }
+        req.user = auth;
+    } catch {
+        return res.status(503).json({ success: false, message: "Sign-in service temporarily unavailable" });
+    }
+    next();
+}
 
 module.exports = protect;

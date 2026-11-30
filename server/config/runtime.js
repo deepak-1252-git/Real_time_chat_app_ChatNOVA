@@ -1,0 +1,45 @@
+function parseWebOrigins(value, production) {
+    if (!value || !value.trim()) throw new Error("Set FRONTEND_URL to the browser app's origin.");
+
+    return value.split(",").map((entry) => {
+        const input = entry.trim();
+        if (!/^https?:\/\/[^\s/?#@*\\]+\/?$/i.test(input)) {
+            throw new Error("Use exact HTTP(S) origins in FRONTEND_URL, without credentials, paths or wildcards.");
+        }
+        let url;
+        try {
+            url = new URL(input);
+        } catch {
+            throw new Error("FRONTEND_URL contains an invalid browser origin.");
+        }
+        if (production && url.protocol !== "https:") throw new Error("Production browser origins must use HTTPS.");
+        return url.origin;
+    });
+}
+
+function readRuntimeConfig(env) {
+    if (!/^mongodb(?:\+srv)?:\/\/[^\s]+$/.test(env.MONGO_URI || "")) {
+        throw new Error("Set MONGO_URI to a MongoDB connection string.");
+    }
+    if (!env.JWT_SECRET || Buffer.byteLength(env.JWT_SECRET.trim(), "utf8") < 32) {
+        throw new Error("Set JWT_SECRET to a randomly generated secret of at least 32 bytes.");
+    }
+    const portValue = env.PORT ?? "5000";
+    const port = Number(portValue);
+    if (!/^\d+$/.test(portValue) || !Number.isInteger(port) || port < 1 || port > 65535) {
+        throw new Error("PORT must be an integer from 1 to 65535.");
+    }
+    const webAccessSeconds = Number(env.WEB_ACCESS_SECONDS ?? 900);
+    if (!Number.isInteger(webAccessSeconds) || webAccessSeconds < 15 || webAccessSeconds > 900) {
+        throw new Error("WEB_ACCESS_SECONDS must be an integer from 15 to 900.");
+    }
+    const legacyLogin = env.LEGACY_LOGIN_ENABLED ?? "true";
+    if (!["true", "false"].includes(legacyLogin)) {
+        throw new Error("LEGACY_LOGIN_ENABLED must be true or false.");
+    }
+    const webOrigins = new Set(parseWebOrigins(env.FRONTEND_URL, env.NODE_ENV === "production"));
+    // Native clients and probes may omit Origin. All protected actions still require authentication.
+    return { port, webAccessSeconds, legacyLoginEnabled: legacyLogin === "true", mongoUri: env.MONGO_URI, isAllowedOrigin: (origin) => origin === undefined || webOrigins.has(origin) };
+}
+
+module.exports = { readRuntimeConfig };

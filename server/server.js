@@ -11,31 +11,52 @@ const express = require("express");
 
 const http = require("http");
 const { Server } = require("socket.io");
-const jwt = require("jsonwebtoken");
+const { authenticateAccessToken, verifyClaims, loadActiveIdentity } = require("./services/deviceSessions");
 
 const cors = require("cors");
 
-const connectDB = require("./config/db");
+const { readRuntimeConfig } = require("./config/runtime");
+const { connectDB, isDatabaseReady } = require("./config/db");
+
+let config;
+try {
+    config = readRuntimeConfig(process.env);
+} catch (error) {
+    console.error("Configuration error:", error.message);
+    process.exit(1);
+}
 const authRoutes = require("./routes/authRoutes");
 const userRoutes = require("./routes/userRoutes");
 const messageRoutes = require("./routes/messageRoutes");
 const connectionRoutes = require("./routes/connectionRoutes");
 
 const app = express();
+app.locals.runtime = config;
 const server = http.createServer(app);
-const PORT = process.env.PORT || 5000;
+const corsOptions = {
+    origin: (origin, callback) => callback(null, config.isAllowedOrigin(origin))
+};
 
 const io = new Server(server, {
-    cors: {
-        origin: process.env.FRONTEND_URL,
-        methods: ["GET", "POST"]
-    }
+    cors: { ...corsOptions, methods: ["GET", "POST"] },
+    allowRequest: (request, callback) => callback(null, config.isAllowedOrigin(request.headers.origin))
 });
 
-connectDB();
-
-app.use(cors());
+app.use((req, res, next) => {
+    if (!config.isAllowedOrigin(req.headers.origin)) {
+        return res.status(403).json({ success: false, message: "Origin not allowed" });
+    }
+    next();
+});
+app.use("/api/auth/web", cors({ ...corsOptions, credentials: true }));
+app.use(cors({ ...corsOptions, exposedHeaders: ["WWW-Authenticate"] }));
 app.use(express.json());
+
+app.get("/health/live", (_req, res) => res.set("Cache-Control", "no-store").json({ status: "live" }));
+app.get("/health/ready", (_req, res) => {
+    const ready = isDatabaseReady();
+    res.set("Cache-Control", "no-store").status(ready ? 200 : 503).json({ status: ready ? "ready" : "unavailable" });
+});
 
 app.get("/", (req, res) => {
     res.send("ChatNOVA Backend is Running!");
@@ -68,22 +89,67 @@ const rejectSocketAction = (socket, message = "You must be connected to perform 
     socket.emit("actionRejected", { message });
 };
 
-// Authenticate every socket during the handshake. Never trust a userId sent by the browser.
+// Keep a handshake visible to local revocation until its socket joins the session room.
+const admittingSockets = new Set();
 io.use(async (socket, next) => {
+    const claims = verifyClaims(socket.handshake.auth?.token);
+    if (!claims) return next(new Error("Invalid or expired socket token"));
+    socket.data.identity = claims;
+    const stopTracking = () => admittingSockets.delete(socket);
+    admittingSockets.add(socket);
+    socket.conn.once("close", stopTracking);
     try {
-        const token = socket.handshake.auth?.token;
-        if (!token) return next(new Error("Authentication required"));
-        const decoded = jwt.verify(token, process.env.JWT_SECRET);
-        const user = await User.findById(decoded.userId).select("_id");
-        if (!user) return next(new Error("User account not found"));
-        socket.userId = String(user._id);
+        const auth = await loadActiveIdentity(claims);
+        if (!auth || socket.data.revoked) {
+            stopTracking();
+            socket.conn.off("close", stopTracking);
+            return next(new Error("Invalid or expired socket token"));
+        }
+        socket.userId = auth.userId;
         next();
-    } catch (error) {
-        next(new Error("Invalid or expired socket token"));
+    } catch {
+        stopTracking();
+        socket.conn.off("close", stopTracking);
+        next(new Error("Sign-in service temporarily unavailable"));
     }
 });
 
 io.on("connection", (socket) => {
+    const identity = socket.data.identity;
+    admittingSockets.delete(socket);
+    if (socket.data.revoked || identity.expiresAt <= Date.now()) return socket.disconnect(true);
+    if (identity.sessionId) socket.join("session:" + identity.sessionId);
+    let expiryTimer;
+    let renewTimer;
+    function scheduleExpiry(expiry) {
+        clearTimeout(expiryTimer);
+        clearTimeout(renewTimer);
+        const remaining = Math.max(0, expiry - Date.now());
+        expiryTimer = setTimeout(() => {
+            socket.disconnect(true);
+        }, remaining);
+        expiryTimer.unref();
+        const lead = Math.min(60000, config.webAccessSeconds * 1000 / 3);
+        if (identity.web && remaining > lead) {
+            renewTimer = setTimeout(() => socket.emit("sessionRenewalDue"), remaining - lead);
+            renewTimer.unref();
+        }
+    }
+    scheduleExpiry(identity.expiresAt);
+    socket.once("disconnect", () => { clearTimeout(expiryTimer); clearTimeout(renewTimer); });
+    if (identity.web) {
+        socket.on("renewSession", async (token) => {
+            try {
+                const auth = await authenticateAccessToken(token);
+                if (!socket.connected || !auth?.web || auth.userId !== identity.userId ||
+                    auth.sessionId !== identity.sessionId || auth.expiresAt <= identity.expiresAt) return;
+                identity.expiresAt = auth.expiresAt;
+                scheduleExpiry(auth.expiresAt);
+            } catch {
+                // The previous authenticated deadline still applies during a database outage.
+            }
+        });
+    }
 
     console.log("Authenticated socket connected:", socket.id, "user:", socket.userId);
     socket.join(`user:${socket.userId}`);
@@ -606,6 +672,14 @@ const refreshPresenceForUser = async (userId) => {
 
 // Expose refresh functions to authenticated controllers.
 app.locals.io = io;
+app.locals.disconnectSession = (id, remote = false) => {
+    for (const pending of admittingSockets) {
+        if (pending.data.identity.sessionId === id) pending.data.revoked = true;
+    }
+    const room = io.in("session:" + id);
+    if (remote) room.emit("sessionRevoked");
+    room.disconnectSockets(true);
+};
 app.locals.refreshOnlineUsers = sendOnlineUsers;
 app.locals.refreshPresenceForUser = refreshPresenceForUser;
 app.locals.disconnectUserSockets = async (userId) => {
@@ -627,6 +701,12 @@ app.locals.disconnectUserSockets = async (userId) => {
     await sendOnlineUsers();
 };
 
-server.listen(PORT, () => {
-    console.log(`Server running on http://localhost:${PORT}`)
+async function start() {
+    await connectDB(config.mongoUri);
+    server.listen(config.port, () => console.log(`Server listening on port ${config.port}`));
+}
+
+start().catch(() => {
+    console.error("Startup failed. Check database connectivity and MONGO_URI.");
+    process.exit(1);
 });

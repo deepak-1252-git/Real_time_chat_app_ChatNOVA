@@ -1,0 +1,179 @@
+// Run from server/ with a disposable MongoDB listening on loopback. See STEP_02A.md.
+const { test } = require("node:test");
+const assert = require("node:assert/strict");
+const { randomBytes, randomUUID } = require("node:crypto");
+const { spawn } = require("node:child_process");
+const { once } = require("node:events");
+const path = require("node:path");
+const net = require("node:net");
+const { setTimeout: delay } = require("node:timers/promises");
+const { MongoClient, ObjectId } = require("mongodb");
+const jwt = require("jsonwebtoken");
+const { io } = require(require.resolve("socket.io-client", { paths: [path.resolve(__dirname, "../../client")] }));
+
+async function unusedPort() {
+    const probe = net.createServer();
+    probe.listen(0, "127.0.0.1");
+    await once(probe, "listening");
+    const port = probe.address().port;
+    await new Promise((resolve) => probe.close(resolve));
+    return port;
+}
+
+test("device-session lifecycle through the HTTP API and Socket.IO", { timeout: 45000 }, async (t) => {
+    const dbPort = process.env.CHATNOVA_TEST_MONGO_PORT || "27017";
+    assert.match(dbPort, /^\d{1,5}$/);
+    const name = "chatnova_test_" + randomUUID().replaceAll("-", "");
+    const uri = `mongodb://127.0.0.1:${dbPort}/${name}`;
+    const client = new MongoClient(uri, { serverSelectionTimeoutMS: 3000 });
+    await client.connect();
+    const db = client.db(name);
+    const sessions = db.collection("devicesessions");
+    const userAgent = "Mozilla/5.0 (Linux; Android 15)";
+    const origin = "http://localhost:5173";
+    const port = await unusedPort();
+    const baseURL = `http://127.0.0.1:${port}`;
+    const secret = randomBytes(32).toString("hex");
+    const server = spawn(process.execPath, ["server.js"], {
+        cwd: path.resolve(__dirname, ".."),
+        env: { ...process.env, PORT: String(port), MONGO_URI: uri, JWT_SECRET: secret, FRONTEND_URL: origin, NODE_ENV: "test" },
+        stdio: ["ignore", "ignore", "ignore"]
+    });
+    const exited = once(server, "exit");
+    const sockets = [];
+    t.after(async () => {
+        for (const socket of sockets) socket.disconnect();
+        server.kill();
+        await exited;
+        try { await db.dropDatabase(); } finally { await client.close(); }
+    });
+
+    async function request(route, method, body, token) {
+        const headers = { Origin: origin, "User-Agent": userAgent };
+        if (token) headers.Authorization = "Bearer " + token;
+        if (body) headers["Content-Type"] = "application/json";
+        return fetch(baseURL + route, { method, headers, body: body && JSON.stringify(body) });
+    }
+    function connect(token, transport = "websocket") {
+        const socket = io(baseURL, {
+            autoConnect: false, forceNew: true, reconnection: false, timeout: 3000,
+            transports: [transport], auth: { token }, extraHeaders: { Origin: origin }
+        });
+        sockets.push(socket);
+        return new Promise((resolve) => {
+            socket.once("connect", () => resolve(socket));
+            socket.once("connect_error", () => resolve(null));
+            socket.connect();
+        });
+    }
+
+    let ready = false;
+    for (let i = 0; i < 80 && server.exitCode === null; i++) {
+        try { ready = (await request("/health/ready", "GET")).ok; } catch {}
+        if (ready) break;
+        await delay(100);
+    }
+    assert.ok(ready, "test service must become ready");
+    const user = { username: "SessionTest", email: "session@example.test", password: randomBytes(20).toString("hex") };
+    assert.equal((await request("/api/auth/register", "POST", user)).status, 201);
+    const login = async () => {
+        const res = await request("/api/auth/login", "POST", user);
+        assert.equal(res.status, 200);
+        assert.equal(res.headers.get("cache-control"), "no-store");
+        return res.json();
+    };
+    const [first, second] = await Promise.all([login(), login()]);
+    const firstId = new ObjectId(jwt.decode(first.token).sid);
+    const secondId = new ObjectId(jwt.decode(second.token).sid);
+    const userId = first.user.id;
+    assert.notEqual(String(firstId), String(secondId));
+    assert.equal(await sessions.countDocuments({ userId: new ObjectId(userId) }), 2);
+    const record = await sessions.findOne({ _id: firstId });
+    assert.equal(record.platform, "Android");
+    assert.equal(+record.expiresAt, jwt.decode(first.token).exp * 1000);
+    assert.equal(record.revokedAt, null);
+    assert.equal((await request("/api/auth/login", "POST", { ...user, password: "incorrect" })).status, 401);
+    assert.equal(await sessions.countDocuments(), 2);
+
+    const profile = (token) => request("/api/users/profile", "GET", undefined, token);
+    assert.equal((await profile(first.token)).status, 200);
+    const oldToken = jwt.sign({ userId }, secret, { expiresIn: "7d" });
+    assert.equal((await profile(oldToken)).status, 200);
+    assert.ok(await connect(oldToken, "polling"));
+    assert.equal(await sessions.countDocuments(), 2);
+
+    // Fixture state transitions exercise the access gates independently of a future devices UI.
+    await sessions.updateOne({ _id: firstId }, { $set: { revokedAt: new Date() } });
+    assert.equal((await profile(first.token)).status, 401);
+    assert.equal(await connect(first.token), null);
+    assert.equal((await profile(second.token)).status, 200);
+
+    await sessions.updateOne({ _id: secondId }, { $set: { expiresAt: new Date(Date.now() + 2000) } });
+    const live = await connect(second.token);
+    assert.ok(live);
+    const [reason] = await once(live, "disconnect", { signal: AbortSignal.timeout(7000) });
+    assert.equal(reason, "io server disconnect");
+    assert.equal((await profile(second.token)).status, 401);
+    assert.equal(await connect(second.token), null);
+
+    await t.test("browser login, rotation, concurrent retry, family reuse and logout", async () => {
+        const web = (route, body, cookie, extra = {}) => fetch(baseURL + "/api/auth/web/" + route, {
+            method: "POST", headers: { Origin: origin, "X-ChatNOVA-Web": "1", "Content-Type": "application/json",
+                ...(cookie ? { Cookie: cookie } : {}), ...extra }, body: JSON.stringify(body || {})
+        });
+        function cookiePair(response) {
+            const raw = response.headers.get("set-cookie");
+            assert.ok(raw);
+            return raw.split(";")[0];
+        }
+        assert.equal((await web("login", user, null, { "X-ChatNOVA-Web": "" })).status, 403);
+        assert.equal((await web("login", user, null, { Origin: "https://other.example" })).status, 403);
+        assert.equal((await web("refresh", {}, null, { Origin: "" })).status, 403);
+        assert.equal((await web("refresh")).status, 401);
+        const res = await web("login", { ...user, rememberMe: true });
+        assert.equal(res.status, 200);
+        assert.equal(res.headers.get("access-control-allow-credentials"), "true");
+        assert.match(res.headers.get("set-cookie"), /HttpOnly/);
+        assert.match(res.headers.get("set-cookie"), /SameSite=Strict/);
+        assert.match(res.headers.get("set-cookie"), /Path=\/api\/auth\/web/);
+        assert.match(res.headers.get("set-cookie"), /Expires=/);
+        const initial = cookiePair(res);
+        const result = await res.json();
+        const claims = jwt.decode(result.token);
+        assert.equal(claims.exp - claims.iat, 900);
+        assert.equal(result.refresh, undefined);
+        assert.equal((await profile(result.token)).status, 200);
+        const other = await web("login", user);
+        assert.doesNotMatch(other.headers.get("set-cookie"), /Expires=/);
+        const otherData = await other.json();
+        const responses = await Promise.all([web("refresh", {}, initial), web("refresh", {}, initial)]);
+        assert.ok(responses.every(response => response.status === 200));
+        const rotated = cookiePair(responses[0]);
+        assert.ok(rotated !== initial && rotated === cookiePair(responses[1]));
+        const record = await sessions.findOne({ _id: new ObjectId(claims.sid) });
+        assert.equal(record.refreshVersion, 1);
+        assert.equal(record.refreshDigest.length, 64);
+        assert.ok(!JSON.stringify(record).includes(rotated.split("=")[1]));
+        await sessions.updateOne({ _id: record._id }, { $set: { rotatedAt: new Date(Date.now() - 11000) } });
+        assert.equal((await web("refresh", {}, initial)).status, 401);
+        assert.equal((await web("refresh", {}, rotated)).status, 401);
+        assert.equal((await profile(result.token)).status, 401);
+        assert.equal((await profile(otherData.token)).status, 200);
+        const logout = await web("logout", {}, cookiePair(other));
+        assert.equal(logout.status, 204);
+        assert.match(logout.headers.get("set-cookie"), /1970/);
+        assert.equal((await web("refresh", {}, cookiePair(other))).status, 401);
+        assert.equal((await profile(otherData.token)).status, 401);
+    });
+
+    await t.test("owner-scoped device list, cursor pages and selected live-session sign-out", () =>
+        require("./manageDevices.cjs")({ request, connect, login, user, oldToken, baseURL, origin, sessions }));
+
+    const third = await login();
+    assert.equal((await request("/api/users/me", "DELETE", { password: user.password }, third.token)).status, 200);
+    assert.equal(await sessions.countDocuments(), 0);
+    assert.equal((await profile(oldToken)).status, 401);
+    assert.equal((await profile(third.token)).status, 401);
+    assert.equal(await connect(oldToken), null);
+    assert.equal(await connect(third.token), null);
+});

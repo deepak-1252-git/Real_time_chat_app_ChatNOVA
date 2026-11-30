@@ -1,4 +1,5 @@
 const User = require("../models/userModel");
+const DeviceSession = require("../models/DeviceSession");
 const cloudinary = require("../config/cloudinary");
 const bcrypt = require("bcryptjs");
 const Connection = require("../models/Connection");
@@ -378,6 +379,7 @@ const deleteMyAccount = async (req, res) => {
 
         // Delete pending requests and accepted connections before deleting the user.
         await Connection.deleteMany({ $or: [{ requester: user._id }, { recipient: user._id }] });
+        await DeviceSession.deleteMany({ userId: user._id });
         await User.deleteOne({ _id: user._id });
 
         // Notify every affected user so Meet/Requests refresh and any open chat closes.
