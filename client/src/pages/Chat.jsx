@@ -1,5 +1,6 @@
 import { authFetch } from "../auth/webSession";
 import socket from "../socket";
+import { mergeMessages, useThreadHistory } from "../hooks/useThreadHistory";
 import useChatSocket from "../hooks/useChatSocket";
 import useWebRTC from "../hooks/useWebRTC";
 import useConnections from "../hooks/useConnections";
@@ -111,10 +112,7 @@ function Chat() {
 
             if (senderId === String(activePeer.current)) {
 
-                setMessages((prevMessages) => [
-                    ...prevMessages,
-                    newMessage
-                ]);
+                setMessages(previous => mergeMessages(previous, [newMessage]));
 
                 return;
             }
@@ -450,40 +448,18 @@ function Chat() {
         setMessage("");
     };
 
-    useEffect(() => {
-        if (!selectedUser) return;
-        const controller = new AbortController();
-        async function hydrate() {
-            try {
-                const res = await authFetch(`${import.meta.env.VITE_API_URL}/api/messages/${selectedUser}`, { signal: controller.signal });
-                const data = await res.json();
-                if (controller.signal.aborted || activePeer.current !== selectedUser) return;
-                if (!res.ok || !data.success) {
-                    if (res.status === 403) {
-                        forgetPeer(selectedUser);
-                        setMessages([]);
-                        activePeer.current = null;
-                        setActiveChat(null);
-                        setSelectedUser(null);
-                        setShowChat(false);
-                        setActionError("This conversation is no longer available.");
-                        return;
-                    }
-                    throw new Error("History unavailable");
-                }
-                setMessages(live => {
-                    const byId = new Map(data.messages.map(item => [String(item._id), item]));
-                    for (const item of live) byId.set(String(item._id), item);
-                    return [...byId.values()].sort((a, b) => a.createdAt.localeCompare(b.createdAt) || String(a._id).localeCompare(String(b._id)));
-                });
-                setHistoryState("ready");
-            } catch {
-                if (!controller.signal.aborted && activePeer.current === selectedUser) setHistoryState("error");
-            }
+    const pagination = useThreadHistory({
+        peer: selectedUser, activePeer, retry: historyRetry, setMessages, setHistoryState,
+        onForbidden: peer => {
+            forgetPeer(peer);
+            setMessages([]);
+            activePeer.current = null;
+            setActiveChat(null);
+            setSelectedUser(null);
+            setShowChat(false);
+            setActionError("This conversation is no longer available.");
         }
-        hydrate();
-        return () => controller.abort();
-    }, [selectedUser, historyRetry]);
+    });
 
     useEffect(() => {
         let stopped = false;
@@ -1021,7 +997,7 @@ function Chat() {
                 selectedUser={selectedUser}
                 headerUsername={selectedUsername}
                 profilePicture={selectedUserPicture}
-                connected={connected} historyState={historyState} retryHistory={() => { setHistoryState("loading"); setHistoryRetry(n => n + 1); }}
+                pagination={pagination} connected={connected} historyState={historyState} retryHistory={() => { setHistoryState("loading"); setHistoryRetry(n => n + 1); }}
                 onRemove={() => {
                     const peer = connections.find(item => String(item.userId) === String(selectedUser));
                     if (peer && window.confirm("Remove your connection with " + peer.username + "?")) handleConnectionAction("remove", peer);

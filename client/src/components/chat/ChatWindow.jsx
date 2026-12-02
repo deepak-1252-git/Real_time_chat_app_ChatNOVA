@@ -8,7 +8,7 @@ function ChatWindow({
     headerUsername,
     profilePicture,
     selectedUser,
-    messages, connected, historyState, retryHistory, onRemove,
+    messages, pagination, connected, historyState, retryHistory, onRemove,
     message,
     setMessage,
     onSend,
@@ -51,14 +51,14 @@ function ChatWindow({
             />
 
             <div className="thread-retention"><Timer size={14} aria-hidden="true" /> Messages disappear after 24 hours</div>
-            <MessageList key={selectedUser} historyState={historyState} retryHistory={retryHistory}
+            <MessageList pagination={pagination} key={selectedUser} historyState={historyState} retryHistory={retryHistory}
                 messages={messages}
                 currentUserId={currentUserId}
                 onReact={onReact}
             />
 
             {!connected && <p role="status" className="thread-offline">Reconnecting… Your draft is saved in this tab.</p>}
-            <MessageInput connected={connected} key={selectedUser}
+            <MessageInput connected={connected} key={`compose-${selectedUser}`}
                 message={message}
                 setMessage={setMessage}
                 onSend={onSend}

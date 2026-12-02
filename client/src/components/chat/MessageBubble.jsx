@@ -8,7 +8,7 @@ function MessageBubble({ message, isMine, currentUserId, onReact }) {
     })).filter((group) => group.users.length > 0);
 
     return (
-        <div className={`message-row ${isMine ? "mine" : "theirs"}`}>
+        <div data-message-id={message._id} className={`message-row ${isMine ? "mine" : "theirs"}`}>
 
             <div className="message-tools">
 
