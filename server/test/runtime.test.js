@@ -47,10 +47,21 @@ test("missing configuration fails without echoing a connection string or secret"
 test("explicit port, production HTTPS and mongodb+srv are accepted", () => {
     const config = readRuntimeConfig({
         ...base, PORT: "65535", MONGO_URI: "mongodb+srv://cluster.example/test",
-        FRONTEND_URL: "https://chat.example", NODE_ENV: "production"
+        FRONTEND_URL: "https://chat.example", NODE_ENV: "production", RESEND_API_KEY: "test", MAIL_FROM: "test@example.test"
     });
     assert.equal(config.port, 65535);
     for (const port of ["", "-1", "0", "1e3", "65536", "x"]) {
         assert.throws(() => readRuntimeConfig({ ...base, PORT: port }), /PORT/);
     }
+});
+
+test("signup mail and trusted proxy configuration", () => {
+    const production = { ...base, FRONTEND_URL: "https://chat.example,https://staging.example", NODE_ENV: "production" };
+    assert.throws(() => readRuntimeConfig(production), /RESEND_API_KEY/);
+    assert.throws(() => readRuntimeConfig({ ...base, MAILPIT_PORT: "invalid" }), /MAILPIT_PORT/);
+    assert.throws(() => readRuntimeConfig({ ...base, TRUSTED_PROXY_IPS: "true" }), /TRUSTED_PROXY_IPS/);
+    const config = readRuntimeConfig({ ...production, RESEND_API_KEY: "test", MAIL_FROM: "test@example.test", TRUSTED_PROXY_IPS: "127.0.0.1" });
+    assert.equal(config.signupOrigin, "https://chat.example");
+    assert.deepEqual(config.trustedProxies, ["127.0.0.1"]);
+    assert.ok(config.mail.production);
 });

@@ -32,6 +32,7 @@ const connectionRoutes = require("./routes/connectionRoutes");
 
 const app = express();
 app.locals.runtime = config;
+if (config.trustedProxies.length) app.set("trust proxy", config.trustedProxies);
 const server = http.createServer(app);
 const corsOptions = {
     origin: (origin, callback) => callback(null, config.isAllowedOrigin(origin))
@@ -100,7 +101,7 @@ io.use(async (socket, next) => {
     socket.conn.once("close", stopTracking);
     try {
         const auth = await loadActiveIdentity(claims);
-        if (!auth || socket.data.revoked) {
+        if (!auth || socket.data.revoked || (auth.authVersion ?? 0) < (socket.data.minimumVersion ?? 0)) {
             stopTracking();
             socket.conn.off("close", stopTracking);
             return next(new Error("Invalid or expired socket token"));
@@ -117,7 +118,7 @@ io.use(async (socket, next) => {
 io.on("connection", (socket) => {
     const identity = socket.data.identity;
     admittingSockets.delete(socket);
-    if (socket.data.revoked || identity.expiresAt <= Date.now()) return socket.disconnect(true);
+    if (socket.data.revoked || (identity.authVersion ?? 0) < (socket.data.minimumVersion ?? 0) || identity.expiresAt <= Date.now()) return socket.disconnect(true);
     if (identity.sessionId) socket.join("session:" + identity.sessionId);
     let expiryTimer;
     let renewTimer;
@@ -252,19 +253,19 @@ io.on("connection", (socket) => {
                 updatedMessage = await Message.findByIdAndUpdate(
                     messageId,
                     { $pull: { reactions: { user: socket.userId } } },
-                    { new: true }
+                    { returnDocument: "after" }
                 ).select("_id reactions");
             } else if (currentReaction) {
                 updatedMessage = await Message.findOneAndUpdate(
                     { _id: messageId, "reactions.user": socket.userId },
                     { $set: { "reactions.$.emoji": emoji } },
-                    { new: true }
+                    { returnDocument: "after" }
                 ).select("_id reactions");
             } else {
                 updatedMessage = await Message.findByIdAndUpdate(
                     messageId,
                     { $push: { reactions: { user: socket.userId, emoji } } },
-                    { new: true }
+                    { returnDocument: "after" }
                 ).select("_id reactions");
             }
 
@@ -680,6 +681,22 @@ app.locals.disconnectSession = (id, remote = false) => {
     if (remote) room.emit("sessionRevoked");
     room.disconnectSockets(true);
 };
+app.locals.disconnectRecoveredAccount = (userId, version) => {
+    const stale = socket => socket.data.identity?.userId === userId &&
+        (socket.data.identity.authVersion ?? 0) < version;
+    for (const pending of admittingSockets) {
+        if (pending.data.identity?.userId === userId) {
+            pending.data.minimumVersion = Math.max(pending.data.minimumVersion ?? 0, version);
+        }
+    }
+    for (const id of onlineUsers.get(userId) || []) {
+        const socket = io.sockets.sockets.get(id);
+        if (socket && stale(socket)) {
+            socket.emit("sessionRevoked");
+            socket.disconnect(true);
+        }
+    }
+};
 app.locals.refreshOnlineUsers = sendOnlineUsers;
 app.locals.refreshPresenceForUser = refreshPresenceForUser;
 app.locals.disconnectUserSockets = async (userId) => {
@@ -701,8 +718,26 @@ app.locals.disconnectUserSockets = async (userId) => {
     await sendOnlineUsers();
 };
 
+// Each API process owns its socket map. Reconcile active users against the shared
+// credential version so a reset serviced by a different node also closes old sockets.
+async function reconcileRecoveredAccounts() {
+    try {
+        const ids = Array.from(onlineUsers.keys());
+        for (let i = 0; i < ids.length; i += 250) {
+            const users = await User.find({ _id: { $in: ids.slice(i, i + 250) }, authVersion: { $gt: 0 } })
+                .select("authVersion").lean();
+            for (const user of users) app.locals.disconnectRecoveredAccount(String(user._id), user.authVersion);
+        }
+    } catch {
+        console.warn("Account recovery socket reconciliation will retry.");
+    } finally { setTimeout(reconcileRecoveredAccounts, 5000).unref(); }
+}
+
 async function start() {
     await connectDB(config.mongoUri);
+    require("./services/signupMail").startSignupMailer(config);
+    require("./services/recovery").startRecoveryMail(config);
+    reconcileRecoveredAccounts();
     server.listen(config.port, () => console.log(`Server listening on port ${config.port}`));
 }
 

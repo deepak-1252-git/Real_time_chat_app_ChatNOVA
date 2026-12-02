@@ -25,10 +25,10 @@ function browserLabel(agent = "") {
     return undefined;
 }
 
-async function issueDeviceSession(userId, userAgent) {
+async function issueDeviceSession(userId, userAgent, authVersion = 0) {
     const iat = Math.floor(Date.now() / 1000);
     const exp = iat + SESSION_SECONDS;
-    const session = new DeviceSession({ userId, platform: platformLabel(userAgent), browser: browserLabel(userAgent), expiresAt: new Date(exp * 1000) });
+    const session = new DeviceSession({ userId, authVersion, platform: platformLabel(userAgent), browser: browserLabel(userAgent), expiresAt: new Date(exp * 1000) });
     const token = jwt.sign({ userId: String(userId), sid: String(session._id), iat, exp }, process.env.JWT_SECRET, {
         algorithm: "HS256", issuer: ISSUER, audience: AUDIENCE
     });
@@ -69,18 +69,19 @@ function authenticateAccessToken(token) {
 async function loadActiveIdentity(auth) {
     if (!auth) return null;
     // Checking the account also covers deletion that races with an in-flight login.
-    const accountLookup = User.exists({ _id: auth.userId });
+    const accountLookup = User.findById(auth.userId).select("authVersion").lean();
     if (!auth.sessionId) {
         const account = await accountLookup;
-        return account && auth.expiresAt > Date.now() ? auth : null;
+        return account && !account.authVersion && auth.expiresAt > Date.now() ? auth : null;
     }
 
     const [account, session] = await Promise.all([
         accountLookup,
         DeviceSession.findOne({ _id: auth.sessionId, userId: auth.userId, revokedAt: null })
-            .select("expiresAt").lean()
+            .select("expiresAt authVersion").lean()
     ]);
-    if (!account || !session) return null;
+    if (!account || !session || (session.authVersion ?? 0) !== (account.authVersion ?? 0)) return null;
+    auth.authVersion = account.authVersion ?? 0;
     auth.expiresAt = Math.min(auth.expiresAt, session.expiresAt.getTime());
     return auth.expiresAt > Date.now() ? auth : null;
 }

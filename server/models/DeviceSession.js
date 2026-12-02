@@ -4,6 +4,7 @@ const deviceSessionSchema = new mongoose.Schema({
     userId: { type: mongoose.Schema.Types.ObjectId, ref: "User", required: true, index: true },
     platform: { type: String, required: true },
     browser: String,
+    authVersion: { type: Number, default: 0 },
     refreshVersion: Number,
     refreshDigest: String,
     rotatedAt: Date,

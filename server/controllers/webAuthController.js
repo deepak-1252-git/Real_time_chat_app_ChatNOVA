@@ -29,9 +29,9 @@ function sendCredentials(res, session, user) {
         expiresInMs: Math.max(0, session.accessExpiresAt - Date.now()), userId: session.userId, user });
 }
 
-async function completeWebLogin(req, res, user) {
+async function completeWebLogin(req, res, user, authVersion) {
     const session = await createWebSession(user.id, req.get("User-Agent"), req.body.rememberMe === true,
-        req.app.locals.runtime.webAccessSeconds);
+        req.app.locals.runtime.webAccessSeconds, authVersion);
     return sendCredentials(res, session, user);
 }
 

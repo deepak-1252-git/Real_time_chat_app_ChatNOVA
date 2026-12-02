@@ -58,4 +58,6 @@ messageSchema.index(
     { expireAfterSeconds: 86400 }
 );
 
+messageSchema.index({ sender: 1, receiver: 1, createdAt: -1, _id: -1 });
+
 module.exports = mongoose.model("Message", messageSchema);

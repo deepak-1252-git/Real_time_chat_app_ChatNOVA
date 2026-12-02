@@ -3,6 +3,8 @@ const express = require("express");
 const Message = require("../models/Message");
 const Connection = require("../models/Connection");
 const protect = require("../middleware/authMiddleware");
+const { encodeCursor, decodeCursor } = require("../services/historyCursor");
+const PAGE_SIZE = 50;
 const router = express.Router();
 
 const requireAcceptedConnection = async (currentUserId, otherUserId, res) => {
@@ -28,37 +30,28 @@ router.get("/unread", protect, async (req, res) => {
         const connectedIds = acceptedConnections.map((item) =>
             String(item.requester) === String(currentUserId) ? item.recipient : item.requester
         );
-        const unreadMessages = await Message.aggregate([
-            {
-                $match: {
-                    receiver: new mongoose.Types.ObjectId(currentUserId),
-                    sender: { $in: connectedIds },
-                    isRead: false
-                }
-            },
-            {
-                $group: {
-                    _id: "$sender",
-                    unreadCount: {
-                        $sum: 1
-                    }
-                }
-            }
+        const self = new mongoose.Types.ObjectId(currentUserId);
+        const cutoff = new Date(Date.now() - 86400000);
+        const rows = await Message.aggregate([
+            { $match: { createdAt: { $gt: cutoff }, $or: [
+                { sender: self, receiver: { $in: connectedIds } },
+                { receiver: self, sender: { $in: connectedIds } }
+            ] } },
+            { $sort: { createdAt: -1, _id: -1 } },
+            { $group: {
+                _id: { $cond: [{ $eq: ["$sender", self] }, "$receiver", "$sender"] },
+                latest: { $first: { _id: "$_id", message: { $substrCP: ["$message", 0, 140] },
+                    createdAt: "$createdAt", senderId: "$sender" } },
+                unread: { $sum: { $cond: [{ $and: [{ $eq: ["$receiver", self] }, { $eq: ["$isRead", false] }] }, 1, 0] } }
+            } }
         ]);
-
         const unreadCounts = {};
-
-        unreadMessages.forEach((item) => {
-
-            unreadCounts[String(item._id)] =
-                item.unreadCount;
-
-        });
-
-        res.json({
-            success: true,
-            unreadCounts
-        });
+        const lastMessages = {};
+        for (const row of rows) {
+            lastMessages[row._id] = row.latest;
+            if (row.unread) unreadCounts[row._id] = row.unread;
+        }
+        res.set("Cache-Control", "no-store").json({ success: true, unreadCounts, lastMessages });
 
     } catch (error) {
 
@@ -142,7 +135,8 @@ router.get("/:userId", protect, async (req, res) => {
         const currentUserId = req.user.userId;
         if (!(await requireAcceptedConnection(currentUserId, userId, res))) return;
 
-        const messages = await Message.find({
+        const filter = {
+            createdAt: { $gt: new Date(Date.now() - 86400000) },
             $or: [
                 {
                     sender: currentUserId,
@@ -153,10 +147,18 @@ router.get("/:userId", protect, async (req, res) => {
                     receiver: currentUserId
                 }
             ]
-        })
-            .sort({ createdAt: -1 })
-            .limit(50);
-        messages.reverse();
+        };
+        if (req.query.before !== undefined) {
+            const boundary = decodeCursor(req.query.before, currentUserId, userId);
+            if (!boundary) return res.status(400).json({ success: false, message: "Invalid history cursor." });
+            filter.$and = [{ $or: [
+                { createdAt: { $lt: boundary.createdAt } },
+                { createdAt: boundary.createdAt, _id: { $lt: boundary.id } }
+            ] }];
+        }
+        const batch = await Message.find(filter).sort({ createdAt: -1, _id: -1 }).limit(PAGE_SIZE + 1).lean();
+        const messages = batch.slice(0, PAGE_SIZE).reverse();
+        const nextCursor = batch.length > PAGE_SIZE ? encodeCursor(messages[0], currentUserId, userId) : null;
 
         const formattedMessages = messages.map((msg) => ({
             _id: msg._id,
@@ -173,8 +175,9 @@ router.get("/:userId", protect, async (req, res) => {
             deliveredAt: msg.deliveredAt
         }));
 
-        res.json({
+        res.set("Cache-Control", "no-store").json({
             success: true,
+            nextCursor,
             messages: formattedMessages
         });
 

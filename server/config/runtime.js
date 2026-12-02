@@ -1,3 +1,5 @@
+const { isIP } = require("node:net");
+
 function parseWebOrigins(value, production) {
     if (!value || !value.trim()) throw new Error("Set FRONTEND_URL to the browser app's origin.");
 
@@ -38,8 +40,18 @@ function readRuntimeConfig(env) {
         throw new Error("LEGACY_LOGIN_ENABLED must be true or false.");
     }
     const webOrigins = new Set(parseWebOrigins(env.FRONTEND_URL, env.NODE_ENV === "production"));
+    const trustedProxies = (env.TRUSTED_PROXY_IPS || "").split(",").map(s => s.trim()).filter(Boolean);
+    if (trustedProxies.some(ip => !isIP(ip))) throw new Error("TRUSTED_PROXY_IPS accepts exact proxy IP addresses.");
+    const production = env.NODE_ENV === "production";
+    const mailPort = Number(env.MAILPIT_PORT ?? 8025);
+    if (production && (!env.RESEND_API_KEY?.trim() || !env.MAIL_FROM?.trim())) {
+        throw new Error("Production signup mail requires RESEND_API_KEY and MAIL_FROM.");
+    }
+    if (!production && (!Number.isInteger(mailPort) || mailPort < 1 || mailPort > 65535)) {
+        throw new Error("MAILPIT_PORT must be a valid loopback port.");
+    }
     // Native clients and probes may omit Origin. All protected actions still require authentication.
-    return { port, webAccessSeconds, legacyLoginEnabled: legacyLogin === "true", mongoUri: env.MONGO_URI, isAllowedOrigin: (origin) => origin === undefined || webOrigins.has(origin) };
+    return { trustedProxies, signupOrigin: [...webOrigins][0], mail: { production, port: mailPort }, port, webAccessSeconds, legacyLoginEnabled: legacyLogin === "true", mongoUri: env.MONGO_URI, isAllowedOrigin: (origin) => origin === undefined || webOrigins.has(origin) };
 }
 
 module.exports = { readRuntimeConfig };

@@ -31,12 +31,14 @@ test("device-session lifecycle through the HTTP API and Socket.IO", { timeout: 4
     const sessions = db.collection("devicesessions");
     const userAgent = "Mozilla/5.0 (Linux; Android 15)";
     const origin = "http://localhost:5173";
+    const inbox = await require("./signupInbox.cjs")();
+    t.after(() => inbox.close());
     const port = await unusedPort();
     const baseURL = `http://127.0.0.1:${port}`;
     const secret = randomBytes(32).toString("hex");
     const server = spawn(process.execPath, ["server.js"], {
         cwd: path.resolve(__dirname, ".."),
-        env: { ...process.env, PORT: String(port), MONGO_URI: uri, JWT_SECRET: secret, FRONTEND_URL: origin, NODE_ENV: "test" },
+        env: { ...process.env, MAILPIT_PORT: String(inbox.port), PORT: String(port), MONGO_URI: uri, JWT_SECRET: secret, FRONTEND_URL: origin, NODE_ENV: "test" },
         stdio: ["ignore", "ignore", "ignore"]
     });
     const exited = once(server, "exit");
@@ -54,8 +56,8 @@ test("device-session lifecycle through the HTTP API and Socket.IO", { timeout: 4
         if (body) headers["Content-Type"] = "application/json";
         return fetch(baseURL + route, { method, headers, body: body && JSON.stringify(body) });
     }
-    function connect(token, transport = "websocket") {
-        const socket = io(baseURL, {
+    function connect(token, transport = "websocket", url = baseURL) {
+        const socket = io(url, {
             autoConnect: false, forceNew: true, reconnection: false, timeout: 3000,
             transports: [transport], auth: { token }, extraHeaders: { Origin: origin }
         });
@@ -75,7 +77,33 @@ test("device-session lifecycle through the HTTP API and Socket.IO", { timeout: 4
     }
     assert.ok(ready, "test service must become ready");
     const user = { username: "SessionTest", email: "session@example.test", password: randomBytes(20).toString("hex") };
-    assert.equal((await request("/api/auth/register", "POST", user)).status, 201);
+    async function register(account) {
+        assert.equal((await request("/api/auth/signup/start", "POST", { email: account.email })).status, 202);
+        const url = await inbox.wait(account.email);
+        const token = new URLSearchParams(url.hash.slice(1)).get("token");
+        assert.equal((await request("/api/auth/signup/confirm", "POST", { ...account, token })).status, 201);
+    }
+    await t.test("mailbox verification, resend, expiry and one-time confirmation", async () =>
+        require("./signupChecks.cjs")({ request, inbox, db, origin }));
+    await t.test("verified recovery revokes old sessions on two API nodes", async () => {
+        const otherPort = await unusedPort();
+        const url = "http://127.0.0.1:" + otherPort;
+        const other = spawn(process.execPath, ["server.js"], {
+            cwd: path.resolve(__dirname, ".."), stdio: "ignore",
+            env: { ...process.env, PORT: String(otherPort), MONGO_URI: uri, FRONTEND_URL: origin, JWT_SECRET: secret,
+                NODE_ENV: "test", MAILPIT_PORT: String(inbox.port) }
+        });
+        const closed = once(other, "exit");
+        try {
+            for (let i = 0; i < 90; i++) {
+                try { if ((await fetch(url + "/health/ready")).ok) break; } catch {}
+                await delay(100);
+            }
+            await require("./recoveryChecks.cjs")({ request, inbox, db, origin, baseURL, connect, secret,
+                remoteConnect: token => connect(token, "websocket", url) });
+        } finally { other.kill(); await closed; }
+    });
+    await register(user);
     const login = async () => {
         const res = await request("/api/auth/login", "POST", user);
         assert.equal(res.status, 200);
@@ -86,6 +114,10 @@ test("device-session lifecycle through the HTTP API and Socket.IO", { timeout: 4
     const firstId = new ObjectId(jwt.decode(first.token).sid);
     const secondId = new ObjectId(jwt.decode(second.token).sid);
     const userId = first.user.id;
+    await t.test("inbox previews, unread counts and history respect expiry and membership", () =>
+        require("./inboxChecks.cjs")({ db, request, token: first.token, userId }));
+    await t.test("cursor history is stable across page boundaries and new messages", () =>
+        require("./historyPages.cjs")({ db, request, token: first.token, userId }));
     assert.notEqual(String(firstId), String(secondId));
     assert.equal(await sessions.countDocuments({ userId: new ObjectId(userId) }), 2);
     const record = await sessions.findOne({ _id: firstId });
@@ -167,7 +199,7 @@ test("device-session lifecycle through the HTTP API and Socket.IO", { timeout: 4
     });
 
     await t.test("owner-scoped device list, cursor pages and selected live-session sign-out", () =>
-        require("./manageDevices.cjs")({ request, connect, login, user, oldToken, baseURL, origin, sessions }));
+        require("./manageDevices.cjs")({ request, connect, login, register, user, oldToken, baseURL, origin, sessions }));
 
     const third = await login();
     assert.equal((await request("/api/users/me", "DELETE", { password: user.password }, third.token)).status, 200);
@@ -176,4 +208,13 @@ test("device-session lifecycle through the HTTP API and Socket.IO", { timeout: 4
     assert.equal((await profile(third.token)).status, 401);
     assert.equal(await connect(oldToken), null);
     assert.equal(await connect(third.token), null);
+    await t.test("verification IP budget is shared across requests", async () => {
+        let response;
+        for (let i = 0; i < 81; i++) {
+            response = await request("/api/auth/signup/start", "POST", { email: "quota@example.test" });
+            if (response.status === 429) break;
+            assert.equal(response.status, 202);
+        }
+        assert.equal(response.status, 429);
+    });
 });

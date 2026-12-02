@@ -28,7 +28,8 @@ router.get("/", async (req, res) => {
         return res.status(400).json({ success: false, message: "Invalid device list cursor." });
     }
     const { userId, sessionId } = req.user;
-    const active = { userId, revokedAt: null, expiresAt: { $gt: new Date() } };
+    const version = req.user.authVersion;
+    const active = { authVersion: version || { $in: [null, 0] }, userId, revokedAt: null, expiresAt: { $gt: new Date() } };
     const otherIds = { $ne: sessionId };
     if (before) otherIds.$lt = before;
     try {

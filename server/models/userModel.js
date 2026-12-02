@@ -16,6 +16,13 @@ const userSchema = new mongoose.Schema(
             trim: true
         },
 
+        emailVerifiedAt: Date,
+        authVersion: { type: Number, default: 0 },
+        recovery: { type: new mongoose.Schema({
+            generation: String, digest: String, expiresAt: Date, lastQueuedAt: Date, deliverAt: Date
+        }, { _id: false }), select: false },
+        resetNoticeAt: { type: Date, select: false },
+
         password: {
             type: String,
             required: true
@@ -55,6 +62,11 @@ const userSchema = new mongoose.Schema(
         timestamps: true
     }
 );
+
+userSchema.index({ email: 1 }, { name: "email_signup_lookup", collation: { locale: "en", strength: 2 } });
+
+userSchema.index({ "recovery.deliverAt": 1 }, { sparse: true });
+userSchema.index({ resetNoticeAt: 1 }, { sparse: true });
 
 const User = mongoose.model("User", userSchema);
 

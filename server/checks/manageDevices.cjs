@@ -3,7 +3,7 @@ const assert = require("node:assert/strict");
 const { once } = require("node:events");
 const { ObjectId } = require("mongodb");
 
-module.exports = async function checkDeviceManagement({ request, connect, login, user, oldToken, baseURL, origin, sessions }) {
+module.exports = async function checkDeviceManagement({ request, connect, login, register, user, oldToken, baseURL, origin, sessions }) {
     const path = "/api/auth/sessions";
     const actor = await login();
     const list = async (token, suffix = "") => {
@@ -15,7 +15,7 @@ module.exports = async function checkDeviceManagement({ request, connect, login,
     const end = (token, id) => request(path + "/" + id, "DELETE", undefined, token);
     const profile = (token) => request("/api/users/me", "GET", undefined, token);
     const foreign = { ...user, username: "OtherSessionOwner", email: "other-session-owner@example.test" };
-    assert.equal((await request("/api/auth/register", "POST", foreign)).status, 201);
+    await register(foreign);
     const stranger = await (await request("/api/auth/login", "POST", foreign)).json();
 
     const web = (action, body, cookie) => fetch(baseURL + "/api/auth/web/" + action, {

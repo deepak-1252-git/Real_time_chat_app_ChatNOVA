@@ -88,7 +88,7 @@ const sendRequest = async (req, res) => {
             const accepted = await Connection.findOneAndUpdate(
                 { _id: existing._id, requester: recipientId, recipient: requesterId, status: "pending" },
                 { $set: { status: "accepted" } },
-                { new: true }
+                { returnDocument: "after" }
             );
 
             if (accepted) {
@@ -161,7 +161,7 @@ const sendRequest = async (req, res) => {
                 const accepted = await Connection.findOneAndUpdate(
                     { _id: raced._id, requester: recipientId, recipient: requesterId, status: "pending" },
                     { $set: { status: "accepted" } },
-                    { new: true }
+                    { returnDocument: "after" }
                 );
 
                 if (accepted) {
@@ -196,7 +196,7 @@ const acceptRequest = async (req, res) => {
         if (!isValidId(req.params.id)) return res.status(400).json({ success: false, message: "Invalid connection ID" });
         const connection = await Connection.findOneAndUpdate(
             { _id: req.params.id, recipient: req.user.userId, status: "pending" },
-            { $set: { status: "accepted" } }, { new: true }
+            { $set: { status: "accepted" } }, { returnDocument: "after" }
         );
         if (!connection) return res.status(404).json({ success: false, message: "Pending request not found" });
         emitToUser(req, connection.requester, "connectionAccepted", { connectionId: String(connection._id), userId: String(connection.recipient) });

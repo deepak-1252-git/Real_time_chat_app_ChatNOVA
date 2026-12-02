@@ -336,8 +336,10 @@ const changeMyPassword = async (req, res) => {
             return res.status(401).json({ success: false, message: "Current password is incorrect" });
         }
 
-        user.password = await bcrypt.hash(newPassword, 12);
-        await user.save();
+        const password = await bcrypt.hash(newPassword, 12);
+        const changed = await User.updateOne({ _id: user._id, password: user.password },
+            { $set: { password }, $unset: { recovery: 1 } });
+        if (!changed.modifiedCount) return res.status(409).json({ message: "Password changed. Sign in again." });
 
         return res.status(200).json({ success: true, message: "Password changed successfully" });
     } catch (error) {
@@ -420,68 +422,6 @@ const deleteMyAccount = async (req, res) => {
     }
 };
 
-const createUser = async (req, res) => {
-    try {
-        const { username, email, password } = req.body;
-
-        if (!username || !email || !password) {
-            return res.status(400).json({
-                success: false,
-                message: "All fields are required"
-            });
-        }
-
-        const existingUser = await User.findOne({
-            $or: [
-                { username },
-                { email }
-            ]
-        });
-
-        if (existingUser) {
-            return res.status(409).json({
-                success: false,
-                message: "Username or email already exists"
-            });
-        }
-
-        const bcrypt = require("bcryptjs");
-        const Connection = require("../models/Connection");
-
-        const hashedPassword = await bcrypt.hash(
-            password,
-            10
-        );
-
-        const newUser = await User.create({
-            username,
-            email,
-            password: hashedPassword
-        });
-
-        res.status(201).json({
-            success: true,
-            message: "User created successfully",
-            user: {
-                id: newUser._id,
-                username: newUser.username,
-                email: newUser.email,
-                status: newUser.status,
-                profilePicture: newUser.profilePicture
-            }
-        });
-
-    } catch (error) {
-
-        console.error("Create user error:", error);
-
-        res.status(500).json({
-            success: false,
-            message: "Failed to create user"
-        });
-    }
-};
-
 const searchUsers = async (req, res) => {
     try {
         const q = typeof req.query.q === "string" ? req.query.q.trim().slice(0, 80) : "";
@@ -511,6 +451,5 @@ module.exports = {
     updateMySettings,
     changeMyPassword,
     deleteMyAccount,
-    createUser,
     searchUsers
 };

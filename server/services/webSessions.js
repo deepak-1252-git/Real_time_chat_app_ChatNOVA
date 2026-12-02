@@ -34,8 +34,8 @@ function credentials(session, accessSeconds) {
         expiresAt: session.expiresAt, persistent: session.persistent, userId: String(session.userId) };
 }
 
-async function createWebSession(userId, agent, persistent, accessSeconds) {
-    const session = new DeviceSession({ userId, platform: platformLabel(agent), browser: browserLabel(agent), persistent, refreshVersion: 0,
+async function createWebSession(userId, agent, persistent, accessSeconds, authVersion = 0) {
+    const session = new DeviceSession({ userId, authVersion, platform: platformLabel(agent), browser: browserLabel(agent), persistent, refreshVersion: 0,
         expiresAt: new Date((Math.floor(Date.now() / 1000) + WEEK) * 1000) });
     session.refreshDigest = digest(refreshValue(session._id, 0));
     await session.save();
@@ -59,12 +59,13 @@ async function rotateWebSession(value, accessSeconds, onRevoke) {
             return null;
         }
         if (current && digest(value) !== session.refreshDigest) return null;
-        if (!(await User.exists({ _id: session.userId }))) return null;
+        const account = await User.findById(session.userId).select("authVersion").lean();
+        if (!account || (account.authVersion ?? 0) !== (session.authVersion ?? 0)) return null;
         if (recent) return credentials(session, accessSeconds);
         const next = session.refreshVersion + 1;
         const updated = await DeviceSession.findOneAndUpdate({ ...active, refreshVersion: session.refreshVersion,
             refreshDigest: session.refreshDigest }, { $set: { refreshVersion: next, refreshDigest: digest(refreshValue(input.id, next)),
-            rotatedAt: new Date() } }, { new: true }).lean();
+            rotatedAt: new Date() } }, { returnDocument: "after" }).lean();
         if (updated) return credentials(updated, accessSeconds);
     }
     throw new Error("Concurrent session update");
