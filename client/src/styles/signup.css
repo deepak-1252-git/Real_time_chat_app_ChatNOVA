@@ -1,0 +1,129 @@
+.signup-page {
+    min-height: 100svh;
+    display: grid;
+    place-items: center;
+    padding: 24px 16px;
+    background: #edf5f1;
+    color: #173d32;
+}
+
+.signup-card {
+    width: min(100%, 440px);
+    min-width: 0;
+    background: white;
+    border: 1px solid #cfdfd7;
+    border-radius: 20px;
+    padding: clamp(22px, 6vw, 40px);
+    box-shadow: 0 12px 38px #103b2410;
+}
+
+.signup-brand {
+    display: flex;
+    align-items: center;
+    gap: 9px;
+    font-weight: 700;
+}
+
+.signup-brand img {
+    border-radius: 6px;
+}
+
+.signup-icon {
+    width: 52px;
+    height: 52px;
+    display: grid;
+    place-items: center;
+    background: #e2f3eb;
+    color: #076448;
+    border-radius: 14px;
+    margin: 2rem 0 1rem;
+}
+
+.signup-card h1 {
+    font-size: clamp(1.5rem, 5vw, 2rem);
+    letter-spacing: -.035em;
+    line-height: 1.12;
+}
+
+.signup-card p {
+    margin: .8rem 0 1.25rem;
+    color: #446054;
+    line-height: 1.5;
+    overflow-wrap: anywhere;
+}
+
+.signup-card form,
+.signup-card label {
+    display: grid;
+    gap: .45rem;
+}
+
+.signup-card form {
+    gap: 1rem;
+}
+
+.signup-card label {
+    font-size: .9rem;
+    font-weight: 600;
+}
+
+.signup-card input:not([type=checkbox]) {
+    width: 100%;
+    min-height: 46px;
+    border: 1px solid #81998c;
+    border-radius: 8px;
+    padding: .65rem;
+    font-size: 1rem;
+}
+
+.signup-card button,
+.signup-card a {
+    min-height: 44px;
+    font: inherit;
+    cursor: pointer;
+}
+
+.signup-card button {
+    padding: .7rem;
+    border-radius: 8px;
+    border: 0;
+    background: #096045;
+    color: white;
+    font-weight: 600;
+}
+
+.signup-card button:disabled {
+    background: #d8e5de;
+    color: #45594e;
+    cursor: default;
+}
+
+.signup-card .signup-consent {
+    display: flex;
+    align-items: center;
+    gap: .6rem;
+    font-weight: 400;
+}
+
+.signup-card .signup-text,
+.signup-card a {
+    display: flex;
+    align-items: center;
+    color: #095d44;
+    background: transparent;
+    padding: 0;
+    text-decoration: underline;
+}
+
+.signup-card a:first-of-type {
+    margin-top: .7rem;
+}
+
+.signup-card :focus-visible {
+    outline: 3px solid #168a66;
+    outline-offset: 3px;
+}
+
+.signup-card [role=alert] {
+    color: #942f26;
+}

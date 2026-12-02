@@ -55,6 +55,8 @@ export function remoteSignOutHandler() {
 window.addEventListener("storage", (event) => {
     if (event.key === marker) {
         access = null;
+        // A reset can finish in another tab of the browser whose old chat was disconnected.
+        if (event.newValue?.startsWith("remote-logout:") && window.location.pathname === "/reset-password") return;
         const target = event.newValue?.startsWith("remote-logout:") ? "/login?reason=session-ended" : "/login";
         window.location.replace(event.newValue?.startsWith("login:") ? "/chat" : target);
     }

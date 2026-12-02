@@ -1,6 +1,6 @@
 import { signIn } from "../auth/webSession";
 import { useState } from "react";
-import { useNavigate, useLocation } from "react-router-dom";
+import { Link, useNavigate, useLocation } from "react-router-dom";
 import "../styles/auth.css";
 
 function Login() {
@@ -80,7 +80,7 @@ function Login() {
                                         />
                                         Remember me
                                     </label>
-                                    <a href="#" className="forgot-link">Forgot Password?</a>
+                                    <Link to="/forgot-password" className="forgot-link">Forgot password?</Link>
                                 </div>
 
                                 {error && (
