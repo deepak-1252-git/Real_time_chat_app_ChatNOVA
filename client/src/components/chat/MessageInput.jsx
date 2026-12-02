@@ -1,8 +1,10 @@
 import { useRef, useEffect, useState } from "react";
-import EmojiPicker from "emoji-picker-react";
+import { lazy, Suspense } from "react";
+import { Smile, Send } from "lucide-react";
+const EmojiPicker = lazy(() => import("emoji-picker-react"));
 
 function MessageInput({
-    message,
+    message, connected,
     setMessage,
     onSend,
     recipientId,
@@ -121,7 +123,7 @@ function MessageInput({
             setShowEmojiPicker(false);
         }
 
-        if (e.key === "Enter" && !e.shiftKey) {
+        if (e.key === "Enter" && !e.shiftKey && !e.nativeEvent.isComposing) {
             e.preventDefault();
             handleSend();
         }
@@ -129,15 +131,6 @@ function MessageInput({
 
     return (
         <div className="message-input-area">
-
-            <button
-                type="button"
-                className="input-action"
-                title="Attach file"
-                aria-label="Attach file"
-            >
-                📎
-            </button>
 
             <div className="emoji-picker-wrapper" ref={emojiPickerRef}>
 
@@ -151,12 +144,12 @@ function MessageInput({
                         setShowEmojiPicker(prev => !prev)
                     }
                 >
-                    😊
+                    <Smile size={21} />
                 </button>
 
                 {showEmojiPicker && (
                     <div className="emoji-picker-popup">
-                        <EmojiPicker
+                        <Suspense fallback={<span role="status">Loading emoji…</span>}><EmojiPicker
                             onEmojiClick={handleEmojiClick}
                             height={350}
                             width="100%"
@@ -164,7 +157,7 @@ function MessageInput({
                             previewConfig={{
                                 showPreview: false
                             }}
-                        />
+                        /></Suspense>
                     </div>
                 )}
 
@@ -173,7 +166,7 @@ function MessageInput({
             <input
                 ref={inputRef}
                 type="text"
-                placeholder="Type a message..."
+                aria-label="Message" placeholder="Type a message..."
                 value={message}
                 onChange={handleChange}
                 onKeyDown={handleKeyDown}
@@ -183,10 +176,10 @@ function MessageInput({
                 type="button"
                 className="send-button"
                 onClick={handleSend}
-                disabled={!message.trim()}
+                disabled={!connected || !message.trim()}
                 aria-label="Send message"
             >
-                ➤
+                <Send size={19} />
             </button>
 
         </div>

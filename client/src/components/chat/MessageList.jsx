@@ -1,35 +1,33 @@
 import { useEffect, useRef } from "react";
 import MessageBubble from "./MessageBubble";
 
-function MessageList({ messages, currentUserId , onReact }) {
+function MessageList({ messages, currentUserId, onReact, historyState, retryHistory }) {
 
-    const messagesEndRef = useRef(null);
-
+    const list = useRef(null);
+    const follow = useRef(true);
+    const last = messages.at(-1);
     useEffect(() => {
-
-        messagesEndRef.current?.scrollIntoView({
-            behavior: "smooth"
-        });
-
-    }, [messages]);
+        const el = list.current;
+        if (el && (follow.current || String(last?.senderId) === String(currentUserId))) {
+            el.scrollTop = el.scrollHeight;
+        }
+    }, [last?._id, currentUserId]);
 
     return (
-        <div className="message-list">
-            <div className="infotag">
-                <p>
-                    💡Chats vanish in 24h - snap it!
-                </p>
-            </div>
-
-            {messages.length === 0 ? (
-
+        <div className="message-list" ref={list} onScroll={event => {
+            const el = event.currentTarget;
+            follow.current = el.scrollHeight - el.scrollTop - el.clientHeight < 64;
+        }}>
+            {historyState === "loading" && <p className="thread-status" role="status">Loading conversation…</p>}
+            {historyState === "error" && <div className="thread-status" role="alert">Could not load conversation. <button onClick={retryHistory}>Retry</button></div>}
+            {messages.length === 0 && historyState === "ready" ? (
                 <div className="no-messages">
                     <p>
                         No messages yet.
                     </p>
 
                     <span>
-                        Start the conversation 👋
+                        Send the first message.
                     </span>
                 </div>
 
@@ -55,7 +53,7 @@ function MessageList({ messages, currentUserId , onReact }) {
 
             )}
 
-            <div ref={messagesEndRef} />
+
 
         </div>
     );

@@ -1,21 +1,35 @@
+import InboxList from "./InboxList";
 import UserSearch from "./UserSearch";
 import UserList from "./UserList";
 
-const TABS = ["online", "meet", "discover", "requests"];
+const TABS = ["meet", "online", "discover", "requests"];
 
 function Sidebar({
     activeTab,setActiveTab,users,selectedUser,
     onSelectUser,searchText,setSearchText,lastMessages,unreadCounts,
-    typingUsers,onAction,onScrollEnd,loading,error,pendingCount
+    typingUsers,drafts,inboxQuery,setInboxQuery,onRetry,onAction,onScrollEnd,loading,error,pendingCount
 }) {
     return (
         <aside className="chat-sidebar">
 
+            <header className="inbox-heading"><span className="inbox-wordmark"><i aria-hidden="true" />ChatNOVA</span>
+                <h1>{({ meet: "Inbox", online: "Online now", discover: "Find people", requests: "Requests" })[activeTab]}</h1>
+            </header>
+            {activeTab === "meet" && <UserSearch label="Search conversations" searchText={inboxQuery} setSearchText={setInboxQuery} />}
             <div className="connection-tabs" role="tablist" aria-label="People">
                 {TABS.map((tab) =>
-                    <button key={tab} type="button" role="tab" aria-selected={activeTab === tab} className={`connection-tab ${activeTab === tab ? "active" : ""}`} onClick={() => setActiveTab(tab)}>
+                    <button key={tab} type="button" role="tab" tabIndex={activeTab === tab ? 0 : -1} aria-selected={activeTab === tab}
+                        onKeyDown={event => {
+                            const index = TABS.indexOf(tab);
+                            const next = { ArrowRight: (index + 1) % TABS.length, ArrowLeft: (index + TABS.length - 1) % TABS.length,
+                                Home: 0, End: TABS.length - 1 }[event.key];
+                            if (next === undefined) return;
+                            event.preventDefault();
+                            setActiveTab(TABS[next]);
+                            event.currentTarget.parentElement.children[next].focus();
+                        }} className={`connection-tab ${activeTab === tab ? "active" : ""}`} onClick={() => setActiveTab(tab)}>
                         {tab === "requests" && pendingCount > 0 && <span className="request-tab-badge">{pendingCount > 99 ? "99+" : pendingCount}</span>}
-                        {tab === "meet" ? "Meet" : tab[0].toUpperCase() + tab.slice(1)}
+                        {tab === "meet" ? "Chats" : tab === "discover" ? "Find" : tab[0].toUpperCase() + tab.slice(1)}
                     </button>)}
             </div>
 
@@ -25,7 +39,8 @@ function Sidebar({
                     setSearchText={setSearchText}
                 />}
 
-            <UserList
+            {activeTab === "meet" ? <InboxList {...{ users, selectedUser, onSelectUser, lastMessages, unreadCounts, typingUsers, drafts, loading, error, onRetry }}
+                query={inboxQuery} onFind={() => setActiveTab("discover")} /> : <UserList
                 users={users}
                 tab={activeTab}
                 selectedUser={selectedUser}
@@ -37,7 +52,7 @@ function Sidebar({
                 onScrollEnd={onScrollEnd}
                 loading={loading}
                 error={error}
-            />
+            />}
         </aside>
     );
 }

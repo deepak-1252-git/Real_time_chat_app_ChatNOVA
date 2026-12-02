@@ -53,7 +53,7 @@ function ProfileMenu({ user }) {
 
                 {logoutError && <p role="alert">{logoutError}</p>}
                 <div className="profile-dropdown">
-                    <button type="button" role="menuitem" className="menu-button" onClick={openProfile}><UserCircle /> </button>
+                    <button type="button" role="menuitem" className="menu-button" aria-label="My profile" onClick={openProfile}><UserCircle /> </button>
                     <button type="button" role="menuitem" className="menu-button" aria-label="Settings" onClick={openSettings}><SettingsIcon /> </button>
                     <button type="button" role="menuitem" className="logout-button" aria-label="Sign out" disabled={loggingOut} onClick={handleLogout}><LogOutIcon /></button>
                 </div>

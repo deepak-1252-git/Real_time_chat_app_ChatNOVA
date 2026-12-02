@@ -57,7 +57,8 @@ function UserItem({
             <div className="user-info">
 
                 <div className="user-top-row">
-                    <h4>{user.username}</h4>
+                    <h4>{onClick ? <button type="button" className="contact-name" aria-label={`Open chat with ${user.username}`}
+                        onClick={event => { event.stopPropagation(); onClick(); }}>{user.username}</button> : user.username}</h4>
                     <span className="last-time">
                         {formatTime(lastMessage?.createdAt)}
                     </span>

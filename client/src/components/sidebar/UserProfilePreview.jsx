@@ -81,7 +81,7 @@ function UserProfilePreview({
                     {/* Actions */}
                     <div className="profile-actions">
 
-                        <button
+                        {onMessage && <button
                             className="profile-action-primary"
                             onClick={() => {
                                 onClose();
@@ -90,15 +90,15 @@ function UserProfilePreview({
                         >
                             <MessageCircle size={17} />
                             Message
-                        </button>
+                        </button>}
 
-                        <button
+                        {onViewProfile && <button
                             className="profile-action-secondary"
                             onClick={() => onViewProfile(user)}
                         >
                             <UserRound size={17} />
                             View Profile
-                        </button>
+                        </button>}
 
                     </div>
 

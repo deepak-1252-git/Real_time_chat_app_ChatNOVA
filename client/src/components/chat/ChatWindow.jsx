@@ -1,3 +1,4 @@
+import { Timer } from "lucide-react";
 import ChatHeader from "./ChatHeader";
 import MessageList from "./MessageList";
 import MessageInput from "./MessageInput";
@@ -7,7 +8,7 @@ function ChatWindow({
     headerUsername,
     profilePicture,
     selectedUser,
-    messages,
+    messages, connected, historyState, retryHistory, onRemove,
     message,
     setMessage,
     onSend,
@@ -42,20 +43,22 @@ function ChatWindow({
                 selectedUser={selectedUser}
                 isOnline={isOnline}
                 isTyping={isTyping}
-                onBack={onBack}
+                onBack={onBack} onRemove={onRemove}
                 lastSeen={lastSeen}
                 bio={bio}
                 onAudioCall={onAudioCall}
                 onVideoCall={onVideoCall}
             />
 
-            <MessageList
+            <div className="thread-retention"><Timer size={14} aria-hidden="true" /> Messages disappear after 24 hours</div>
+            <MessageList key={selectedUser} historyState={historyState} retryHistory={retryHistory}
                 messages={messages}
                 currentUserId={currentUserId}
                 onReact={onReact}
             />
 
-            <MessageInput
+            {!connected && <p role="status" className="thread-offline">Reconnecting… Your draft is saved in this tab.</p>}
+            <MessageInput connected={connected} key={selectedUser}
                 message={message}
                 setMessage={setMessage}
                 onSend={onSend}
