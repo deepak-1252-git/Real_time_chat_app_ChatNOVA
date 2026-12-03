@@ -103,6 +103,10 @@ test("device-session lifecycle through the HTTP API and Socket.IO", { timeout: 4
                 remoteConnect: token => connect(token, "websocket", url) });
         } finally { other.kill(); await closed; }
     });
+    await t.test("blocks, reports, privacy and reciprocal unblocks", () =>
+        require("./safety.cjs")({ db, request, connect }));
+    await t.test("send retries converge across sessions and fan out once", () =>
+        require("./retrySends.cjs")({ db, request, connect }));
     await register(user);
     const login = async () => {
         const res = await request("/api/auth/login", "POST", user);

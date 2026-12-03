@@ -26,7 +26,7 @@ const discoverUsers = async (req, res) => {
         const page = Math.max(1, Number.parseInt(req.query.page, 10) || 1);
         const limit = Math.min(50, Math.max(1, Number.parseInt(req.query.limit, 10) || 20));
         const q = typeof req.query.q === "string" ? req.query.q.trim().slice(0, 80) : "";
-        const filter = { _id: { $ne: currentUserId } };
+        const filter = { _id: { $nin: await Connection.hiddenUserIds(currentUserId) } };
         if (q) filter.username = { $regex: escapeRegex(q), $options: "i" };
 
         const [users, total] = await Promise.all([
@@ -63,7 +63,7 @@ const discoverUsers = async (req, res) => {
 const sendRequest = async (req, res) => {
     try {
         const requesterId = String(req.user.userId);
-        const recipientId = String(req.params.userId);
+        const recipientId = String(req.params.userId).toLowerCase();
 
         if (!isValidId(recipientId)) {
             return res.status(400).json({ success: false, message: "Invalid user ID" });
@@ -80,6 +80,7 @@ const sendRequest = async (req, res) => {
         const pairKey = Connection.makePairKey(requesterId, recipientId);
         let existing = await Connection.findOne({ pairKey }).lean();
 
+        if (existing?.status === "blocked") return res.status(404).json({ message: "Account unavailable." });
         if (existing?.status === "accepted") {
             return res.status(409).json({ success: false, message: "You are already connected" });
         }
@@ -153,6 +154,7 @@ const sendRequest = async (req, res) => {
             if (!raced) {
                 return res.status(409).json({ success: false, message: "A connection request is being processed; please retry" });
             }
+            if (raced.status === "blocked") return res.status(404).json({ message: "Account unavailable." });
             if (raced.status === "accepted") {
                 return res.status(409).json({ success: false, message: "You are already connected" });
             }
@@ -226,7 +228,7 @@ const removeConnection = async (req, res) => {
     try {
         if (!isValidId(req.params.id)) return res.status(400).json({ success: false, message: "Invalid connection ID" });
         const deleted = await Connection.findOneAndDelete({
-            _id: req.params.id,
+            _id: req.params.id, status: { $in: ["pending", "accepted"] },
             $or: [{ requester: req.user.userId }, { recipient: req.user.userId }]
         });
         if (!deleted) return res.status(404).json({ success: false, message: "Connection not found" });

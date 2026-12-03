@@ -1,18 +1,43 @@
 // Messages on this error type are built exclusively from local labels and safe transport metadata.
-class MailDeliveryError extends Error {}
+class MailDeliveryError extends Error { }
 
 async function sendMail(config, email, subject, text) {
+    const mailProvider = process.env.MAIL_PROVIDER?.trim() ||
+        (config.mail.production ? "brevo" : "mailpit");
+
     const headers = { "Content-Type": "application/json" };
-    let url, body;
-    if (config.mail.production) {
-        url = "https://api.resend.com/emails";
-        headers.Authorization = "Bearer " + process.env.RESEND_API_KEY;
-        body = { from: process.env.MAIL_FROM, to: [email], subject, text };
+    let url, body, provider;
+
+    if (mailProvider === "brevo") {
+        provider = "Brevo";
+        const apiKey = process.env.RESEND_API_KEY?.trim();
+        const senderEmail = process.env.MAIL_FROM?.trim();
+
+        if (!apiKey || !senderEmail) {
+            throw new MailDeliveryError("Brevo requires RESEND_API_KEY and MAIL_FROM.");
+        }
+
+        url = "https://api.brevo.com/v3/smtp/email";
+        headers["api-key"] = apiKey;
+        body = {
+            sender: { name: "ChatNOVA", email: senderEmail },
+            to: [{ email }],
+            subject,
+            textContent: text
+        };
+    } else if (mailProvider === "mailpit") {
+        const host = process.env.MAILPIT_HOST?.trim() || "127.0.0.1";
+        provider = `Mailpit (${host}:${config.mail.port})`;
+        url = `http://${host}:${config.mail.port}/api/v1/send`;
+        body = {
+            From: { Email: "chatnova@localhost.test" },
+            To: [{ Email: email }],
+            Subject: subject,
+            Text: text
+        };
     } else {
-        url = "http://127.0.0.1:" + config.mail.port + "/api/v1/send";
-        body = { From: { Email: "chatnova@localhost.test" }, To: [{ Email: email }], Subject: subject, Text: text };
+        throw new MailDeliveryError("MAIL_PROVIDER must be brevo or mailpit.");
     }
-    const provider = config.mail.production ? "Resend" : "Mailpit (127.0.0.1:" + config.mail.port + ")";
     let res;
     try {
         res = await fetch(url, { method: "POST", headers, body: JSON.stringify(body), signal: AbortSignal.timeout(5000) });

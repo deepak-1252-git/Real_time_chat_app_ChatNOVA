@@ -31,7 +31,7 @@ const formatUserListItem = (user, relation = "none") => ({
 const getUser = async (req, res) => {
     try {
         const currentUserId = req.user.userId;
-        const users = await User.find({ _id: { $ne: currentUserId } })
+        const users = await User.find({ _id: { $nin: await Connection.hiddenUserIds(currentUserId) } })
             .select("_id username profilePicture bio status lastSeen preferences.showOnlineStatus preferences.showLastSeen");
         const relationMap = await getRelationMap(currentUserId, users);
         return res.json({
@@ -381,6 +381,7 @@ const deleteMyAccount = async (req, res) => {
 
         // Delete pending requests and accepted connections before deleting the user.
         await Connection.deleteMany({ $or: [{ requester: user._id }, { recipient: user._id }] });
+        await require("../models/UserReport").deleteMany({ $or: [{ reporter: user._id }, { target: user._id }] });
         await DeviceSession.deleteMany({ userId: user._id });
         await User.deleteOne({ _id: user._id });
 
@@ -390,6 +391,7 @@ const deleteMyAccount = async (req, res) => {
         if (io) {
             const notifiedUserIds = new Set();
             for (const connection of relatedConnections) {
+                if (connection.status === "blocked") continue;
                 const otherUserId = String(connection.requester) === deletedUserId
                     ? String(connection.recipient)
                     : String(connection.requester);
@@ -429,7 +431,7 @@ const searchUsers = async (req, res) => {
         const currentUserId = req.user.userId;
         const escaped = q.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
         const users = await User.find({
-            _id: { $ne: currentUserId },
+            _id: { $nin: await Connection.hiddenUserIds(currentUserId) },
             username: { $regex: escaped, $options: "i" }
         }).select("_id username profilePicture status preferences.showOnlineStatus").limit(20);
         const relationMap = await getRelationMap(currentUserId, users);

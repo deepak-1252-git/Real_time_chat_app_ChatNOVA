@@ -73,10 +73,12 @@ app.get("/api/test", (req, res) => {
 app.use("/api/users", userRoutes);
 app.use("/api/auth", authRoutes);
 app.use("/api/messages", messageRoutes);
+app.use("/api/safety", require("./routes/safetyRoutes"));
 app.use("/api/connections", connectionRoutes);
 
 const onlineUsers = new Map();
 const Message = require("./models/Message");
+const { validKey, saveChatMessage, chatPayload } = require("./services/chatSend");
 const User = require("./models/userModel");
 const Connection = require("./models/Connection");
 
@@ -164,7 +166,11 @@ io.on("connection", (socket) => {
             await User.findByIdAndUpdate(userKey, { status: "online" });
 
             // Messages queued while this user was offline become delivered on reconnect.
+            const accepted = await Connection.find({ status: "accepted", $or: [{ requester: userKey }, { recipient: userKey }] })
+                .select("requester recipient").lean();
+            const peers = accepted.map(row => String(row.requester) === userKey ? row.recipient : row.requester);
             const pendingMessages = await Message.find({
+                sender: { $in: peers },
                 receiver: userKey,
                 isDelivered: false
             }).select("_id sender");
@@ -316,147 +322,41 @@ io.on("connection", (socket) => {
 
     // Identity is established by io.use() above. Ignore legacy userConnected events.
 
-    socket.on("sendMessage", async (data) => {
-
-        try {
-
-            const { receiverId, message } = data;
-
-            if (!socket.userId) {
-                return;
-            }
-
-            if (!receiverId || !message?.trim()) {
-                return;
-            }
-
-            const receiverIdString = String(receiverId);
-            if (!(await hasAcceptedConnection(socket.userId, receiverIdString))) {
-                return rejectSocketAction(socket, "Connect with this user before sending messages");
-            }
-
-            const receiverSocketIds = onlineUsers.get(receiverIdString);
-
-            let isReceiverInChat = false;
-
-            if (
-                receiverSocketIds &&
-                receiverSocketIds.size > 0
-            ) {
-
-                for (
-                    const socketId
-                    of receiverSocketIds
-                ) {
-
-                    const receiverSocket =
-                        io.sockets.sockets.get(
-                            socketId
-                        );
-
-                    if (
-                        receiverSocket &&
-                        String(
-                            receiverSocket.activeChat
-                        ) ===
-                        String(socket.userId)
-                    ) {
-
-                        isReceiverInChat = true;
-                        break;
-
-                    }
-
-                }
-
-            }
-
-            const newMessage =
-                await Message.create({
-                    sender: socket.userId,
-                    receiver: receiverId,
-                    message: message.trim(),
-                    isRead: isReceiverInChat
-                    
-                });
-
-            const messageData = {
-                _id: newMessage._id,
-                senderId: socket.userId,
-                receiverId: receiverId,
-                message: newMessage.message,
-                isRead: newMessage.isRead,
-                isDelivered: newMessage.isDelivered,
-                deliveredAt: newMessage.deliveredAt,
-                reactions: [],
-                createdAt: newMessage.createdAt
-            };
-
-            // Send to sender
-            socket.emit("messageSent", messageData);
-
-            // Delivery acknowledgement: online receiver sockets have received the event.
-            if (newMessage.isDelivered) {
-                const senderSockets = onlineUsers.get(String(socket.userId));
-                if (senderSockets) {
-                    for (const socketId of senderSockets) {
-                        io.to(socketId).emit("messageDelivered", {
-                            messageId: String(newMessage._id),
-                            receiverId: receiverIdString,
-                            deliveredAt: newMessage.deliveredAt
-                        });
-                    }
-                }
-            }
-
-            if (newMessage.isRead) {
-                const senderSockets = onlineUsers.get(
-                    String(socket.userId)
-                );
-
-                if (senderSockets) {
-                    for (const socketId of senderSockets) {
-                        io.to(socketId).emit("messages-read", {
-                            readerId: receiverIdString
-                        });
-                    }
-                }
-            }
-
-            // Send to ALL sockets of receiver
-            if (
-                receiverSocketIds &&
-                receiverSocketIds.size > 0
-            ) {
-
-                for (
-                    const socketId
-                    of receiverSocketIds
-                ) {
-
-                    io.to(socketId).emit(
-                        "receiveMessage",
-                        messageData
-                    );
-                }
-
-            } else {
-
-                console.log(
-                    "❌ Receiver is NOT online"
-                );
-
-            }
-
-        } catch (error) {
-
-            console.error(
-                "Message save error:",
-                error
-            );
-
+    async function sendChat(data, acknowledge) {
+        const fail = (code, message) => {
+            if (acknowledge) acknowledge({ ok: false, code, message });
+            else rejectSocketAction(socket, message);
+        };
+        const sender = socket.userId;
+        const { receiverId, message, clientMessageId } = data || {};
+        if (!sender || typeof receiverId !== "string" || !/^[a-f\d]{24}$/i.test(receiverId) ||
+            typeof message !== "string" || !message.trim()) return fail("invalid", "Invalid message.");
+        if (acknowledge && data.ownerId !== String(sender)) return fail("forbidden", "Sign-in changed.");
+        if (acknowledge && (!validKey(clientMessageId) || message.length > 16000)) {
+            return fail("invalid", "Retry window expired or message invalid. Check the conversation.");
         }
-
+        const receiver = receiverId.toLowerCase();
+        try {
+            if (!await hasAcceptedConnection(sender, receiver)) return fail("forbidden", "Connection unavailable.");
+            const targetSockets = onlineUsers.get(receiver) || [];
+            const isRead = [...targetSockets].some(id => String(io.sockets.sockets.get(id)?.activeChat) === String(sender));
+            const saved = await saveChatMessage({ sender, receiver, message: message.trim(), isRead,
+                ...(acknowledge && { clientMessageId }) });
+            if (saved.conflict) return fail("conflict", "This send ID already belongs to a different message.");
+            const payload = chatPayload(saved.record);
+            if (saved.inserted) {
+                io.to("user:" + receiver).emit("receiveMessage", payload);
+                if (isRead) io.to("user:" + sender).emit("messages-read", { readerId: receiver });
+            }
+            if (acknowledge) acknowledge({ ok: true, message: payload });
+            else socket.emit("messageSent", payload);
+        } catch {
+            fail("temporary", "Could not confirm the send. Retry this message.");
+        }
+    }
+    socket.on("sendMessage", data => sendChat(data));
+    socket.on("sendMessageWithAck", (data, ack) => {
+        if (typeof ack === "function") sendChat(data, ack);
     });
 
     // /----------------------------
@@ -735,6 +635,9 @@ async function reconcileRecoveredAccounts() {
 
 async function start() {
     await connectDB(config.mongoUri);
+    // The sender/key uniqueness constraint must exist before this process accepts retries.
+    await Promise.all([Message.init(), Connection.init(), require("./models/UserReport").init()]);
+    await Message.ensureSendIndex();
     require("./services/signupMail").startSignupMailer(config);
     require("./services/recovery").startRecoveryMail(config);
     reconcileRecoveredAccounts();
@@ -742,6 +645,6 @@ async function start() {
 }
 
 start().catch(() => {
-    console.error("Startup failed. Check database connectivity and MONGO_URI.");
+    console.error("Startup failed. Check database connectivity, permissions and required database indexes.");
     process.exit(1);
 });

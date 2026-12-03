@@ -163,6 +163,7 @@ router.get("/:userId", protect, async (req, res) => {
         const formattedMessages = messages.map((msg) => ({
             _id: msg._id,
             senderId: msg.sender,
+            clientMessageId: msg.clientMessageId,
             receiverId: msg.receiver,
             message: msg.message,
             reactions: (msg.reactions || []).map((reaction) => ({
