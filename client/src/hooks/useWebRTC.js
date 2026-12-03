@@ -579,6 +579,7 @@ function useWebRTC({
     }, [cleanupCall]);
 
     return {
+        callPeer: restartTargetUserIdRef,
         peerConnectionRef,
         localStreamRef,
         remoteStreamRef,

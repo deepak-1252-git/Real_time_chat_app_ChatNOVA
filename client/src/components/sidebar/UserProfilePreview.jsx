@@ -1,6 +1,7 @@
-import { useEffect } from "react";
+import { useEffect, useRef } from "react";
 import { createPortal } from "react-dom";
 import { X, MessageCircle, UserRound, Clock, User2 } from "lucide-react";
+import ProfileSafety from "../safety/ProfileSafety";
 import Avatar from "../globalcomp/Avatar";
 import FormatLastSeen from "../globalcomp/LastSeen";
 
@@ -11,27 +12,40 @@ function UserProfilePreview({
     onMessage,
     onViewProfile
 }) {
+    const dialog = useRef(null);
+    const close = useRef(onClose);
+    useEffect(() => { close.current = onClose; }, [onClose]);
     useEffect(() => {
-        const handleEscape = (event) => {
-            if (event.key === "Escape") onClose();
-        };
-
-        document.addEventListener("keydown", handleEscape);
+        const trigger = document.activeElement;
+        const previousOverflow = document.body.style.overflow;
+        dialog.current?.querySelector("button")?.focus();
+        function handleKey(event) {
+            if (event.key === "Escape") { close.current?.(); return; }
+            if (event.key !== "Tab") return;
+            const items = dialog.current?.querySelectorAll("button:not(:disabled), select:not(:disabled), textarea:not(:disabled)");
+            if (!items?.length) return;
+            if (event.shiftKey && document.activeElement === items[0]) {
+                event.preventDefault(); items[items.length - 1].focus();
+            } else if (!event.shiftKey && document.activeElement === items[items.length - 1]) {
+                event.preventDefault(); items[0].focus();
+            }
+        }
+        document.addEventListener("keydown", handleKey);
         document.body.style.overflow = "hidden";
-
         return () => {
-            document.removeEventListener("keydown", handleEscape);
-            document.body.style.overflow = "";
+            document.removeEventListener("keydown", handleKey);
+            document.body.style.overflow = previousOverflow;
+            if (trigger?.isConnected) trigger.focus();
         };
-    }, [onClose]);
+    }, []);
 
     if (!user) return null;
 
     return createPortal(
-        <div className="profile-modal-backdrop" onClick={onClose}>
+        <div className="profile-modal-backdrop" onClick={e => { e.stopPropagation(); onClose(); }}>
 
             <div
-                className="profile-modal"
+                ref={dialog} className="profile-modal"
                 role="dialog"
                 aria-modal="true"
                 aria-label={`${user.username}'s profile`}
@@ -101,6 +115,7 @@ function UserProfilePreview({
                         </button>}
 
                     </div>
+                    <ProfileSafety key={user.userId} user={user} onClose={onClose} />
 
                 </div>
 

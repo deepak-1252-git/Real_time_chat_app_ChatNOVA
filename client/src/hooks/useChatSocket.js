@@ -128,14 +128,10 @@ function useChatSocket(
 
         const handleReceiveMessage = (newMessage) => {
 
-            console.log("New message:", newMessage);
-
             callbacksRef.current.onReceiveMessage?.(newMessage);
         };
 
         const handleMessageSent = (savedMessage) => {
-
-            console.log("Message saved successfully:", savedMessage);
 
             callbacksRef.current.onMessageSent?.(savedMessage);
 
@@ -293,16 +289,6 @@ function useChatSocket(
 
     }, [userId]);
 
-    const sendMessage = (receiverId, message) => {
-        if (!receiverId || !message?.trim()) {
-            return;
-        }
-        socket.emit("sendMessage", {
-            receiverId,
-            message: message.trim()
-        });
-    };
-
     const callUser = ({ receiverId, callerId, callType, offer }) => {
         console.log("📞 Sending callUser:", {
             receiverId,
@@ -434,7 +420,6 @@ function useChatSocket(
 
     return {
         onlineUsers,
-        sendMessage,
         callUser,
         acceptCall,
         sendIceCandidate,

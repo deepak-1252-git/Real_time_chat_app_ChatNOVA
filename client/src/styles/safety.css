@@ -1,0 +1,15 @@
+.peer-safety, .blocked-accounts { text-align: start; overflow-wrap: anywhere; }
+.peer-safety { margin-block-start: 12px; }
+.peer-safety form, .peer-safety label { display: grid; gap: 8px; }
+.peer-safety form { gap: 12px; }
+.safety-buttons, .blocked-row > div:first-child { display: flex; gap: 8px; flex-wrap: wrap; align-items: center; }
+.peer-safety button, .blocked-row button, .blocked-accounts > div > button {
+    min-height: 40px; padding: 6px 12px; color: inherit; background: transparent;
+    border: 1px solid currentColor; border-radius: 8px; font: inherit; cursor: pointer;
+}
+.peer-safety select, .peer-safety textarea { width: 100%; padding: 8px; font: inherit; border-radius: 6px; }
+.peer-safety textarea { resize: vertical; }
+.peer-safety p, .blocked-accounts p { margin: 8px 0; line-height: 1.45; }
+.blocked-row { padding: 12px 0; border-bottom: 1px solid #89939e66; }
+.blocked-row > div:first-child { justify-content: space-between; }
+.profile-modal:has(.peer-safety) { max-height: 90dvh; overflow-y: auto; }

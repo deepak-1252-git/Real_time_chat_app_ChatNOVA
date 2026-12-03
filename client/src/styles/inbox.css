@@ -496,3 +496,34 @@ body[data-chatnova-theme="dark"] .chat-page>.chat-window {
 .history-pager button[aria-disabled="true"] {
     cursor: progress;
 }
+
+.pending-sends {
+    flex: none;
+    max-height: min(25dvh, 180px);
+    overflow: auto;
+    background: var(--panel);
+    border-top: 1px solid var(--line);
+}
+
+.pending-send {
+    padding: 8px 16px;
+    color: var(--muted);
+    font-size: .84rem;
+}
+
+.pending-send p {
+    margin: 0 0 4px;
+    color: var(--ink);
+    overflow-wrap: anywhere;
+    white-space: pre-wrap;
+}
+
+.pending-send button {
+    margin-inline-start: 8px;
+    background: transparent;
+    border: 0;
+    color: var(--accent);
+    min-height: 44px;
+    text-decoration: underline;
+    cursor: pointer;
+}

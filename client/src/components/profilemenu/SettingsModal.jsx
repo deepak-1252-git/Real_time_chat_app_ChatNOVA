@@ -1,3 +1,4 @@
+import BlockedAccounts from "../safety/BlockedAccounts";
 import { authFetch } from "../../auth/webSession";
 import { useEffect, useRef, useState } from "react";
 import { MoonIcon, SunDimIcon } from 'lucide-react';
@@ -121,6 +122,7 @@ function SettingsModal({ onClose }) {
 
                 {loading ? <p className="profile-modal-message">Loading settings...</p> : (
                     <div className="settings-options">
+                        <BlockedAccounts />
                         <div className="settings-option">
                             <div><strong>Appearance</strong><span>Choose light or dark mode.</span></div>
                             <button

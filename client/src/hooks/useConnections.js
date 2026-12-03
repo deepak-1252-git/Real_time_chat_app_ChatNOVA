@@ -1,5 +1,5 @@
 import { authFetch } from "../auth/webSession";
-import { useCallback, useEffect, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 import socket from "../socket";
 
 const API = import.meta.env.VITE_API_URL;
@@ -11,7 +11,9 @@ export default function useConnections({ onRequestReceived, onConnectionRemoved 
     const [loading, setLoading] = useState(false);
     const [error, setError] = useState("");
 
+    const version = useRef(0);
     const refresh = useCallback(async () => {
+        const current = ++version.current;
         setLoading(true);
         setError("");
         try {
@@ -23,13 +25,14 @@ export default function useConnections({ onRequestReceived, onConnectionRemoved 
             const requestData = await requestResponse.json();
             if (!connectionResponse.ok || !connectionData.success) throw new Error(connectionData.message || "Could not load connections");
             if (!requestResponse.ok || !requestData.success) throw new Error(requestData.message || "Could not load requests");
+            if (current !== version.current) return;
             setConnections(connectionData.connections || []);
             setIncoming(requestData.incoming || []);
             setOutgoing(requestData.outgoing || []);
         } catch (err) {
-            setError(err.message || "Could not load connections");
+            if (current === version.current) setError(err.message || "Could not load connections");
         } finally {
-            setLoading(false);
+            if (current === version.current) setLoading(false);
         }
     }, []);
 
@@ -38,10 +41,22 @@ export default function useConnections({ onRequestReceived, onConnectionRemoved 
         const onRequest = (payload) => { onRequestReceived?.(payload); refresh(); };
         const onAccepted = () => refresh();
         const onRemoved = (payload) => { onConnectionRemoved?.(payload); refresh(); };
+        const onSafety = event => {
+            if (event.detail) onConnectionRemoved?.({ userId: event.detail });
+            refresh();
+        };
+        window.addEventListener("chatnova-safety", onSafety);
+        socket.on("connect", refresh);
+        socket.on("safetyChanged", refresh);
+        socket.on("directoryChanged", refresh);
         socket.on("connectionRequestReceived", onRequest);
         socket.on("connectionAccepted", onAccepted);
         socket.on("connectionRemoved", onRemoved);
         return () => {
+            window.removeEventListener("chatnova-safety", onSafety);
+            socket.off("connect", refresh);
+            socket.off("safetyChanged", refresh);
+            socket.off("directoryChanged", refresh);
             socket.off("connectionRequestReceived", onRequest);
             socket.off("connectionAccepted", onAccepted);
             socket.off("connectionRemoved", onRemoved);

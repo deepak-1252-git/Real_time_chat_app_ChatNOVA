@@ -7,7 +7,7 @@ const TABS = ["meet", "online", "discover", "requests"];
 function Sidebar({
     activeTab,setActiveTab,users,selectedUser,
     onSelectUser,searchText,setSearchText,lastMessages,unreadCounts,
-    typingUsers,drafts,inboxQuery,setInboxQuery,onRetry,onAction,onScrollEnd,loading,error,pendingCount
+    typingUsers,drafts,pendingSends,inboxQuery,setInboxQuery,onRetry,onAction,onScrollEnd,loading,error,pendingCount
 }) {
     return (
         <aside className="chat-sidebar">
@@ -39,7 +39,7 @@ function Sidebar({
                     setSearchText={setSearchText}
                 />}
 
-            {activeTab === "meet" ? <InboxList {...{ users, selectedUser, onSelectUser, lastMessages, unreadCounts, typingUsers, drafts, loading, error, onRetry }}
+            {activeTab === "meet" ? <InboxList {...{ users, selectedUser, onSelectUser, lastMessages, unreadCounts, typingUsers, drafts, pendingSends, loading, error, onRetry }}
                 query={inboxQuery} onFind={() => setActiveTab("discover")} /> : <UserList
                 users={users}
                 tab={activeTab}

@@ -1,3 +1,4 @@
+import PendingSends from "./PendingSends";
 import { Timer } from "lucide-react";
 import ChatHeader from "./ChatHeader";
 import MessageList from "./MessageList";
@@ -8,7 +9,7 @@ function ChatWindow({
     headerUsername,
     profilePicture,
     selectedUser,
-    messages, pagination, connected, historyState, retryHistory, onRemove,
+    messages, outbox, sendError, pagination, connected, historyState, retryHistory, onRemove,
     message,
     setMessage,
     onSend,
@@ -57,6 +58,10 @@ function ChatWindow({
                 onReact={onReact}
             />
 
+            <PendingSends items={outbox.items.filter(item => item.receiverId === String(selectedUser) &&
+                !messages.some(m => m.senderId === currentUserId && m.clientMessageId === item.clientMessageId))}
+                connected={connected} retry={outbox.retry} remove={outbox.remove} />
+            {sendError && <p role="alert" className="thread-status">{sendError}</p>}
             {!connected && <p role="status" className="thread-offline">Reconnecting… Your draft is saved in this tab.</p>}
             <MessageInput connected={connected} key={`compose-${selectedUser}`}
                 message={message}

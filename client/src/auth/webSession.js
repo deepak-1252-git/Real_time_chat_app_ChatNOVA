@@ -1,3 +1,4 @@
+import { clearOutboxStorage } from "./outboxStorage";
 // Only the profile, a cross-tab change marker and pre-upgrade tokens use localStorage.
 const api = import.meta.env.VITE_API_URL || "";
 const marker = "chatnova.sessionChange";
@@ -24,6 +25,7 @@ function keepAccess(data) {
 }
 
 function clearLocal() {
+    clearOutboxStorage();
     access = null;
     ended = true;
     localStorage.removeItem("token");
@@ -54,6 +56,7 @@ export function remoteSignOutHandler() {
 
 window.addEventListener("storage", (event) => {
     if (event.key === marker) {
+        clearOutboxStorage();
         access = null;
         // A reset can finish in another tab of the browser whose old chat was disconnected.
         if (event.newValue?.startsWith("remote-logout:") && window.location.pathname === "/reset-password") return;
@@ -67,6 +70,7 @@ export async function signIn(email, password, rememberMe) {
         const response = await webRequest("login", { email, password, rememberMe });
         const data = await response.json();
         if (!response.ok) throw new Error(data.message || "Could not sign in.");
+        clearOutboxStorage();
         keepAccess(data);
         localStorage.removeItem("token");
         localStorage.setItem("user", JSON.stringify(data.user));

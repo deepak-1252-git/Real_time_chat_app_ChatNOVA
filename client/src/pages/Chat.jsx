@@ -1,3 +1,4 @@
+import useSendOutbox from "../hooks/useSendOutbox";
 import { authFetch } from "../auth/webSession";
 import socket from "../socket";
 import { mergeMessages, useThreadHistory } from "../hooks/useThreadHistory";
@@ -42,6 +43,7 @@ function Chat() {
     const message = drafts[selectedUser] || "";
     const setMessage = text => setDrafts(previous => ({ ...previous, [selectedUser]: text }));
     const forgetPeer = id => {
+        outbox.forgetPeer(String(id));
         const omit = current => {
             const next = { ...current };
             delete next[id];
@@ -126,46 +128,19 @@ function Chat() {
         [selectedUser]
     );
 
-    const handleMessageSent = useCallback(
-        (savedMessage) => {
-
-            inboxRevision.current++;
-
-            // Agar isi user ke saath current chat open hai
-            if (
-                String(savedMessage.receiverId) ===
-                String(activePeer.current)
-            ) {
-
-                setMessages((prevMessages) => {
-                    const alreadyExists = prevMessages.some(
-                        (msg) =>
-                            String(msg._id) ===
-                            String(savedMessage._id)
-                    );
-
-                    if (alreadyExists) {
-                        return prevMessages;
-                    }
-
-                    return [
-                        ...prevMessages,
-                        savedMessage
-                    ];
-
-                });
-
-            }
-
-            // Last message update
-            setLastMessages((prev) => ({
-                ...prev,
-                [String(savedMessage.receiverId)]: savedMessage
-            }));
-
-        },
-        [selectedUser]
-    );
+    const handleMessageSent = useCallback(saved => {
+        inboxRevision.current++;
+        const peer = String(saved.receiverId);
+        if (peer === String(activePeer.current)) setMessages(previous => mergeMessages(previous, [saved]));
+        setLastMessages(previous => {
+            const last = previous[peer];
+            if (last && (last.createdAt > saved.createdAt || (last.createdAt === saved.createdAt && last._id > saved._id))) return previous;
+            return { ...previous, [peer]: saved };
+        });
+    }, []);
+    const outbox = useSendOutbox(user?.id, handleMessageSent, messages);
+    const [sendError, setSendError] = useState("");
+    useEffect(() => setSendError(""), [selectedUser, message]);
 
     const handleTyping = useCallback(({ senderId }) => {
         setTypingUsers((prev) => ({
@@ -234,7 +209,6 @@ function Chat() {
 
     const {
         onlineUsers,
-        sendMessage: sendSocketMessage,
         emitTyping,
         emitStopTyping,
         markMessagesRead,
@@ -311,7 +285,7 @@ function Chat() {
     }, []);
 
     const {
-        peerConnectionRef,
+        callPeer, peerConnectionRef,
         localStreamRef,
         remoteStreamRef,
         remoteOfferRef,
@@ -354,15 +328,15 @@ function Chat() {
 
     const handleConnectionRemoved = useCallback((payload) => {
         forgetPeer(payload?.userId);
+        if ([caller, callPeer.current].some(id => id && String(id) === String(payload?.userId))) cleanupCall();
         if (activePeer.current && String(payload?.userId) === String(activePeer.current)) {
-            if (callStatus !== "idle") endCall(payload.userId);
             activePeer.current = null;
             setActiveChat(null);
             setSelectedUser(null);
             setMessages([]);
             setShowChat(false);
         }
-    }, [selectedUser, callStatus]);
+    }, [caller, callPeer, cleanupCall]);
     const { connections, incoming, outgoing, refresh: refreshConnections, pendingCount, loading: connectionsLoading, error: connectionsError, request: sendConnectionRequest, accept: acceptConnection, reject: rejectConnection, remove: removeConnection } = useConnections({
         onRequestReceived: handleConnectionRequestNotification,
         onConnectionRemoved: handleConnectionRemoved
@@ -370,7 +344,7 @@ function Chat() {
     const { users: discoverUsers, loading: discoverLoading, hasMore: discoverHasMore, error: discoverError, loadMore: loadMoreDiscover, refresh: refreshDiscover, updateRelation } = useDiscoverUsers(discoverQuery);
     useEffect(() => {
         if (activeTab === "discover") refreshDiscover();
-    }, [connections, incoming, outgoing]);
+    }, [activeTab, connections, incoming, outgoing]);
 
     // --------------------------------------------------------------------
     // 
@@ -440,11 +414,8 @@ function Chat() {
         }
 
 
-        sendSocketMessage(
-            selectedUser,
-            messageText
-        );
-
+        const error = outbox.enqueue(String(selectedUser), messageText);
+        if (error) { setSendError(error); return; }
         setMessage("");
     };
 
@@ -988,7 +959,7 @@ function Chat() {
                 onScrollEnd={() => { if (activeTab === "discover" && discoverHasMore) loadMoreDiscover(); }}
                 loading={activeTab === "discover" ? discoverLoading : connectionsLoading}
                 error={actionError || (activeTab === "discover" ? discoverError : connectionsError) || (activeTab === "meet" ? summaryError : "")}
-                drafts={drafts} inboxQuery={inboxQuery} setInboxQuery={setInboxQuery}
+                pendingSends={outbox.items} drafts={drafts} inboxQuery={inboxQuery} setInboxQuery={setInboxQuery}
                 onRetry={() => { refreshConnections(); setSummaryRetry(value => value + 1); }}
                 pendingCount={pendingCount}
             />
@@ -997,7 +968,7 @@ function Chat() {
                 selectedUser={selectedUser}
                 headerUsername={selectedUsername}
                 profilePicture={selectedUserPicture}
-                pagination={pagination} connected={connected} historyState={historyState} retryHistory={() => { setHistoryState("loading"); setHistoryRetry(n => n + 1); }}
+                outbox={outbox} sendError={sendError} pagination={pagination} connected={connected} historyState={historyState} retryHistory={() => { setHistoryState("loading"); setHistoryRetry(n => n + 1); }}
                 onRemove={() => {
                     const peer = connections.find(item => String(item.userId) === String(selectedUser));
                     if (peer && window.confirm("Remove your connection with " + peer.username + "?")) handleConnectionAction("remove", peer);
