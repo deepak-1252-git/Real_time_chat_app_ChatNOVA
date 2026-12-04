@@ -1,7 +1,7 @@
 // Messages on this error type are built exclusively from local labels and safe transport metadata.
 class MailDeliveryError extends Error { }
 
-async function sendMail(config, email, subject, text) {
+async function sendMail(config, email, subject, text, html) {
     const mailProvider = process.env.MAIL_PROVIDER?.trim() ||
         (config.mail.production ? "brevo" : "mailpit");
 
@@ -23,7 +23,8 @@ async function sendMail(config, email, subject, text) {
             sender: { name: "ChatNOVA", email: senderEmail },
             to: [{ email }],
             subject,
-            textContent: text
+            textContent: text,
+            ...(html && { htmlContent: html })
         };
     } else if (mailProvider === "mailpit") {
         const host = process.env.MAILPIT_HOST?.trim() || "127.0.0.1";
@@ -33,7 +34,8 @@ async function sendMail(config, email, subject, text) {
             From: { Email: "chatnova@localhost.test" },
             To: [{ Email: email }],
             Subject: subject,
-            Text: text
+            Text: text,
+            ...(html && { HTML: html })
         };
     } else {
         throw new MailDeliveryError("MAIL_PROVIDER must be brevo or mailpit.");
