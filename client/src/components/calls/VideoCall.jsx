@@ -51,7 +51,7 @@ function VideoCall({
 
                 <button
                     type="button"
-                    onClick={onMute}
+                    aria-label={isMuted ? "Unmute" : "Mute"} onClick={onMute}
                     className="call-control-button"
                 >
                     {isMuted ? "🔊" : "🔇"}
@@ -60,7 +60,7 @@ function VideoCall({
 
                 <button
                     type="button"
-                    onClick={onCamera}
+                    aria-label={isCameraOff ? "Turn camera on" : "Turn camera off"} onClick={onCamera}
                     className="call-control-button"
                 >
                     {isCameraOff ? "📹" : "📷"}
@@ -69,7 +69,7 @@ function VideoCall({
 
                 <button
                     type="button"
-                    onClick={onEndCall}
+                    aria-label="End call" onClick={onEndCall}
                     className="end-call-button"
                 >
                     📞

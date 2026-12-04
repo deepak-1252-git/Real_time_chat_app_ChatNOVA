@@ -1,0 +1,15 @@
+.device-check { color: #162c36; background: #fff; width: min(26rem, calc(100vw - 2rem)); max-height: 90dvh; box-sizing: border-box; overflow-y: auto; margin: auto; border: 1px solid #8eaaa8; border-radius: 16px; padding: 20px; text-align: start; line-height: 1.5; }
+.device-check::backdrop { background: rgb(8 24 31 / 65%); }
+.device-check h2 { margin: 0; font-size: 1.25rem; overflow-wrap: anywhere; }
+.device-check p { margin: 10px 0; }
+.device-preview video { width: 100%; max-height: 34dvh; display: block; background: #17292f; border-radius: 10px; object-fit: contain; transform: scaleX(-1); }
+.device-preview label, .device-check footer { display: flex; align-items: center; flex-wrap: wrap; gap: 8px; padding-top: 10px; }
+.device-preview meter { flex: 1; min-width: 65px; }
+.device-check footer { justify-content: flex-end; }
+.device-check button { padding: 8px 12px; min-height: 44px; font: inherit; color: inherit; background: transparent; border: 1px solid #899eaa; border-radius: 9px; cursor: pointer; }
+.device-check button.primary { color: white; background: #165a4b; border-color: #165a4b; }
+.device-check button:disabled { opacity: .65; }
+.device-check button:focus-visible { outline: 3px solid #4587de; outline-offset: 2px; }
+body[data-chatnova-theme="dark"] .device-check { color-scheme: dark; background: #182635; color: #eef5f6; }
+.call-result { position: fixed; z-index: 900; bottom: max(1rem, env(safe-area-inset-bottom)); left: 50%; transform: translateX(-50%); max-width: calc(100vw - 2rem); box-sizing: border-box; display: flex; align-items: center; gap: 12px; border-radius: 12px; padding: 6px 12px; background: #173b32; color: white; }
+.call-result button { min-width: 36px; min-height: 36px; color: inherit; background: transparent; border: 0; font-size: 20px; cursor: pointer; }

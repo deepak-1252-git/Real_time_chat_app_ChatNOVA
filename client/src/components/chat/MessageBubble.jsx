@@ -1,6 +1,15 @@
+import { useRef, useState } from "react";
+import { Flag } from "lucide-react";
+import MessageReportDialog from "../safety/MessageReportDialog";
 const QUICK_REACTIONS = ["👍", "❤️", "😂", "😮", "😢", "🔥"];
 
 function MessageBubble({ message, isMine, currentUserId, onReact }) {
+    const [reportOpen, setReportOpen] = useState(false);
+    const reportTrigger = useRef(null);
+    function closeReport() {
+        setReportOpen(false);
+        requestAnimationFrame(() => reportTrigger.current?.focus({ preventScroll: true }));
+    }
     const reactions = Array.isArray(message.reactions) ? message.reactions : [];
     const groupedReactions = QUICK_REACTIONS.map((emoji) => ({
         emoji,
@@ -10,6 +19,7 @@ function MessageBubble({ message, isMine, currentUserId, onReact }) {
     return (
         <div data-message-id={message._id} className={`message-row ${isMine ? "mine" : "theirs"}`}>
 
+            {reportOpen && <MessageReportDialog message={message} onClose={closeReport} />}
             <div className="message-tools">
 
                 <div className={`reaction-picker ${isMine ? "mine" : "theirs"}`}>
@@ -50,6 +60,8 @@ function MessageBubble({ message, isMine, currentUserId, onReact }) {
                         minute: "2-digit"
                     })}
 
+                    {!isMine && <button type="button" ref={reportTrigger} className="message-report-trigger" title="Report message"
+                        aria-label="Report message" onClick={() => setReportOpen(true)}><Flag size={15} /></button>}
                     {isMine && (() => {
                         const deliveryState = message.isRead
                             ? "read"

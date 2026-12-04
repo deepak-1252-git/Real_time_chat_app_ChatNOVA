@@ -1,0 +1,13 @@
+.message-report-trigger { display: inline-flex; align-items: center; justify-content: center; min-width: 30px; min-height: 30px; color: inherit; background: transparent; border: 0; border-radius: 6px; cursor: pointer; }
+.message-report-trigger:focus-visible, .message-report-trigger:hover { outline: 1px solid currentColor; }
+.message-report-dialog { text-align: start; font-size: 1rem; line-height: 1.4; width: min(28rem, calc(100% - 2rem)); max-height: 90dvh; box-sizing: border-box; border: 1px solid #97a3b2; border-radius: 16px; padding: 20px; margin: auto; color: #182334; background: #fff; overflow-y: auto; }
+body[data-chatnova-theme="dark"] .message-report-dialog { color-scheme: dark; background: #192536; color: #f4f6fa; }
+.message-report-dialog::backdrop { background: rgb(9 20 36 / 62%); }
+.message-report-dialog h2, .message-report-dialog p { margin: 0 0 12px; }
+.message-report-dialog blockquote { margin: 0; padding: 8px 12px; border-inline-start: 3px solid #7186a3; overflow-wrap: anywhere; white-space: pre-wrap; max-height: 7rem; overflow: auto; }
+.message-report-dialog form, .message-report-dialog label { display: grid; gap: 8px; }
+.message-report-dialog form { gap: 12px; }
+.message-report-dialog select, .message-report-dialog textarea, .message-report-dialog button { border: 1px solid #8793a3; padding: 8px; border-radius: 8px; font: inherit; }
+.message-report-dialog form > div { display: flex; justify-content: flex-end; gap: 8px; }
+.message-report-dialog button { min-height: 42px; cursor: pointer; }
+.message-report-dialog button[type="submit"] { background: #264eb2; color: white; }

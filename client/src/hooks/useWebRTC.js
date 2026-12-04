@@ -1,12 +1,9 @@
-import { useCallback, useRef, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
+import { fetchCallIce } from "./callIce";
 
-const rtcConfig = {
-    iceServers: [
-        {
-            urls: "stun:stun.l.google.com:19302"
-        }
-    ]
-};
+function renewalTime(ice) {
+    return ice.validForSeconds ? Date.now() + (ice.validForSeconds - 120) * 1000 : Infinity;
+}
 
 function useWebRTC({
     sendIceCandidate,
@@ -23,6 +20,8 @@ function useWebRTC({
     const pendingIceCandidatesRef = useRef([]);
 
     const restartInProgressRef = useRef(false);
+    const renewAfter = useRef(Infinity);
+    const nextRenewal = useRef(Infinity);
     const restartAttemptsRef = useRef(0);
     const restartTimeoutRef = useRef(null);
     const restartTargetUserIdRef = useRef(null);
@@ -40,9 +39,10 @@ function useWebRTC({
     // --------------------------------
 
     const createPeerConnection = useCallback(
-        (targetUserId, canInitiateRestart = false) => {
+        (targetUserId, canInitiateRestart, ice) => {
 
-            const peerConnection = new RTCPeerConnection(rtcConfig);
+            const peerConnection = new RTCPeerConnection(ice.configuration);
+            renewAfter.current = renewalTime(ice);
 
             canInitiateRestartRef.current = canInitiateRestart;
             restartTargetUserIdRef.current = targetUserId;
@@ -51,14 +51,10 @@ function useWebRTC({
 
             peerConnection.onicecandidate = (event) => {
 
-                if (!event.candidate) {
+                if (peerConnectionRef.current !== peerConnection || !event.candidate) {
                     return;
                 }
 
-                console.log(
-                    "Local ICE candidate:",
-                    event.candidate
-                );
 
                 sendIceCandidate?.({
                     targetUserId,
@@ -161,85 +157,6 @@ function useWebRTC({
         }, [sendIceCandidate, onRemoteStream]);
 
     // --------------------------------
-    // MICROPHONE STREAM
-    // --------------------------------
-
-    const getMicrophoneStream = useCallback(async () => {
-
-        try {
-
-            const stream =
-                await navigator.mediaDevices.getUserMedia({
-                    audio: true,
-                    video: false
-                });
-
-            localStreamRef.current =
-                stream;
-
-            console.log(
-                "Microphone access granted"
-            );
-
-            console.log(
-                "Audio tracks:",
-                stream.getAudioTracks()
-            );
-
-            return stream;
-
-        } catch (error) {
-
-            console.error(
-                "Microphone access failed:",
-                error
-            );
-
-            return null;
-        }
-    }, []);
-
-    // --------------------------------
-    // VIDEO STREAM
-    // --------------------------------
-
-    const getVideoStream = useCallback(async () => {
-
-        try {
-
-            const stream =
-                await navigator.mediaDevices.getUserMedia({
-                    audio: true,
-                    video: true
-                });
-
-            localStreamRef.current =
-                stream;
-
-            console.log(
-                "VIDEO STREAM:",
-                stream
-            );
-
-            console.log(
-                "VIDEO TRACKS:",
-                stream.getVideoTracks()
-            );
-
-            return stream;
-
-        } catch (error) {
-
-            console.error(
-                "Camera + microphone access failed:",
-                error
-            );
-
-            return null;
-        }
-    }, []);
-
-    // --------------------------------
     // AUDIO OFFER
     // --------------------------------
 
@@ -249,7 +166,7 @@ function useWebRTC({
 
             await peerConnection.setLocalDescription(offer);
 
-            console.log("WebRTC offer created:", offer);
+
 
             return offer;
         } catch (error) {
@@ -282,7 +199,10 @@ function useWebRTC({
         restartAttemptsRef.current += 1;
 
         try {
-            console.log("🔄 Starting ICE restart...");
+            const ice = await fetchCallIce(restartTargetUserIdRef.current);
+            if (peerConnectionRef.current !== peerConnection) return;
+            peerConnection.setConfiguration(ice.configuration);
+            nextRenewal.current = renewalTime(ice);
 
             const offer = await peerConnection.createOffer({
                 iceRestart: true
@@ -290,6 +210,7 @@ function useWebRTC({
 
             await peerConnection.setLocalDescription(offer);
 
+            if (peerConnectionRef.current !== peerConnection) return;
             sendIceRestartOffer?.({
                 targetUserId: restartTargetUserIdRef.current,
                 offer
@@ -326,6 +247,21 @@ function useWebRTC({
 
     initiateIceRestartHandlerRef.current = initiateIceRestart;
 
+    useEffect(() => {
+        if (callStatus !== "connected" || !canInitiateRestartRef.current || !Number.isFinite(renewAfter.current)) return;
+        function refreshIfDue() {
+            if (Date.now() < renewAfter.current) return;
+            renewAfter.current = Date.now() + 30000;
+            if (!restartInProgressRef.current) {
+                restartAttemptsRef.current = 0;
+                initiateIceRestart();
+            }
+        }
+        const timer = setInterval(refreshIfDue, 15000);
+        document.addEventListener("visibilitychange", refreshIfDue);
+        return () => { clearInterval(timer); document.removeEventListener("visibilitychange", refreshIfDue); };
+    }, [callStatus, initiateIceRestart]);
+
     //----------------------------------
     // processPendingIceCandidates
     //---------------------------------- 
@@ -338,7 +274,9 @@ function useWebRTC({
             return;
         }
 
+        pendingIceCandidatesRef.current = [];
         for (const candidate of pendingCandidates) {
+            if (peerConnectionRef.current !== peerConnection) return;
             try {
                 await peerConnection.addIceCandidate(
                     new RTCIceCandidate(candidate)
@@ -352,8 +290,6 @@ function useWebRTC({
                 );
             }
         }
-
-        pendingIceCandidatesRef.current = [];
     }, []);
 
     // --------------------------------
@@ -374,7 +310,7 @@ function useWebRTC({
 
             await peerConnection.setLocalDescription(answer);
 
-            console.log("WebRTC answer created:", answer);
+
 
             return answer;
 
@@ -408,7 +344,7 @@ function useWebRTC({
             console.log("Remote answer set successfully");
             await processPendingIceCandidates(peerConnection);
 
-            setCallStatus("connected");
+            if (peerConnectionRef.current === peerConnection) setCallStatus("connected");
         } catch (error) {
             console.error(
                 "Failed to set remote answer:",
@@ -435,7 +371,9 @@ function useWebRTC({
         }
 
         try {
-            console.log("🔄 Received ICE restart offer");
+            const ice = await fetchCallIce(callerId);
+            if (peerConnectionRef.current !== peerConnection) return;
+            peerConnection.setConfiguration(ice.configuration);
 
             await peerConnection.setRemoteDescription(
                 new RTCSessionDescription(offer)
@@ -447,6 +385,7 @@ function useWebRTC({
 
             await peerConnection.setLocalDescription(answer);
 
+            if (peerConnectionRef.current !== peerConnection) return;
             sendIceRestartAnswer?.({
                 targetUserId: callerId,
                 answer
@@ -483,6 +422,8 @@ function useWebRTC({
                 new RTCSessionDescription(answer)
             );
 
+            if (peerConnectionRef.current !== peerConnection) return;
+            renewAfter.current = nextRenewal.current;
             if (restartTimeoutRef.current) {
                 clearTimeout(restartTimeoutRef.current);
                 restartTimeoutRef.current = null;
@@ -602,8 +543,6 @@ function useWebRTC({
         setIsCameraOff,
 
         createPeerConnection,
-        getMicrophoneStream,
-        getVideoStream,
         createOffer,
         createAnswer,
 

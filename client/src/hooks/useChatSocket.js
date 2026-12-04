@@ -7,13 +7,7 @@ function useChatSocket(
     {
         onReceiveMessage,
         onMessageSent,
-        onIncomingCall,
-        onCallAnswered,
-        onIceCandidate,
-        onCallEnded,
 
-        onIceRestartOffer,
-        onIceRestartAnswer,
 
         onTyping,
         onStopTyping,
@@ -35,13 +29,7 @@ function useChatSocket(
     const callbacksRef = useRef({
         onReceiveMessage,
         onMessageSent,
-        onIncomingCall,
-        onCallAnswered,
-        onIceCandidate,
-        onCallEnded,
 
-        onIceRestartOffer,
-        onIceRestartAnswer,
 
         onTyping,
         onStopTyping,
@@ -137,43 +125,6 @@ function useChatSocket(
 
         };
 
-        const handleIncomingCall = (callData) => {
-
-            console.log("📲 INCOMING CALL RECEIVED:", callData);
-
-            callbacksRef.current.onIncomingCall?.(callData);
-        };
-
-        const handleCallAnswered = (callData) => {
-
-            console.log("Received WebRTC answer:", callData);
-
-            callbacksRef.current.onCallAnswered?.(callData);
-        };
-
-        const handleIceCandidate = (candidateData) => {
-
-            console.log("Remote ICE candidate received:", candidateData);
-
-            callbacksRef.current.onIceCandidate?.(candidateData);
-        };
-
-        const handleCallEnded = () => {
-            console.log("Call ended by other user");
-
-            callbacksRef.current.onCallEnded?.();
-        };
-
-        const handleIceRestartOffer = (data) => {
-            console.log("Received ICE restart offer:", data);
-            callbacksRef.current.onIceRestartOffer?.(data);
-        };
-
-        const handleIceRestartAnswer = (data) => {
-            console.log("Received ICE restart answer:", data);
-            callbacksRef.current.onIceRestartAnswer?.(data);
-        };
-
         const handleUserTyping = ({ senderId }) => {
             callbacksRef.current.onTyping?.({ senderId });
         };
@@ -218,19 +169,6 @@ function useChatSocket(
 
         socket.on("messageSent", handleMessageSent);
 
-        socket.on("incomingCall", handleIncomingCall);
-
-        console.log("📲 incomingCall listener registered");
-
-        socket.on("callAnswered", handleCallAnswered);
-
-        socket.on("iceCandidate", handleIceCandidate);
-
-        socket.on("callEnded", handleCallEnded);
-
-        socket.on("iceRestartOffer", handleIceRestartOffer);
-        socket.on("iceRestartAnswer", handleIceRestartAnswer);
-
         socket.on("user-typing", handleUserTyping);
         socket.on("user-stop-typing", handleUserStopTyping);
         socket.on("messages-read", handleMessagesRead);
@@ -259,17 +197,6 @@ function useChatSocket(
 
             socket.off("messageSent", handleMessageSent);
 
-            socket.off("incomingCall", handleIncomingCall);
-
-            socket.off("callAnswered", handleCallAnswered);
-
-            socket.off("iceCandidate", handleIceCandidate);
-
-            socket.off("callEnded", handleCallEnded);
-
-            socket.off("iceRestartOffer", handleIceRestartOffer);
-            socket.off("iceRestartAnswer", handleIceRestartAnswer);
-
             socket.off("user-typing", handleUserTyping);
             socket.off("user-stop-typing", handleUserStopTyping);
             socket.off("messages-read", handleMessagesRead);
@@ -288,81 +215,6 @@ function useChatSocket(
         };
 
     }, [userId]);
-
-    const callUser = ({ receiverId, callerId, callType, offer }) => {
-        console.log("📞 Sending callUser:", {
-            receiverId,
-            callerId,
-            callType
-        });
-        if (!receiverId || !callerId || !callType || !offer) {
-            console.log("❌ Invalid callUser data");
-            return;
-        }
-        socket.emit("callUser", {
-            receiverId,
-            callerId,
-            callType,
-            offer
-        });
-    };
-
-    const acceptCall = ({ callerId, answer }) => {
-        if (!callerId || !answer) {
-            return;
-        }
-        socket.emit("callAccepted", {
-            callerId,
-            answer
-        });
-    };
-
-    const sendIceCandidate = useCallback(
-
-        ({ targetUserId, candidate }) => {
-
-            if (!targetUserId || !candidate) {
-                return;
-            }
-            socket.emit("iceCandidate", {
-                targetUserId,
-                candidate
-            });
-
-        }, []);
-
-    const sendIceRestartOffer = useCallback(
-
-        ({ targetUserId, offer }) => {
-            if (!targetUserId || !offer) return;
-
-            socket.emit("iceRestartOffer", {
-                targetUserId,
-                offer
-            });
-
-        }, []);
-
-    const sendIceRestartAnswer = useCallback(
-
-        ({ targetUserId, answer }) => {
-            if (!targetUserId || !answer) return;
-
-            socket.emit("iceRestartAnswer", {
-                targetUserId,
-                answer
-            });
-
-        }, []);
-
-    const endCall = (targetUserId) => {
-        if (!targetUserId) {
-            return;
-        }
-        socket.emit("endCall", {
-            targetUserId
-        });
-    };
 
     const emitMessageReaction = (messageId, emoji) => {
         return new Promise((resolve) => {
@@ -384,28 +236,6 @@ function useChatSocket(
             userId: activeChatRef.current
         });
     };
-    const setCallHandlers = useCallback(
-        ({
-            onIncomingCall,
-            onCallAnswered,
-            onIceCandidate,
-            onCallEnded,
-            onIceRestartOffer,
-            onIceRestartAnswer
-        }) => {
-            callbacksRef.current = {
-                ...callbacksRef.current,
-                onIncomingCall,
-                onCallAnswered,
-                onIceCandidate,
-                onCallEnded,
-                onIceRestartOffer,
-                onIceRestartAnswer
-            };
-        },
-        []
-    );
-
     const emitTyping = (recipientId) => {
         socket.emit("typing", { recipientId });
     };
@@ -420,16 +250,7 @@ function useChatSocket(
 
     return {
         onlineUsers,
-        callUser,
-        acceptCall,
-        sendIceCandidate,
-
-        sendIceRestartOffer,
-        sendIceRestartAnswer,
-
-        endCall,
         setActiveChat,
-        setCallHandlers,
 
         emitTyping,
         emitStopTyping,

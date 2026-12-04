@@ -5,24 +5,27 @@ import UserList from "./UserList";
 const TABS = ["meet", "online", "discover", "requests"];
 
 function Sidebar({
-    activeTab,setActiveTab,users,selectedUser,
-    onSelectUser,searchText,setSearchText,lastMessages,unreadCounts,
-    typingUsers,drafts,pendingSends,inboxQuery,setInboxQuery,onRetry,onAction,onScrollEnd,loading,error,pendingCount
+    activeTab, setActiveTab, users, selectedUser,
+    onSelectUser, searchText, setSearchText, lastMessages, unreadCounts,
+    typingUsers, drafts, pendingSends, inboxQuery, setInboxQuery, onRetry, onAction, onScrollEnd, loading, error, pendingCount
 }) {
     return (
         <aside className="chat-sidebar">
 
-            <header className="inbox-heading"><span className="inbox-wordmark"><i aria-hidden="true" />ChatNOVA</span>
-                <h1>{({ meet: "Inbox", online: "Online now", discover: "Find people", requests: "Requests" })[activeTab]}</h1>
+            <header className="inbox-heading">
+                <span className="inbox-wordmark"><i aria-hidden="true" />ChatNOVA</span>
+                <h2>{({ meet: "Your Inbox", online: "Online now", discover: "Find people", requests: "I/O Requests" })[activeTab]}</h2>
             </header>
-            {activeTab === "meet" && <UserSearch label="Search conversations" searchText={inboxQuery} setSearchText={setInboxQuery} />}
+
             <div className="connection-tabs" role="tablist" aria-label="People">
                 {TABS.map((tab) =>
                     <button key={tab} type="button" role="tab" tabIndex={activeTab === tab ? 0 : -1} aria-selected={activeTab === tab}
                         onKeyDown={event => {
                             const index = TABS.indexOf(tab);
-                            const next = { ArrowRight: (index + 1) % TABS.length, ArrowLeft: (index + TABS.length - 1) % TABS.length,
-                                Home: 0, End: TABS.length - 1 }[event.key];
+                            const next = {
+                                ArrowRight: (index + 1) % TABS.length, ArrowLeft: (index + TABS.length - 1) % TABS.length,
+                                Home: 0, End: TABS.length - 1
+                            }[event.key];
                             if (next === undefined) return;
                             event.preventDefault();
                             setActiveTab(TABS[next]);
@@ -32,6 +35,12 @@ function Sidebar({
                         {tab === "meet" ? "Chats" : tab === "discover" ? "Find" : tab[0].toUpperCase() + tab.slice(1)}
                     </button>)}
             </div>
+
+            {activeTab === "meet" &&
+                <UserSearch label="Search conversations"
+                    searchText={inboxQuery}
+                    setSearchText={setInboxQuery}
+                />}
 
             {activeTab === "discover" &&
                 <UserSearch
