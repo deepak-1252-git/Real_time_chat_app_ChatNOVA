@@ -103,6 +103,10 @@ test("device-session lifecycle through the HTTP API and Socket.IO", { timeout: 4
                 remoteConnect: token => connect(token, "websocket", url) });
         } finally { other.kill(); await closed; }
     });
+    await t.test("first answering socket wins, stale signals and other devices are isolated", () =>
+        require("./callSessions.cjs")({ db, request, connect }));
+    await t.test("private message report evidence, membership, quota and deletion", () =>
+        require("./messageReports.cjs")({ db, request }));
     await t.test("blocks, reports, privacy and reciprocal unblocks", () =>
         require("./safety.cjs")({ db, request, connect }));
     await t.test("send retries converge across sessions and fan out once", () =>

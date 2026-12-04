@@ -52,6 +52,7 @@ router.put("/blocks/:peer", async (req, res) => {
     io?.to("user:" + owner).emit("safetyChanged");
     if (!previous) io?.to("user:" + peer).emit("directoryChanged");
     if (previous && previous.status !== "blocked") {
+        req.app.locals.revokeCall(owner, peer);
         for (const [userId, other] of [[owner, peer], [peer, owner]]) {
             io?.to("user:" + userId).emit("connectionRemoved", {
                 connectionId: String(previous._id), reason: "removed", userId: other
@@ -78,6 +79,8 @@ router.delete("/blocks/:peer", async (req, res) => {
     req.app.locals.io?.to("user:" + owner).emit("safetyChanged");
     res.sendStatus(204);
 });
+
+router.post("/messages/:messageId/reports", require("./messageReport"));
 
 router.post("/reports/:peer", async (req, res) => {
     const { reason, details = "" } = req.body || {};

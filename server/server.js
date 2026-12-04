@@ -88,6 +88,9 @@ const hasAcceptedConnection = async (userA, userB) => {
     return Boolean(await Connection.exists({ pairKey, status: "accepted" }));
 };
 
+const calls = require("./services/callSessions")(io, hasAcceptedConnection);
+app.locals.revokeCall = calls.revoke;
+
 const rejectSocketAction = (socket, message = "You must be connected to perform this action") => {
     socket.emit("actionRejected", { message });
 };
@@ -361,83 +364,7 @@ io.on("connection", (socket) => {
 
     // /----------------------------
 
-    socket.on(
-        "callUser",
-        async ({
-            receiverId,
-            callType,
-            offer
-        } = {}) => {
-            if (!(await hasAcceptedConnection(socket.userId, receiverId))) {
-                return rejectSocketAction(socket, "Connect with this user before calling");
-            }
-            const callerId = socket.userId;
-            const receiverSockets =
-                onlineUsers.get(String(receiverId));
-
-            console.log("📞 CALL REQUEST:", {
-                receiverId: String(receiverId),
-                callerId: String(callerId),
-                callType,
-                receiverSockets
-            });
-
-            if (!receiverSockets || receiverSockets.size === 0) {
-                console.log(
-                    "❌ Receiver socket not found:",
-                    receiverId
-                );
-                return;
-            }
-
-            console.log(
-                "📞 Sending incoming call to:",
-                receiverSockets
-            );
-
-            for (const socketId of receiverSockets) {
-
-                io.to(socketId).emit(
-                    "incomingCall",
-                    {
-                        callerId: String(callerId),
-                        callType,
-                        offer
-                    }
-                );
-
-            }
-        }
-    );
-
-    socket.on("callAccepted", async ({ callerId, answer } = {}) => {
-        if (!(await hasAcceptedConnection(socket.userId, callerId))) return rejectSocketAction(socket);
-        io.to(`user:${String(callerId)}`).emit("callAnswered", { answer });
-    });
-
-    socket.on("endCall", async ({ targetUserId } = {}) => {
-        if (!(await hasAcceptedConnection(socket.userId, targetUserId))) return rejectSocketAction(socket);
-        io.to(`user:${String(targetUserId)}`).emit("callEnded");
-    });
-
-    socket.on("iceCandidate", async ({ targetUserId, candidate } = {}) => {
-        if (!(await hasAcceptedConnection(socket.userId, targetUserId))) return rejectSocketAction(socket);
-        io.to(`user:${String(targetUserId)}`).emit("iceCandidate", { candidate });
-    });
-
-    // -------restart offer--------restart answer---------
-
-    socket.on("iceRestartOffer", async ({ targetUserId, offer } = {}) => {
-        if (!(await hasAcceptedConnection(socket.userId, targetUserId))) return rejectSocketAction(socket);
-        io.to(`user:${String(targetUserId)}`).emit("iceRestartOffer", { callerId: socket.userId, offer });
-    });
-
-    socket.on("iceRestartAnswer", async ({ targetUserId, answer } = {}) => {
-        if (!(await hasAcceptedConnection(socket.userId, targetUserId))) return rejectSocketAction(socket);
-        io.to(`user:${String(targetUserId)}`).emit("iceRestartAnswer", { answer });
-    });
-
-    // ----------------------------
+    calls.attach(socket);
 
     socket.on("hello", (message) => {
 
@@ -636,7 +563,7 @@ async function reconcileRecoveredAccounts() {
 async function start() {
     await connectDB(config.mongoUri);
     // The sender/key uniqueness constraint must exist before this process accepts retries.
-    await Promise.all([Message.init(), Connection.init(), require("./models/UserReport").init()]);
+    await Promise.all([Message.init(), Connection.init(), require("./models/UserReport").init(), require("./models/MessageReport").init()]);
     await Message.ensureSendIndex();
     require("./services/signupMail").startSignupMailer(config);
     require("./services/recovery").startRecoveryMail(config);

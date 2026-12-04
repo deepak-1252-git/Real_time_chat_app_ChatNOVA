@@ -234,6 +234,7 @@ const removeConnection = async (req, res) => {
         if (!deleted) return res.status(404).json({ success: false, message: "Connection not found" });
         const currentUserId = String(req.user.userId);
         const otherUserId = String(deleted.requester) === currentUserId ? String(deleted.recipient) : String(deleted.requester);
+        req.app.locals.revokeCall(currentUserId, otherUserId);
         const payload = { connectionId: String(deleted._id), reason: "removed" };
         emitToUser(req, currentUserId, "connectionRemoved", { ...payload, userId: otherUserId });
         emitToUser(req, otherUserId, "connectionRemoved", { ...payload, userId: currentUserId });

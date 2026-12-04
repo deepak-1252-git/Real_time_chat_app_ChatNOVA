@@ -384,6 +384,7 @@ const deleteMyAccount = async (req, res) => {
         await require("../models/UserReport").deleteMany({ $or: [{ reporter: user._id }, { target: user._id }] });
         await DeviceSession.deleteMany({ userId: user._id });
         await User.deleteOne({ _id: user._id });
+        await require("../models/MessageReport").deleteMany({ $or: [{ reporter: user._id }, { target: user._id }] });
 
         // Notify every affected user so Meet/Requests refresh and any open chat closes.
         const io = req.app.locals.io;
@@ -403,7 +404,7 @@ const deleteMyAccount = async (req, res) => {
                     reason: "account_deleted"
                 });
                 // Ensure an ongoing call is torn down even if the peer has no chat selected.
-                io.to(`user:${otherUserId}`).emit("callEnded", { reason: "account_deleted", userId: deletedUserId });
+                req.app.locals.revokeCall(deletedUserId, otherUserId);
             }
         }
 
