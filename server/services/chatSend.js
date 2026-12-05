@@ -14,13 +14,14 @@ async function saveChatMessage(fields) {
         if (!fields.clientMessageId || err.code !== 11000 || !err.keyPattern?.clientMessageId) throw err;
         const record = await Message.findOne({ sender: fields.sender, clientMessageId: fields.clientMessageId }).lean();
         if (!record) throw err;
-        if (String(record.receiver) !== fields.receiver || record.message !== fields.message) return { conflict: true };
+        if (record.photo || record.voice || String(record.receiver) !== fields.receiver || record.message !== fields.message) return { conflict: true };
         return { record, inserted: false };
     }
 }
 
 function chatPayload(record) {
-    return { _id: record._id, senderId: record.sender, receiverId: record.receiver, message: record.message,
+    return { ...(record.photo && { photo: true }), ...(record.voice && { voiceMs: record.voiceMs }),
+        _id: record._id, senderId: record.sender, receiverId: record.receiver, message: record.message,
         clientMessageId: record.clientMessageId, createdAt: record.createdAt, isRead: record.isRead,
         isDelivered: record.isDelivered, deliveredAt: record.deliveredAt,
         reactions: (record.reactions || []).map(r => ({ userId: String(r.user), emoji: r.emoji })) };

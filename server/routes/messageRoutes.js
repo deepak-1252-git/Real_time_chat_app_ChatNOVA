@@ -17,6 +17,9 @@ const requireAcceptedConnection = async (currentUserId, otherUserId, res) => {
     return true;
 };
 
+router.use("/photos", require("./chatPhotos"));
+router.use("/voice", require("./chatVoice"));
+
 router.get("/unread", protect, async (req, res) => {
 
     try {
@@ -161,6 +164,8 @@ router.get("/:userId", protect, async (req, res) => {
         const nextCursor = batch.length > PAGE_SIZE ? encodeCursor(messages[0], currentUserId, userId) : null;
 
         const formattedMessages = messages.map((msg) => ({
+            ...(msg.photo && { photo: true }),
+            ...(msg.voice && { voiceMs: msg.voiceMs }),
             _id: msg._id,
             senderId: msg.sender,
             clientMessageId: msg.clientMessageId,

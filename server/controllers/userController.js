@@ -384,6 +384,11 @@ const deleteMyAccount = async (req, res) => {
         await require("../models/UserReport").deleteMany({ $or: [{ reporter: user._id }, { target: user._id }] });
         await DeviceSession.deleteMany({ userId: user._id });
         await User.deleteOne({ _id: user._id });
+        const PrivateGroup = require("../models/PrivateGroup");
+        await PrivateGroup.deleteMany({ owner: user._id });
+        await require("../models/GroupTextWindow").deleteMany({ user: user._id });
+        await require("../models/GroupText").deleteMany({ $or: [{ owner: user._id }, { sender: user._id }] });
+        await PrivateGroup.updateMany({ "seats.user": user._id }, { $pull: { seats: { user: user._id } } });
         await require("../models/MessageReport").deleteMany({ $or: [{ reporter: user._id }, { target: user._id }] });
 
         // Notify every affected user so Meet/Requests refresh and any open chat closes.

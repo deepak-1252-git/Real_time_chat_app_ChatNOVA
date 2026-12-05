@@ -15,6 +15,17 @@ const messageSchema = new mongoose.Schema(
         },
 
         clientMessageId: String,
+        photo: Boolean,
+        photoData: { type: Buffer, select: false },
+        photoDigest: { type: String, select: false },
+        photoHour: Number,
+        photoSlot: Number,
+        voice: Boolean,
+        voiceMs: Number,
+        voiceData: { type: Buffer, select: false },
+        voiceDigest: { type: String, select: false },
+        voiceHour: Number,
+        voiceSlot: Number,
         message: {
             type: String,
             required: true,
@@ -61,9 +72,15 @@ messageSchema.index(
 
 messageSchema.index({ sender: 1, receiver: 1, createdAt: -1, _id: -1 });
 
-const sendIndex = { sender: 1, clientMessageId: 1 };
-const sendIndexOptions = { name: "unique_sender_send", unique: true, partialFilterExpression: { clientMessageId: { $type: "string" } } };
-messageSchema.index(sendIndex, sendIndexOptions);
+const sendIndexes = [
+    [{ sender: 1, clientMessageId: 1 }, { name: "unique_sender_send", unique: true,
+        partialFilterExpression: { clientMessageId: { $type: "string" } } }],
+    [{ sender: 1, photoHour: 1, photoSlot: 1 }, { name: "hourly_photo_slots", unique: true,
+        partialFilterExpression: { photo: true } }],
+    [{ sender: 1, voiceHour: 1, voiceSlot: 1 }, { name: "hourly_voice_slots", unique: true,
+        partialFilterExpression: { voice: true } }]
+];
+for (const [key, options] of sendIndexes) messageSchema.index(key, options);
 messageSchema.statics.ensureSendIndex = async function () {
     let indexes;
     try { indexes = await this.collection.indexes(); }
@@ -71,10 +88,12 @@ messageSchema.statics.ensureSendIndex = async function () {
         if (error.code !== 26) throw error; // Fresh database with collection auto-creation disabled.
         indexes = [];
     }
-    const index = indexes.find(entry => entry.name === sendIndexOptions.name);
-    if (index?.unique && JSON.stringify(index.key) === JSON.stringify(sendIndex) &&
-        JSON.stringify(index.partialFilterExpression) === JSON.stringify(sendIndexOptions.partialFilterExpression)) return;
-    await this.collection.createIndex(sendIndex, sendIndexOptions);
+    for (const [key, options] of sendIndexes) {
+        const index = indexes.find(entry => entry.name === options.name);
+        if (index?.unique && JSON.stringify(index.key) === JSON.stringify(key) &&
+            JSON.stringify(index.partialFilterExpression) === JSON.stringify(options.partialFilterExpression)) continue;
+        await this.collection.createIndex(key, options);
+    }
 };
 
 module.exports = mongoose.model("Message", messageSchema);

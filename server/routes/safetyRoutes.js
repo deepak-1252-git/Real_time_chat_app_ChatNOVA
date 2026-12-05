@@ -48,6 +48,7 @@ router.put("/blocks/:peer", async (req, res) => {
         if (error.code !== 11000) throw error;
         previous = await Connection.findOneAndUpdate({ pairKey }, update, { upsert: true, returnDocument: "before" });
     }
+    if (previous) await require("../models/PrivateGroup").forgetConnection(previous._id);
     const io = req.app.locals.io;
     io?.to("user:" + owner).emit("safetyChanged");
     if (!previous) io?.to("user:" + peer).emit("directoryChanged");

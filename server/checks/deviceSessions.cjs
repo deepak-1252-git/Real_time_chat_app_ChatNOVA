@@ -103,6 +103,12 @@ test("device-session lifecycle through the HTTP API and Socket.IO", { timeout: 4
                 remoteConnect: token => connect(token, "websocket", url) });
         } finally { other.kill(); await closed; }
     });
+    await t.test("private groups, invitation consent, capacity and membership revocation", () =>
+        require("./privateGroups.cjs")({ request, db }));
+    await t.test("group text audience, paging, retries, expiry, blocks and deletion", () =>
+        require("./groupTexts.cjs")({ request, db }));
+    await t.test("private photo and voice delivery, replay, validation, expiry and block", () =>
+        require("./chatPhotos.cjs")({ db, request, baseURL, origin }));
     await t.test("first answering socket wins, stale signals and other devices are isolated", () =>
         require("./callSessions.cjs")({ db, request, connect }));
     await t.test("private message report evidence, membership, quota and deletion", () =>

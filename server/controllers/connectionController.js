@@ -232,6 +232,7 @@ const removeConnection = async (req, res) => {
             $or: [{ requester: req.user.userId }, { recipient: req.user.userId }]
         });
         if (!deleted) return res.status(404).json({ success: false, message: "Connection not found" });
+        await require("../models/PrivateGroup").forgetConnection(deleted._id);
         const currentUserId = String(req.user.userId);
         const otherUserId = String(deleted.requester) === currentUserId ? String(deleted.recipient) : String(deleted.requester);
         req.app.locals.revokeCall(currentUserId, otherUserId);
