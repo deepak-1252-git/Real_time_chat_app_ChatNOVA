@@ -1,3 +1,4 @@
+import { UsersRound } from "lucide-react";
 import InboxList from "./InboxList";
 import UserSearch from "./UserSearch";
 import UserList from "./UserList";
@@ -6,14 +7,19 @@ const TABS = ["meet", "online", "discover", "requests"];
 
 function Sidebar({
     activeTab, setActiveTab, users, selectedUser,
-    onSelectUser, searchText, setSearchText, lastMessages, unreadCounts,
+    onOpenGroups, onSelectUser, searchText, setSearchText, lastMessages, unreadCounts,
     typingUsers, drafts, pendingSends, inboxQuery, setInboxQuery, onRetry, onAction, onScrollEnd, loading, error, pendingCount
 }) {
     return (
         <aside className="chat-sidebar">
 
             <header className="inbox-heading">
-                <span className="inbox-wordmark"><i aria-hidden="true" />ChatNOVA</span>
+                <div className="inbox-topline">
+                    <span className="inbox-wordmark"><i aria-hidden="true" />ChatNOVA</span>
+                    <button type="button" className="inbox-groups" onClick={onOpenGroups} aria-haspopup="dialog">
+                        <UsersRound size={17} aria-hidden="true" /> Groups
+                    </button>
+                </div>
                 <h2>{({ meet: "Your Inbox", online: "Online now", discover: "Find people", requests: "I/O Requests" })[activeTab]}</h2>
             </header>
 

@@ -1,3 +1,4 @@
+import { ChatAttachment } from "./ChatPhoto";
 import { useRef, useState } from "react";
 import { Flag } from "lucide-react";
 import MessageReportDialog from "../safety/MessageReportDialog";
@@ -50,9 +51,9 @@ function MessageBubble({ message, isMine, currentUserId, onReact }) {
 
             <div className={`message-bubble ${isMine ? "mine" : "theirs"}`}>
 
-                <div className="message-text">
+                {(message.photo || message.voiceMs) ? <ChatAttachment id={message._id} voiceMs={message.voiceMs} /> : <div className="message-text">
                     {message.message}
-                </div>
+                </div>}
 
                 <div className="message-time">
                     {new Date(message.createdAt).toLocaleTimeString([], {

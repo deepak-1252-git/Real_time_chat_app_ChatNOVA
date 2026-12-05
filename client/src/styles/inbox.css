@@ -527,3 +527,7 @@ body[data-chatnova-theme="dark"] .chat-page>.chat-window {
     text-decoration: underline;
     cursor: pointer;
 }
+.inbox-topline, .inbox-groups { display: flex; align-items: center; }
+.inbox-topline { justify-content: space-between; gap: 8px; }
+.inbox-groups { min-height: 44px; padding: 0 12px; gap: 6px; border: 1px solid var(--line);
+    border-radius: 12px; font: inherit; font-weight: 650; color: var(--accent); background: var(--panel); cursor: pointer; }

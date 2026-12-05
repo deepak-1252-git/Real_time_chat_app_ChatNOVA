@@ -1,0 +1,20 @@
+.photo-compose { box-sizing: border-box; width: min(28rem, calc(100% - 2rem)); max-height: 88dvh; overflow-y: auto; margin: auto; padding: 18px; border: 1px solid #92a5a5; border-radius: 14px; background: #fff; color: #122c33; }
+.photo-compose::backdrop { background: rgb(8 24 31 / 65%); }
+.photo-compose h2 { font-size: 1.2rem; margin: 0 0 10px; }
+.photo-compose img, .chat-photo img { display: block; border-radius: 9px; object-fit: contain; max-width: 100%; }
+.photo-compose img { max-height: 45dvh; margin: auto; }
+.chat-photo img { max-height: 45dvh; width: min(100%, 320px); min-width: min(30vw, 180px); }
+.photo-compose footer, .chat-photo button { display: flex; align-items: center; gap: 8px; }
+.photo-compose footer { justify-content: flex-end; }
+.photo-compose button, .chat-photo button { padding: 6px 12px; min-height: 40px; color: inherit; background: transparent; border: 1px solid currentColor; border-radius: 9px; cursor: pointer; font: inherit; }
+.photo-compose footer button:last-child { background: #14594d; color: white; }
+body[data-chatnova-theme="dark"] .photo-compose { background: #192b36; color: #f1f6f6; color-scheme: dark; }
+.photo-input-error { position: absolute; bottom: 100%; left: 0; background: Canvas; color: CanvasText; padding: 8px; border: 1px solid; z-index: 3; }
+.message-input-area:has(.photo-input-error) { position: relative; }
+
+.voice-compose audio { display: block; width: 100%; margin: 14px 0; }
+.chat-photo audio { display: block; width: min(15rem, 56vw); max-width: 100%; }
+.voice-compose footer { margin-top: 16px; flex-wrap: wrap; }
+.voice-clock { display: flex; align-items: center; gap: 8px; }
+.voice-clock::before { content: ""; width: 9px; height: 9px; border-radius: 50%; background: #ca4335; }
+.voice-clock time { margin-inline-start: auto; font-variant-numeric: tabular-nums; }

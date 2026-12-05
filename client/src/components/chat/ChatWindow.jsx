@@ -12,7 +12,7 @@ function ChatWindow({
     messages, outbox, sendError, pagination, connected, historyState, retryHistory, onRemove,
     message,
     setMessage,
-    onSend,
+    onSend, onMediaSent,
     currentUserId,
     isOnline,
     lastSeen,
@@ -66,6 +66,7 @@ function ChatWindow({
             <MessageInput connected={connected} key={`compose-${selectedUser}`}
                 message={message}
                 setMessage={setMessage}
+                onMediaSent={onMediaSent}
                 onSend={onSend}
                 recipientId={selectedUser?._id || selectedUser}
                 onTyping={onTyping}

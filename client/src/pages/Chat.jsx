@@ -29,10 +29,18 @@ import "../styles/inbox.css";
 import { playNotificationSound } from "../utils/notificationSounds";
 
 
-import { useCallback, useEffect, useRef, useState } from "react";
+import { lazy, Suspense, useCallback, useEffect, useRef, useState } from "react";
+
+const GroupManager = lazy(() => import("../components/groups/GroupManager"));
 
 function Chat() {
     const [selectedUser, setSelectedUser] = useState(null);
+    const [groupsOpen, setGroupsOpen] = useState(false);
+    const groupsTrigger = useRef(null);
+    function closeGroups() {
+        setGroupsOpen(false);
+        requestAnimationFrame(() => groupsTrigger.current?.focus({ preventScroll: true }));
+    }
     const [activeTab, setActiveTab] = useState("meet");
     const [actionError, setActionError] = useState("");
     const [drafts, setDrafts] = useState({});
@@ -777,8 +785,11 @@ function Chat() {
                 user={user}
             />
 
+            {groupsOpen && <Suspense fallback={<p className="call-result" role="status">Opening groups…</p>}>
+                <GroupManager contacts={enrichedConnections} onClose={closeGroups} />
+            </Suspense>}
             <Sidebar
-                activeTab={activeTab}
+                onOpenGroups={event => { groupsTrigger.current = event.currentTarget; setGroupsOpen(true); }}                activeTab={activeTab}
                 setActiveTab={(tab) => { setActiveTab(tab); setActionError(""); }}
                 users={sidebarUsers}
                 selectedUser={selectedUser}
@@ -810,6 +821,7 @@ function Chat() {
                 message={message}
                 setMessage={setMessage}
                 onSend={sendMessage}
+                onMediaSent={handleMessageSent}
                 currentUserId={user.id}
                 isOnline={selectedUserIsOnline}
                 lastSeen={selectedUserData?.lastSeen || null}

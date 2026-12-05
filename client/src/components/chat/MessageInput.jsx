@@ -1,4 +1,6 @@
 import { useRef, useEffect, useState } from "react";
+import { VoiceComposer } from "./VoiceComposer";
+import { PhotoComposer } from "./ChatPhoto";
 import { lazy, Suspense } from "react";
 import { Smile, Send } from "lucide-react";
 const EmojiPicker = lazy(() => import("emoji-picker-react"));
@@ -6,7 +8,7 @@ const EmojiPicker = lazy(() => import("emoji-picker-react"));
 function MessageInput({
     message, connected,
     setMessage,
-    onSend,
+    onSend, onMediaSent,
     recipientId,
     onTyping,
     onStopTyping
@@ -132,6 +134,8 @@ function MessageInput({
     return (
         <div className="message-input-area">
 
+            <PhotoComposer peer={recipientId} connected={connected} onSent={onMediaSent} />
+            <VoiceComposer peer={recipientId} connected={connected} onSent={onMediaSent} />
             <div className="emoji-picker-wrapper" ref={emojiPickerRef}>
 
                 <button

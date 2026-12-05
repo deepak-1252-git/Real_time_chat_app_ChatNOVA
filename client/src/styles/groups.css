@@ -1,0 +1,56 @@
+.group-dialog { box-sizing: border-box; margin: auto; padding: clamp(16px, 4vw, 28px);
+    width: min(31rem, calc(100% - 24px)); max-height: 88dvh; overflow-y: auto;
+    border: 1px solid var(--line); border-radius: 18px; color: var(--ink); background: var(--panel); }
+.group-dialog::backdrop { background: rgb(8 24 19 / 58%); }
+.group-dialog header, .group-actions, .group-form, .group-roster li { display: flex; align-items: center; gap: 8px; }
+.group-dialog header, .group-roster li { justify-content: space-between; }
+.group-dialog header { margin-bottom: 12px; }
+.group-dialog h2 { margin: 0; font-size: 1.45rem; }
+.group-dialog p { margin: 12px 0; }
+.group-dialog button, .group-dialog select, .group-dialog input { min-height: 44px; padding: 6px 12px;
+    box-sizing: border-box; border-radius: 9px; border: 1px solid var(--line); font: inherit; color: var(--ink); background: var(--panel); }
+.group-dialog button { cursor: pointer; }
+.group-dialog button:disabled { opacity: .55; cursor: default; }
+.group-dialog .group-primary { background: var(--accent); color: var(--panel); border-color: transparent; }
+.group-dialog .group-close { display: grid; place-items: center; width: 44px; padding: 0; }
+.group-dialog label { min-width: 0; display: grid; gap: 6px; font-size: .9rem; font-weight: 600; }
+.group-dialog select, .group-dialog input { width: 100%; min-width: 0; font-size: 1rem; }
+.group-dialog .group-create { display: grid; gap: 10px; }
+.group-actions { flex-wrap: wrap; }
+.group-list, .group-roster { list-style: none; padding: 0; margin: 14px 0 0; }
+.group-list { display: grid; gap: 8px; }
+.group-card { border: 1px solid var(--line); border-radius: 12px; overflow: hidden; }
+.group-dialog .group-summary { width: 100%; padding: 12px; display: grid; grid-template-columns: 36px minmax(0,1fr) 20px;
+    gap: 10px; text-align: start; align-items: center; border: 0; }
+.group-summary[aria-expanded=true] > svg { transform: rotate(180deg); }
+.group-avatar { width: 36px; height: 36px; border-radius: 10px; display: grid; place-items: center; color: var(--accent); background: var(--mint); }
+.group-summary strong, .group-roster strong, .group-dialog small { display: block; overflow-wrap: anywhere; }
+.group-dialog small, .group-meta { color: var(--muted); }
+.group-details { padding: 0 12px 12px; }
+.group-form { align-items: flex-end; flex-wrap: wrap; margin: 12px 0; }
+.group-form label { flex: 1 1 10rem; }
+.group-roster li { border-top: 1px solid var(--line); padding: 6px 0; }
+.group-roster button { flex: none; }
+.group-dialog .group-danger { color: #9e3831; }
+body[data-chatnova-theme=dark] .group-dialog { color-scheme: dark; }
+body[data-chatnova-theme=dark] .group-danger { color: #ffb6a8; }
+.group-notice { color: var(--accent); }
+
+.group-dialog h2 { min-width: 0; overflow-wrap: anywhere; }
+.group-dialog .group-close { flex: none; }
+.group-thread .group-back, .group-text-form button { display: inline-flex; gap: 7px; align-items: center; }
+.group-thread .group-thread-note { color: var(--muted); font-size: .89rem; line-height: 1.45; }
+.group-messages { box-sizing: border-box; list-style: none; display: flex; flex-direction: column;
+    gap: 8px; padding: 10px; margin: 12px 0; height: clamp(110px, 38dvh, 320px);
+    overflow-y: auto; overscroll-behavior: contain; border: 1px solid var(--line); border-radius: 12px; background: var(--wash); }
+.group-messages li { align-self: flex-start; flex: none; box-sizing: border-box; max-width: 90%; min-width: min(8rem,90%);
+    border: 1px solid var(--line); border-radius: 12px; padding: 8px 10px; background: var(--panel); }
+.group-messages li.own-text { align-self: flex-end; background: var(--mint); }
+.group-messages li header { display: flex; gap: 8px; align-items: baseline; margin: 0; font-size: .82rem; }
+.group-messages li strong { min-width: 0; overflow-wrap: anywhere; }
+.group-messages li time { flex: none; color: var(--muted); }
+.group-messages li p { white-space: pre-wrap; overflow-wrap: anywhere; margin: 4px 0 0; }
+.group-text-form { display: grid; gap: 6px; }
+.group-text-form textarea { box-sizing: border-box; width: 100%; resize: vertical; min-height: 48px;
+    padding: 8px 10px; border: 1px solid var(--line); border-radius: 8px; font: inherit; background: var(--panel); color: var(--ink); }
+.group-text-form button { justify-self: end; }
