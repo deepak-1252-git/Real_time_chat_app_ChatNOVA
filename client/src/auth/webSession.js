@@ -1,6 +1,7 @@
 import { clearOutboxStorage } from "./outboxStorage";
 // Only the profile, a cross-tab change marker and pre-upgrade tokens use localStorage.
 const api = import.meta.env.VITE_API_URL || "";
+const sessionApi = import.meta.env.VITE_WEB_SESSION_PROXY === "true" ? "" : api;
 const marker = "chatnova.sessionChange";
 let access = null;
 let pending = null;
@@ -11,7 +12,7 @@ function withSessionLock(action) {
 }
 
 function webRequest(action, body) {
-    return fetch(`${api}/api/auth/web/${action}`, {
+    return fetch(`${sessionApi}/api/auth/web/${action}`, {
         method: "POST", credentials: "include", cache: "no-store",
         headers: { "X-ChatNOVA-Web": "1", "Content-Type": "application/json" },
         body: JSON.stringify(body || {})
