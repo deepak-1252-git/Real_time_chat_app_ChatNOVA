@@ -1,43 +1,17 @@
-import { useCallback, useEffect, useState } from "react";
+import { useCallback, useState } from "react";
+import PostComments from "./PostComments";
+import PostLikeButton from "./PostLikeButton";
+import PostPhoto from "./PostPhoto";
 import PostComposer from "./PostComposer";
-import { postsApi } from "./postsApi";
+import { postsApi, profilePostPage } from "./postsApi";
 import { usePrivateRead } from "./usePrivateRead";
 import "../../styles/profile-posts.css";
-
-function PostPhoto({ post }) {
-    const [src, setSrc] = useState("");
-    const [error, setError] = useState("");
-    const [attempt, setAttempt] = useState(0);
-    useEffect(() => {
-        const controller = new AbortController();
-        let url;
-        setSrc(""); setError("");
-        async function load() {
-            try {
-                const response = await postsApi(post._id + "/photo", { signal: controller.signal });
-                const bytes = await response.blob();
-                if (!controller.signal.aborted) {
-                    url = URL.createObjectURL(bytes);
-                    setSrc(url);
-                }
-            } catch (err) { if (!controller.signal.aborted) setError(err.message); }
-        }
-        load();
-        return () => { controller.abort(); if (url) URL.revokeObjectURL(url); };
-    }, [post._id, attempt]);
-    return <div className="post-image">{src ? <img src={src} alt={post.alt} /> :
-        error ? <><span>{error}</span><button type="button" onClick={() => setAttempt(n => n + 1)}>Retry photo</button></> :
-        <span>Loading photo…</span>}</div>;
-}
 
 function PostsPage({ owner, before, onOlder, onNewer }) {
     const [confirm, setConfirm] = useState(null);
     const [deleting, setDeleting] = useState(false);
     const [notice, setNotice] = useState("");
-    const read = useCallback(async signal => {
-        const query = before ? "?before=" + encodeURIComponent(before) : "";
-        return (await postsApi("by/" + encodeURIComponent(owner) + query, { signal })).json();
-    }, [owner, before]);
+    const read = useCallback(signal => profilePostPage(owner, before, signal), [owner, before]);
     const [result, refresh] = usePrivateRead(read);
     async function remove(id) {
         setDeleting(true); setNotice("");
@@ -56,6 +30,8 @@ function PostsPage({ owner, before, onOlder, onNewer }) {
             <small>{post.audience === "self" ? "Only me" : "Approved followers"} · <time dateTime={post.createdAt}>
                 {new Date(post.createdAt).toLocaleDateString()}</time></small>
             {post.caption && <p>{post.caption}</p>}
+            {post.reaction && <PostLikeButton post={post} readAt={page.readAt} refresh={refresh} />}
+            <PostComments post={post} />
             {owner === "me" && (confirm === post._id ? <div className="post-actions">
                 <button type="button" disabled={deleting} onClick={() => remove(post._id)}>Confirm delete</button>
                 <button type="button" disabled={deleting} onClick={() => setConfirm(null)}>Cancel</button>

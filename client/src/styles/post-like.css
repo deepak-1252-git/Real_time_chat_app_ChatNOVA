@@ -1,0 +1,7 @@
+.post-like { display:flex; flex-wrap:wrap; gap:.5rem; align-items:center; margin:.55rem 0; }
+.post-like button { display:inline-flex; gap:.4rem; align-items:center; justify-content:center; min-height:44px; }
+.post-like button[aria-pressed="true"] { color:var(--intro-accent,var(--accent,#16553e)); font-weight:650; }
+.follow-center .post-like button[aria-pressed="true"] { background:var(--wash); color:var(--accent); }
+.post-like button[aria-disabled="true"] { cursor:progress; }
+.post-like span { font-size:.9rem; font-variant-numeric:tabular-nums; }
+.post-like p { flex-basis:100%; margin:0; font-size:.9rem; }

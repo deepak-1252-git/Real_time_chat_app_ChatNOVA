@@ -85,17 +85,17 @@ export default function MyReports({ onClose }) {
             <h2 id="my-reports-title" tabIndex={-1} ref={heading}>My reports</h2>
             <button type="button" aria-label="Close my reports" onClick={onClose}><X size={19} aria-hidden="true" /></button>
         </header>
-        <p className="my-reports-intro">Your direct and group message reports from the past seven days.</p>
+        <p className="my-reports-intro">Your message and comment reports from the past seven days.</p>
         <div className="my-reports-tools">
             <span role="status">{loading ? "Checking reports…" : snapshot && <>Updated <Time value={snapshot.asOf} /></>}</span>
             <button type="button" disabled={loading} onClick={load}><RefreshCw size={15} aria-hidden="true" />Refresh</button>
         </div>
         {error && <p className="my-reports-error" role="alert">{error}</p>}
-        {snapshot?.items.length === 0 && <p className="my-reports-empty">No recent message reports.</p>}
-        {Boolean(snapshot?.items.length) && <ul aria-label="Your message reports">
+        {snapshot?.items.length === 0 && <p className="my-reports-empty">No recent reports.</p>}
+        {Boolean(snapshot?.items.length) && <ul aria-label="Your reports">
             {snapshot.items.map(row => <li key={row.receipt}>
                 <div className="my-report-heading">
-                    <h3>{row.source === "group" ? "Group message" : "Direct message"}</h3>
+                    <h3>{row.source === "comment" ? "Post comment" : row.source === "group" ? "Group message" : "Direct message"}</h3>
                     <span className="my-report-status" data-status={row.status}>{statuses[row.status]}</span>
                 </div>
                 <p>{reasons[row.reason] || "Other"} · <Time value={row.submittedAt} /></p>

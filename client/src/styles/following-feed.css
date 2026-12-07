@@ -1,0 +1,21 @@
+.following-feed {
+    width: min(40rem, calc(100% - 1rem)); max-height: 92dvh; padding: 0 1rem 1rem;
+    scrollbar-gutter: stable;
+}
+.following-feed .feed-header {
+    position: sticky; top: 0; z-index: 1; flex-wrap: wrap; padding: .75rem 0;
+    background: var(--paper); border-bottom: 1px solid var(--line);
+}
+.following-feed h2 { font-size: clamp(1.1rem, 4vw, 1.45rem); }
+.feed-controls, .feed-pages { display: flex; align-items: center; gap: .35rem; }
+.feed-controls button:first-child { min-inline-size: 8rem; }
+.feed-controls button:last-child { display: grid; place-items: center; }
+.feed-card { margin: 1rem 0; padding-bottom: .85rem; border-bottom: 1px solid var(--line); min-width: 0; }
+.feed-byline { display: grid; gap: .15rem; margin-bottom: .5rem; overflow-wrap: anywhere; }
+.feed-byline small { color: var(--muted); font-size: .875rem; }
+.following-feed .feed-caption { white-space: pre-wrap; overflow-wrap: anywhere; color: var(--ink); margin: .5rem 0 0; }
+.feed-pages { justify-content: flex-end; flex-wrap: wrap; }
+@media (max-width: 420px) {
+    .following-feed { padding-inline: .6rem; }
+    .following-feed .feed-header { gap: .25rem; }
+}

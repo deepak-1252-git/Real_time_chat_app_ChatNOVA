@@ -6,6 +6,8 @@ import UserList from "./UserList";
 
 const FollowCenter = lazy(() => import("../follows/FollowCenter"));
 
+const FollowingFeed = lazy(() => import("../social/FollowingFeed"));
+
 const TABS = ["meet", "online", "discover", "requests"];
 
 function Sidebar({
@@ -15,12 +17,17 @@ function Sidebar({
 }) {
     const [followsOpen, setFollowsOpen] = useState(false);
     const followsTrigger = useRef(null);
+    const [feedOpen, setFeedOpen] = useState(false);
+    const feedTrigger = useRef(null);
+    const sidebar = useRef(null);
     return (
-        <aside className="chat-sidebar">
+        <aside className="chat-sidebar" ref={sidebar}>
 
             <header className="inbox-heading">
                 <div className="inbox-topline">
                     <span className="inbox-wordmark"><i aria-hidden="true" />ChatNOVA</span>
+                    <button type="button" className="inbox-groups inbox-feed" ref={feedTrigger} aria-haspopup="dialog"
+                        onClick={() => setFeedOpen(true)}>Feed</button>
                     <button type="button" className="inbox-groups" onClick={onOpenGroups} aria-haspopup="dialog">
                         <UsersRound size={17} aria-hidden="true" /> Groups
                     </button>
@@ -51,6 +58,14 @@ function Sidebar({
                 <button type="button" className="inbox-groups" aria-haspopup="dialog" ref={followsTrigger}
                     onClick={() => setFollowsOpen(true)}>Manage follows</button>
             </div>}
+            {feedOpen && <Suspense fallback={<p role="status">Opening feed…</p>}>
+                <FollowingFeed onClose={() => { setFeedOpen(false); requestAnimationFrame(() => feedTrigger.current?.focus()); }}
+                    onFind={() => {
+                        setFeedOpen(false);
+                        setActiveTab("discover");
+                        requestAnimationFrame(() => sidebar.current?.querySelector('input[aria-label="Search people"]')?.focus());
+                    }} />
+            </Suspense>}
             {followsOpen && <Suspense fallback={<p role="status">Opening follows…</p>}>
                 <FollowCenter onClose={() => { setFollowsOpen(false); requestAnimationFrame(() => followsTrigger.current?.focus()); }} />
             </Suspense>}

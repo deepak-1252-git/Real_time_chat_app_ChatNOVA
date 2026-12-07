@@ -7,6 +7,7 @@ export default function PostComposer({ onPublished, onClose }) {
     const [alt, setAlt] = useState("");
     const [caption, setCaption] = useState("");
     const [audience, setAudience] = useState("");
+    const [commentsEnabled, setCommentsEnabled] = useState(true);
     const [error, setError] = useState("");
     const [busy, setBusy] = useState(false);
     const [uncertain, setUncertain] = useState(false);
@@ -40,6 +41,7 @@ export default function PostComposer({ onPublished, onClose }) {
         setBusy(true); setError("");
         const form = new FormData();
         form.set("photo", file); form.set("alt", alt); form.set("caption", caption); form.set("audience", audience);
+        if (!commentsEnabled) form.set("commentsEnabled", "false");
         const timeout = setTimeout(() => ctrl.abort(), 45000);
         try {
             await postsApi(key, { method: "POST", body: form, signal: ctrl.signal });
@@ -60,6 +62,9 @@ export default function PostComposer({ onPublished, onClose }) {
             <label>Caption (optional)<textarea rows="2" maxLength={500} value={caption} onChange={e => setCaption(e.target.value)} /></label>
             <label>Post audience<select required value={audience} onChange={e => setAudience(e.target.value)}>
                 <option value="">Choose audience</option><option value="self">Only me</option><option value="followers">Approved followers</option>
+            </select></label>
+            <label>Comments<select value={String(commentsEnabled)} onChange={e => setCommentsEnabled(e.target.value === "true")}>
+                <option value="true">Allow comments</option><option value="false">Turn off comments</option>
             </select></label>
         </fieldset>
         {error && <p role="alert">{error}</p>}

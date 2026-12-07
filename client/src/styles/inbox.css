@@ -535,3 +535,5 @@ body[data-chatnova-theme="dark"] .chat-page>.chat-window {
 .inbox-follow-tools { padding: .2rem 1rem; }
 .inbox-follow-tools .inbox-groups { min-height: 44px; }
 .chat-sidebar .connection-actions button { min-height: 40px; }
+
+.inbox-topline .inbox-feed { margin-inline-start: auto; }

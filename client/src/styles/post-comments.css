@@ -1,0 +1,12 @@
+.post-comments header { align-items: flex-start; }
+.post-comments .comment-post-label { margin-block: .4rem 1rem; overflow-wrap: anywhere; }
+.post-comments form { display: grid; gap: .5rem; justify-items: start; margin-block: .75rem; }
+.post-comments label { display: grid; gap: .3rem; width: 100%; font-weight: 600; }
+.post-comments textarea { box-sizing: border-box; width: 100%; min-height: 44px; resize: vertical; padding: .65rem;
+    border: 1px solid var(--line); border-radius: .5rem; background: var(--paper); color: var(--ink); font: inherit; }
+.post-comments li { display: grid; justify-content: stretch; gap: .3rem; }
+.comment-byline,.comment-actions { display: flex; flex-wrap: wrap; align-items: center; gap: .45rem; }
+.comment-byline strong { overflow-wrap: anywhere; min-width: 0; }
+.comment-byline time { color: var(--muted); font-size: .85rem; }
+.post-comments .comment-text { margin: 0; color: var(--ink); white-space: pre-wrap; overflow-wrap: anywhere; }
+.post-comments nav:not(:empty) { margin-top: .75rem; }

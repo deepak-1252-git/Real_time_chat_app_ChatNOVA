@@ -3,7 +3,7 @@ import { createPortal } from "react-dom";
 import { safetyRequest } from "./safetyApi";
 import "../../styles/message-report.css";
 
-export default function MessageReportDialog({ message, onClose, submitGroupReport }) {
+export default function MessageReportDialog({ message, onClose, submitGroupReport, submitCommentReport }) {
     const dialog = useRef(null);
     const [reason, setReason] = useState("spam");
     const [details, setDetails] = useState("");
@@ -29,8 +29,9 @@ export default function MessageReportDialog({ message, onClose, submitGroupRepor
         const timeout = setTimeout(() => controller.abort(), 20000);
         try {
             const feedback = { reason, details };
-            const result = submitGroupReport
-                ? await submitGroupReport(feedback, controller.signal)
+            const submitReport = submitCommentReport || submitGroupReport;
+            const result = submitReport
+                ? await submitReport(feedback, controller.signal)
                 : await safetyRequest("messages/" + message._id + "/reports", "POST", feedback, controller.signal);
             if (!controller.signal.aborted) setReceipt(result.receipt);
         } catch (err) {
@@ -39,16 +40,18 @@ export default function MessageReportDialog({ message, onClose, submitGroupRepor
     }
     return createPortal(<dialog ref={dialog} className="message-report-dialog" aria-labelledby={heading}
         onCancel={event => { event.preventDefault(); event.stopPropagation(); onClose(); }}>
-        <h2 id={heading}>{receipt ? "Report received" : "Report message"}</h2>
+        <h2 id={heading}>{receipt ? "Report received" : submitCommentReport ? "Report comment" : "Report message"}</h2>
         {receipt ? <>
             <p role="status">Reference <strong>{receipt}</strong></p>
             <p>Check its status in Settings → My reports.</p>
             <button type="button" ref={done} onClick={onClose}>Done</button></> :
             <form onSubmit={submit}>
-                <p>{submitGroupReport
+                <p>{submitCommentReport
+                    ? "Your report includes the post and comment IDs, both account IDs, the comment time, the excerpt below and your feedback."
+                    : submitGroupReport
                     ? "Your report includes the group and message IDs, both account IDs, the send time, the excerpt below and your feedback."
                     : "Your report includes both account IDs, the send time, the excerpt below and your feedback."} It is scheduled for deletion after 7 days.</p>
-                <blockquote>{Array.from(submitGroupReport ? message.text : message.message).slice(0, 280).join("")}</blockquote>
+                <blockquote>{Array.from(submitCommentReport || submitGroupReport ? message.text : message.message).slice(0, 280).join("")}</blockquote>
                 <label>Report reason<select value={reason} onChange={e => setReason(e.target.value)}>
                     <option value="spam">Spam</option>
                     <option value="harassment">Harassment</option>

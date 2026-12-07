@@ -179,12 +179,12 @@ export default function Review() {
                     <button className="review-primary" disabled={busy || code.length !== 6}>Unlock review</button>
                 </form>}
                 {phase === "empty" && <p>No eligible reports are waiting for you.</p>}
-                {phase === "ready" && <p>Request the oldest eligible message report.</p>}
+                {phase === "ready" && <p>Request the oldest eligible report.</p>}
                 {["ready", "empty", "recorded"].includes(phase) &&
                     <button className="review-primary" onClick={next} disabled={busy}>Get next case</button>}
                 {item && <>
                     <dl className="review-meta">
-                        <div><dt>Source</dt><dd>{item.source === "group" ? "Group message" : "Direct message"}</dd></div>
+                        <div><dt>Source</dt><dd>{item.source === "comment" ? "Post comment" : item.source === "group" ? "Group message" : "Direct message"}</dd></div>
                         <div><dt>Reported for</dt><dd>{reasonLabels[item.reason] || "Other"}</dd></div>
                         <div><dt>Received</dt><dd>{dateTime(item.receivedAt)}</dd></div>
                         <div><dt>Assigned until</dt><dd>{dateTime(item.until)}</dd></div>
