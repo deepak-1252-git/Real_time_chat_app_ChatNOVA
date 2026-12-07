@@ -4,6 +4,7 @@ const Text = require("../models/GroupText");
 const Window = require("../models/GroupTextWindow");
 const Connection = require("../models/Connection");
 const User = require("../models/userModel");
+const { submitMessageReport } = require("../services/messageReport");
 const { validKey } = require("../services/chatSend");
 const { encodeCursor, decodeCursor } = require("../services/historyCursor");
 
@@ -36,14 +37,31 @@ async function recipients(group, sender) {
         .filter(s => !blocked.has(Connection.makePairKey(sender, s.user)));
 }
 
-router.get("/", async (req, res) => {
-    const viewer = String(req.user.userId);
-    const access = await membership(req.params.id, viewer);
-    if (!access) return unavailable(res);
-    const context = "group/" + access.group._id + "/" + access.seat;
-    const hidden = (await Connection.hiddenUserIds(viewer)).filter(id => String(id) !== viewer);
+// Reads and reports must agree on seat generation, send-time audience, current blocks and expiry.
+async function visibleTexts(id, viewer) {
+    const access = await membership(id, viewer);
+    if (!access) return null;
+    const hidden = (await Connection.hiddenUserIds(viewer)).filter(user => String(user) !== viewer);
     const filter = { group: access.group._id, audience: access.seat, sender: { $nin: hidden },
         createdAt: { $gt: new Date(Date.now() - day) } };
+    return { access, filter };
+}
+
+router.post("/:messageId/reports", (req, res) => submitMessageReport(req, res, async () => {
+    const viewer = String(req.user.userId);
+    const scope = await visibleTexts(req.params.id, viewer);
+    if (!scope || req.body?.membership !== String(scope.access.seat)) return null;
+    const source = await Text.findOne({ ...scope.filter, _id: req.params.messageId })
+        .select("group sender text createdAt").lean();
+    return source && await User.exists({ _id: source.sender }) ? source : null;
+}));
+
+router.get("/", async (req, res) => {
+    const viewer = String(req.user.userId);
+    const scope = await visibleTexts(req.params.id, viewer);
+    if (!scope) return unavailable(res);
+    const { access, filter } = scope;
+    const context = "group/" + access.group._id + "/" + access.seat;
     if (req.query.before !== undefined) {
         const boundary = decodeCursor(req.query.before, viewer, context);
         if (!boundary) return res.status(400).json({ message: "Invalid group history page." });

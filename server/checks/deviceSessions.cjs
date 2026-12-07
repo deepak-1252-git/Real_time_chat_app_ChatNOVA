@@ -36,9 +36,13 @@ test("device-session lifecycle through the HTTP API and Socket.IO", { timeout: 4
     const port = await unusedPort();
     const baseURL = `http://127.0.0.1:${port}`;
     const secret = randomBytes(32).toString("hex");
+    const reviewers = Array.from({ length: 3 }, () => ({
+        id: new ObjectId(), seed: new (require("otpauth").Secret)({ size: 20 }).base32
+    }));
+    const reviewerKeys = JSON.stringify(Object.fromEntries(reviewers.map(r => [String(r.id), r.seed])));
     const server = spawn(process.execPath, ["server.js"], {
         cwd: path.resolve(__dirname, ".."),
-        env: { ...process.env, MAILPIT_PORT: String(inbox.port), PORT: String(port), MONGO_URI: uri, JWT_SECRET: secret, FRONTEND_URL: origin, NODE_ENV: "test" },
+        env: { ...process.env, REVIEWER_TOTP_KEYS: reviewerKeys, MAILPIT_PORT: String(inbox.port), PORT: String(port), MONGO_URI: uri, JWT_SECRET: secret, FRONTEND_URL: origin, NODE_ENV: "test" },
         stdio: ["ignore", "ignore", "ignore"]
     });
     const exited = once(server, "exit");
@@ -103,10 +107,14 @@ test("device-session lifecycle through the HTTP API and Socket.IO", { timeout: 4
                 remoteConnect: token => connect(token, "websocket", url) });
         } finally { other.kill(); await closed; }
     });
+    await t.test("staff authenticator, atomic claims, evidence gates and decisions", () =>
+        require("./messageReview.cjs")({ baseURL, origin, db, reviewers, request }));
     await t.test("private groups, invitation consent, capacity and membership revocation", () =>
         require("./privateGroups.cjs")({ request, db }));
     await t.test("group text audience, paging, retries, expiry, blocks and deletion", () =>
         require("./groupTexts.cjs")({ request, db }));
+    await t.test("private group report receipts, visibility, mixed quota and evidence cleanup", () =>
+        require("./groupMessageReports.cjs")({ request, db }));
     await t.test("private photo and voice delivery, replay, validation, expiry and block", () =>
         require("./chatPhotos.cjs")({ db, request, baseURL, origin }));
     await t.test("first answering socket wins, stale signals and other devices are isolated", () =>

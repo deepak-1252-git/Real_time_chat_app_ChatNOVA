@@ -1,3 +1,4 @@
+const { readReviewers } = require("./reviewers");
 const { isIP } = require("node:net");
 
 function parseWebOrigins(value, production) {
@@ -51,7 +52,7 @@ function readRuntimeConfig(env) {
         throw new Error("MAILPIT_PORT must be a valid loopback port.");
     }
     // Native clients and probes may omit Origin. All protected actions still require authentication.
-    return { trustedProxies, signupOrigin: [...webOrigins][0], mail: { production, port: mailPort }, port, webAccessSeconds, legacyLoginEnabled: legacyLogin === "true", mongoUri: env.MONGO_URI, isAllowedOrigin: (origin) => origin === undefined || webOrigins.has(origin) };
+    return { reviewers: readReviewers(env.REVIEWER_TOTP_KEYS), trustedProxies, signupOrigin: [...webOrigins][0], mail: { production, port: mailPort }, port, webAccessSeconds, legacyLoginEnabled: legacyLogin === "true", mongoUri: env.MONGO_URI, isAllowedOrigin: (origin) => origin === undefined || webOrigins.has(origin) };
 }
 
 module.exports = { readRuntimeConfig };

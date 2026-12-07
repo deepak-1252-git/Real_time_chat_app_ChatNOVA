@@ -73,6 +73,7 @@ app.get("/api/test", (req, res) => {
 app.use("/api/users", userRoutes);
 app.use("/api/auth", authRoutes);
 app.use("/api/messages", messageRoutes);
+app.use("/api/review", require("./routes/reviewRoutes"));
 app.use("/api/safety", require("./routes/safetyRoutes"));
 app.use("/api/connections", connectionRoutes);
 app.use("/api/groups", require("./routes/groupRoutes"));
@@ -564,7 +565,7 @@ async function reconcileRecoveredAccounts() {
 async function start() {
     await connectDB(config.mongoUri);
     // The sender/key uniqueness constraint must exist before this process accepts retries.
-    await Promise.all([Message.init(), Connection.init(), require("./models/UserReport").init(), require("./models/MessageReport").init()]);
+    await Promise.all([Message.init(), Connection.init(), require("./models/UserReport").init(), require("./models/MessageReport").createIndexes()]);
     await Message.ensureSendIndex();
     await require("./models/PrivateGroup").createIndexes();
     await Promise.all([require("./models/GroupText").createIndexes(), require("./models/GroupTextWindow").createIndexes()]);

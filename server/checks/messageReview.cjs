@@ -1,0 +1,122 @@
+const assert = require("node:assert/strict");
+const { randomBytes } = require("node:crypto");
+const { ObjectId } = require("mongodb");
+const bcrypt = require("bcryptjs");
+const { TOTP } = require("otpauth");
+
+module.exports = async function messageReview({ baseURL, origin, db, reviewers, request }) {
+    const users = db.collection("users"), sessions = db.collection("devicesessions");
+    const reports = db.collection("messagereports"), access = db.collection("reviewaccesses");
+    const ids = [...reviewers.map(r => r.id), new ObjectId(), new ObjectId()];
+    const password = randomBytes(18).toString("hex"), hash = await bcrypt.hash(password, 10);
+    const accounts = ids.map((_id, i) => ({ _id, username: "ReviewTest" + i, email: "review" + i + "@example.test", password: hash }));
+    const filter = { $in: ids };
+    const url = baseURL + "/api/review";
+    async function login(i) {
+        const response = await fetch(baseURL + "/api/auth/web/login", { method: "POST", headers: {
+            Origin: origin, "Content-Type": "application/json", "X-ChatNOVA-Web": "1"
+        }, body: JSON.stringify({ email: accounts[i].email, password }) });
+        assert.equal(response.status, 200);
+        return (await response.json()).token;
+    }
+    function api(path, token, key, body) {
+        const headers = { Origin: origin, "Content-Type": "application/json" };
+        if (token) headers.Authorization = "Bearer " + token;
+        if (key) headers["X-ChatNOVA-Review"] = key;
+        return fetch(url + path, { method: path === "/access" ? "GET" : "POST", headers, body: body && JSON.stringify(body) });
+    }
+    await users.insertMany(accounts);
+    try {
+        const [a, b, limiter, ordinary, secondSession] = await Promise.all([0,1,2,3,0].map(login));
+        assert.equal((await api("/access")).status, 401);
+        assert.equal((await api("/access", ordinary)).status, 403);
+        const legacy = await (await request("/api/auth/login", "POST", { email: accounts[0].email, password })).json();
+        assert.equal((await api("/access", legacy.token)).status, 403);
+        assert.equal((await api("/access", a)).status, 204);
+        assert.equal((await api("/next", a)).status, 403);
+        assert.equal((await api("/unlock", ordinary, null, { code: "000000" })).status, 403);
+        for (let i = 0; i < 5; i++) assert.equal((await api("/unlock", limiter, null, { code: "invalid" })).status, 403);
+        assert.equal((await api("/unlock", limiter, null, { code: "invalid" })).status, 429);
+        const code = i => new TOTP({ secret: reviewers[i].seed }).generate();
+        const otp = code(0);
+        const attempts = await Promise.all([a, a].map(token => api("/unlock", token, null, { code: otp })));
+        assert.deepEqual(attempts.map(r => r.status).sort(), [200,403]);
+        const { key } = await attempts.find(r => r.ok).json();
+        assert.equal((await api("/unlock", secondSession, null, { code: otp })).status, 403);
+        assert.equal((await api("/next", secondSession, key)).status, 403);
+        const bGrant = await api("/unlock", b, null, { code: code(1) });
+        assert.equal(bGrant.status, 200);
+        const keyB = (await bGrant.json()).key;
+        const report = (i, reporter, target, extra = {}) => ({
+            _id: new ObjectId(), reporter, target, slot: i, day: "2026-01-01", reason: "spam",
+            excerpt: "private excerpt " + i, details: "private note", sentAt: new Date(),
+            createdAt: new Date(Date.now() - (10 - i) * 1000), expiresAt: new Date(Date.now() + 600000), ...extra
+        });
+        // Both reviewers are parties to the first two reports. The third is physically present but expired.
+        const fixtures = [report(0, ids[0], ids[1]), report(1, ids[1], ids[0]),
+            report(2, ids[3], ids[4], { expiresAt: new Date(0) }), report(3, ids[3], ids[4]),
+            report(4, ids[4], ids[3], { group: new ObjectId(), groupMessage: new ObjectId() })];
+        await reports.insertMany(fixtures);
+        const next = async (token, proof) => {
+            const response = await api("/next", token, proof);
+            assert.equal(response.status, 200);
+            assert.match(response.headers.get("cache-control"), /no-store/);
+            return (await response.json()).item;
+        };
+        const [first, repeat] = await Promise.all([next(a,key), next(a,key)]);
+        assert.deepEqual(first, repeat);
+        assert.equal(first.id, String(fixtures[3]._id));
+        assert.deepEqual(Object.keys(first).sort(), ["id","lease","reason","receivedAt","source","until"]);
+        assert.equal(first.source, "direct");
+        const second = await next(b,keyB);
+        assert.equal(second.id, String(fixtures[4]._id)); assert.equal(second.source, "group");
+        function open(item, token, proof) { return api("/" + item.id + "/open", token, proof, { lease: item.lease }); }
+        const reason = { violation: "harassment", no_violation: "within_policy", insufficient_context: "excerpt_inconclusive" };
+        function decide(item, outcome, reasonCode = reason[outcome]) {
+            return api("/" + item.id + "/decision", a, key, { lease: item.lease, outcome, reasonCode });
+        }
+        assert.equal((await open(first, b, keyB)).status, 404);
+        assert.equal((await open({ ...first, lease: second.lease }, a, key)).status, 404);
+        assert.equal((await decide(first, "violation")).status, 404);
+        const evidence = await open(first, a, key);
+        assert.equal(evidence.status, 200);
+        assert.deepEqual(await evidence.json(), { excerpt: fixtures[3].excerpt, details: fixtures[3].details,
+            sentAt: fixtures[3].sentAt.toISOString() });
+        assert.equal((await decide(first, "bad")).status, 400);
+        assert.equal((await decide(first, "violation", "within_policy")).status, 400);
+        const competing = await Promise.all(["violation", "no_violation"].map(value => decide(first, value)));
+        assert.deepEqual(competing.map(r => r.status).sort(), [200,409]);
+        const saved = await competing.find(r => r.ok).json();
+        assert.deepEqual(await (await decide(first, saved.outcome)).json(), saved);
+        assert.equal((await open(first, a, key)).status, 404);
+        const closed = await reports.findOne({ _id: fixtures[3]._id });
+        assert.equal(closed.decisionReason, reason[saved.outcome]);
+        assert.equal(closed.reviewState, "closed"); assert.equal(String(closed.reviewer), String(ids[0]));
+        assert.equal(closed.reviewLog.length, 1); assert.equal(closed.reviewLog[0].opens, 1);
+        assert.ok(closed.reviewLog[0].lastOpenedAt); assert.deepEqual(closed.expiresAt, fixtures[3].expiresAt);
+        assert.equal(await next(a,key), null);
+        // Simulate expiry and cross-reviewer reassignment. Previous lease and previous owner are invalid immediately.
+        await reports.updateOne({ _id: fixtures[4]._id }, { $set: { leaseUntil: new Date(0) } });
+        const reclaimed = await next(a,key); assert.equal(reclaimed.id, second.id); assert.notEqual(reclaimed.lease, second.lease);
+        assert.equal((await open(second,b,keyB)).status, 404);
+        assert.equal((await open(reclaimed,a,key)).status, 200);
+        assert.equal((await reports.findOne({ _id: fixtures[4]._id })).reviewLog.length, 2);
+        await reports.updateOne({ _id: fixtures[4]._id }, { $set: { expiresAt: new Date(0) } });
+        assert.equal((await open(reclaimed,a,key)).status, 404);
+        assert.equal((await decide(reclaimed, "insufficient_context")).status, 404);
+        assert.equal(await next(a,key), null);
+        assert.equal((await api("/lock", a, key)).status, 204);
+        assert.equal((await api("/next", a, key)).status, 403);
+        const accessRecord = await access.findOne({ _id: ids[1] });
+        assert.ok(accessRecord.keyHash && accessRecord.keyHash !== keyB);
+        await access.updateOne({ _id: ids[1] }, { $set: { seedTag: "former-seed" } });
+        assert.equal((await api("/next", b, keyB)).status, 403);
+        await access.updateOne({ _id: ids[1] }, { $set: { seedTag: accessRecord.seedTag, until: new Date(0) } });
+        assert.equal((await api("/next", b, keyB)).status, 403);
+        await sessions.updateMany({ userId: ids[1] }, { $set: { revokedAt: new Date() } });
+        assert.equal((await api("/access", b)).status, 401);
+    } finally {
+        await Promise.all([reports.deleteMany({ reporter: filter }), access.deleteMany({ _id: filter }),
+            sessions.deleteMany({ userId: filter }), users.deleteMany({ _id: filter })]);
+    }
+};

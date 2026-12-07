@@ -60,6 +60,7 @@ const getMe = async (req, res) => {
             success: true,
             user: {
                 id: String(user._id),
+                ...(req.user.web && req.app.locals.runtime.reviewers.has(String(user._id)) && { canReviewMessages: true }),
                 username: user.username,
                 email: user.email,
                 profilePicture: user.profilePicture || "",
@@ -384,6 +385,7 @@ const deleteMyAccount = async (req, res) => {
         await require("../models/UserReport").deleteMany({ $or: [{ reporter: user._id }, { target: user._id }] });
         await DeviceSession.deleteMany({ userId: user._id });
         await User.deleteOne({ _id: user._id });
+        await require("../models/ReviewAccess").deleteOne({ _id: user._id });
         const PrivateGroup = require("../models/PrivateGroup");
         await PrivateGroup.deleteMany({ owner: user._id });
         await require("../models/GroupTextWindow").deleteMany({ user: user._id });
