@@ -1,4 +1,4 @@
-import { useCallback } from "react";
+import { useCallback, useState } from "react";
 import UserItem from "./UserItem";
 
 function UserList({
@@ -14,6 +14,7 @@ function UserList({
     loading,
     error
 }) {
+    const [sendingFollow, setSendingFollow] = useState(null);
     const handleScroll = useCallback((event) => {
         const el = event.currentTarget;
         if (el.scrollHeight - el.scrollTop - el.clientHeight < 80) onScrollEnd?.();
@@ -54,13 +55,20 @@ function UserList({
                     actions = [{ label: "Remove", kind: "subtle", onClick: () => onAction("remove", item) }];
                 }
                 if (tab === "discover") {
-                    if (item.relation === "none") actions = [{ label: "+", kind: "primary", title: "Send connection request", onClick: () => onAction("request", item) }];
+                    if (item.relation === "none") actions = [{ label: "Connect", kind: "subtle", title: "Send chat connection request", onClick: () => onAction("request", item) }];
                     if (item.relation === "request_sent") actions = [{ label: "Pending", kind: "subtle", disabled: true }];
                     if (item.relation === "request_received") actions = [
                         { label: "Accept", kind: "primary", onClick: () => onAction("accept", item) },
                         { label: "Reject", kind: "subtle", onClick: () => onAction("reject", item) }
                     ];
                     if (item.relation === "connected") actions = [{ label: "Connected", kind: "subtle", disabled: true }];
+                    const label = { pending: "Requested", approved: "Following" }[item.followStatus] || "Follow";
+                    actions.push({ label, kind: "primary", title: "Social follow request", disabled: label !== "Follow" || Boolean(sendingFollow),
+                        onClick: async () => {
+                            setSendingFollow(item.userId);
+                            try { await onAction("follow", item); } finally { setSendingFollow(null); }
+                        }
+                    });
                 }
                 return renderUser(item, actions);
             })}

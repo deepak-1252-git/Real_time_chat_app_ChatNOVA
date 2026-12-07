@@ -42,6 +42,7 @@ export default function MessageReportDialog({ message, onClose, submitGroupRepor
         <h2 id={heading}>{receipt ? "Report received" : "Report message"}</h2>
         {receipt ? <>
             <p role="status">Reference <strong>{receipt}</strong></p>
+            <p>Check its status in Settings → My reports.</p>
             <button type="button" ref={done} onClick={onClose}>Done</button></> :
             <form onSubmit={submit}>
                 <p>{submitGroupReport

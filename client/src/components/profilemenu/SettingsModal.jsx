@@ -1,3 +1,4 @@
+import MyReports from "../safety/MyReports";
 import BlockedAccounts from "../safety/BlockedAccounts";
 import { authFetch } from "../../auth/webSession";
 import { useEffect, useRef, useState } from "react";
@@ -28,6 +29,8 @@ function SettingsModal({ onClose }) {
     const [error, setError] = useState("");
     const [notice, setNotice] = useState("");
     const [showPasswordModal, setShowPasswordModal] = useState(false);
+    const reportsButton = useRef(null);
+    const [showReports, setShowReports] = useState(false);
     const devicesButton = useRef(null);
     const [showDevices, setShowDevices] = useState(false);
     const [showDeleteModal, setShowDeleteModal] = useState(false);
@@ -70,11 +73,11 @@ function SettingsModal({ onClose }) {
 
     useEffect(() => {
         const onKeyDown = (event) => {
-            if (event.key === "Escape" && !savingKey && !showDevices) onClose();
+            if (event.key === "Escape" && !savingKey && !showDevices && !showReports) onClose();
         };
         document.addEventListener("keydown", onKeyDown);
         return () => document.removeEventListener("keydown", onKeyDown);
-    }, [onClose, savingKey, showDevices]);
+    }, [onClose, savingKey, showDevices, showReports]);
 
     const updateSetting = async (key, value) => {
         setError("");
@@ -123,6 +126,11 @@ function SettingsModal({ onClose }) {
                 {loading ? <p className="profile-modal-message">Loading settings...</p> : (
                     <div className="settings-options">
                         <BlockedAccounts />
+                        <div className="settings-option">
+                            <div><strong>Message reports</strong><span>Check the status of reports you submitted.</span></div>
+                            <button type="button" ref={reportsButton} className="settings-password-open" aria-haspopup="dialog"
+                                disabled={Boolean(savingKey)} onClick={() => setShowReports(true)}>My reports</button>
+                        </div>
                         <div className="settings-option">
                             <div><strong>Appearance</strong><span>Choose light or dark mode.</span></div>
                             <button
@@ -238,6 +246,10 @@ function SettingsModal({ onClose }) {
                 {error && <p className="profile-modal-error" role="alert">{error}</p>}
                 {notice && !error && <p className="settings-success" role="status">{notice}</p>}
             </section>
+            {showReports && <MyReports onClose={() => {
+                setShowReports(false);
+                requestAnimationFrame(() => reportsButton.current?.focus());
+            }} />}
             {showDevices && <DeviceSessions onClose={() => {
                 setShowDevices(false);
                 requestAnimationFrame(() => devicesButton.current?.focus());

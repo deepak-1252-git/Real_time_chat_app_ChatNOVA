@@ -33,7 +33,7 @@ export default function ProfileSafety({ user, onClose, reportOnly = false }) {
             {!reportOnly && <button type="button" onClick={() => choose("block")}>Block account</button>}
             <button type="button" onClick={() => choose("report")}>Report account</button>
         </div> : <form onSubmit={submit}>
-            {mode === "block" ? <p>Block <strong>{user.username}</strong>? This removes your connection and stops messages, calls and requests. You can unblock in Settings.</p> : <>
+            {mode === "block" ? <p>Block <strong>{user.username}</strong>? This removes your chat connection, follows and follow requests in both directions. It also stops messages and calls. You can unblock in Settings.</p> : <>
                 <p>Your report shares the account, reason and details you enter.</p>
                 <label>Report reason<select value={reason} onChange={e => setReason(e.target.value)}>
                     <option value="spam">Spam</option><option value="harassment">Harassment</option>

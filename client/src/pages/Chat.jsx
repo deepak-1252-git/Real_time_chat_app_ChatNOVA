@@ -1,3 +1,4 @@
+import { followRequest } from "../components/follows/api";
 import useSendOutbox from "../hooks/useSendOutbox";
 import { authFetch } from "../auth/webSession";
 import socket from "../socket";
@@ -358,10 +359,21 @@ function Chat() {
         onRequestReceived: handleConnectionRequestNotification,
         onConnectionRemoved: handleConnectionRemoved
     });
-    const { users: discoverUsers, loading: discoverLoading, hasMore: discoverHasMore, error: discoverError, loadMore: loadMoreDiscover, refresh: refreshDiscover, updateRelation } = useDiscoverUsers(discoverQuery);
+    const { users: discoverUsers, loading: discoverLoading, hasMore: discoverHasMore, error: discoverError, loadMore: loadMoreDiscover, refresh: refreshDiscover, updateRelation } = useDiscoverUsers(discoverQuery, activeTab === "discover");
     useEffect(() => {
         if (activeTab === "discover") refreshDiscover();
-    }, [activeTab, connections, incoming, outgoing]);
+    }, [activeTab, connections, incoming, outgoing, refreshDiscover]);
+    useEffect(() => {
+        if (activeTab !== "discover") return;
+        const refresh = () => { if (!document.hidden) refreshDiscover(); };
+        socket.on("followsChanged", refresh);
+        socket.on("connect", refresh);
+        document.addEventListener("visibilitychange", refresh);
+        return () => {
+            socket.off("followsChanged", refresh); socket.off("connect", refresh);
+            document.removeEventListener("visibilitychange", refresh);
+        };
+    }, [activeTab, refreshDiscover]);
 
     // --------------------------------------------------------------------
     // 
@@ -716,7 +728,10 @@ function Chat() {
         const connectionId = item.connectionId || incoming.find((entry) => String(entry.userId) === userId)?.connectionId;
         const previousRelation = item.relation;
         try {
-            if (action === "request") {
+            if (action === "follow") {
+                try { await followRequest("/to/" + userId, "PUT"); }
+                finally { await refreshDiscover(); }
+            } else if (action === "request") {
                 updateRelation(userId, "request_sent");
                 try { await sendConnectionRequest(userId); }
                 catch (error) { updateRelation(userId, previousRelation || "none"); throw error; }

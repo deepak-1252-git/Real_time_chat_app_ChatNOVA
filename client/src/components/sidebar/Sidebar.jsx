@@ -1,7 +1,10 @@
+import { lazy, Suspense, useRef, useState } from "react";
 import { UsersRound } from "lucide-react";
 import InboxList from "./InboxList";
 import UserSearch from "./UserSearch";
 import UserList from "./UserList";
+
+const FollowCenter = lazy(() => import("../follows/FollowCenter"));
 
 const TABS = ["meet", "online", "discover", "requests"];
 
@@ -10,6 +13,8 @@ function Sidebar({
     onOpenGroups, onSelectUser, searchText, setSearchText, lastMessages, unreadCounts,
     typingUsers, drafts, pendingSends, inboxQuery, setInboxQuery, onRetry, onAction, onScrollEnd, loading, error, pendingCount
 }) {
+    const [followsOpen, setFollowsOpen] = useState(false);
+    const followsTrigger = useRef(null);
     return (
         <aside className="chat-sidebar">
 
@@ -42,6 +47,13 @@ function Sidebar({
                     </button>)}
             </div>
 
+            {(activeTab === "discover" || activeTab === "requests") && <div className="inbox-follow-tools">
+                <button type="button" className="inbox-groups" aria-haspopup="dialog" ref={followsTrigger}
+                    onClick={() => setFollowsOpen(true)}>Manage follows</button>
+            </div>}
+            {followsOpen && <Suspense fallback={<p role="status">Opening follows…</p>}>
+                <FollowCenter onClose={() => { setFollowsOpen(false); requestAnimationFrame(() => followsTrigger.current?.focus()); }} />
+            </Suspense>}
             {activeTab === "meet" &&
                 <UserSearch label="Search conversations"
                     searchText={inboxQuery}

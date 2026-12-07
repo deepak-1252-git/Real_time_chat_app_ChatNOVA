@@ -55,7 +55,7 @@ export default function Review() {
         clearTimeout(grantTimer.current);
         const key = grant.current;
         grant.current = null;
-        if (key) request("/lock", { key }).catch(() => {});
+        if (key) request("/lock", { key }).catch(() => { });
         clearCase();
         setBusy(false);
         setCode("");
@@ -155,9 +155,11 @@ export default function Review() {
             setPhase("recorded");
         });
     }
-    const titles = { checking: "Checking access…", offline: "Couldn’t check access", denied: "Staff access required",
+    const titles = {
+        checking: "Checking access…", offline: "Couldn’t check access", denied: "Staff access required",
         locked: "Verify your identity", ready: "Ready to review", empty: "Queue is clear",
-        claimed: "Assigned report", open: "Review evidence", recorded: "Decision recorded" };
+        claimed: "Assigned report", open: "Review evidence", recorded: "Decision recorded"
+    };
     return <main className="review-page">
         <div className="review-shell">
             <header className="review-header">
@@ -202,12 +204,12 @@ export default function Review() {
                             setReasonCode(({ no_violation: "within_policy", insufficient_context: "excerpt_inconclusive" })[value] || "");
                         }}>
                             <option value="" disabled>Select an outcome</option>
-                            {Object.entries(decisions).map(([key,label]) => <option key={key} value={key}>{label}</option>)}
+                            {Object.entries(decisions).map(([key, label]) => <option key={key} value={key}>{label}</option>)}
                         </select>
                         {outcome === "violation" && <><label htmlFor="decision-reason">Decision reason</label>
                             <select id="decision-reason" required value={reasonCode} onChange={e => setReasonCode(e.target.value)}>
                                 <option value="" disabled>Select a reason</option>
-                                {Object.entries(violationReasons).map(([key,label]) => <option key={key} value={key}>{label}</option>)}
+                                {Object.entries(violationReasons).map(([key, label]) => <option key={key} value={key}>{label}</option>)}
                             </select></>}
                         <button className="review-primary" disabled={busy || !reasonCode}>Record decision</button>
                     </form>
