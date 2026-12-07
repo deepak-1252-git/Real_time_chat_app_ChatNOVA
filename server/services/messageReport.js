@@ -3,9 +3,10 @@ const MessageReport = require("../models/MessageReport");
 const User = require("../models/userModel");
 
 const dayMs = 86400000;
-const unavailable = res => res.status(404).json({ message: "This message is unavailable." });
 
-async function submitMessageReport(req, res, readEvidence) {
+async function submitMessageReport(req, res, readEvidence, kind = "message") {
+    const comment = kind === "comment";
+    const unavailable = res => res.status(404).json({ message: comment ? "This comment is unavailable." : "This message is unavailable." });
     const reporter = req.user.userId;
     const { reason, details = "" } = req.body || {};
     if (!["spam", "harassment", "impersonation", "other"].includes(reason) ||
@@ -15,12 +16,15 @@ async function submitMessageReport(req, res, readEvidence) {
     if (!/^[a-f\d]{24}$/i.test(req.params.messageId)) return unavailable(res);
     const source = await readEvidence();
     const now = new Date();
-    if (!source || +source.createdAt <= +now - dayMs || String(source.sender) === String(reporter)) return unavailable(res);
+    if (!source || (!comment && +source.createdAt <= +now - dayMs) || String(source.sender) === String(reporter)) return unavailable(res);
 
-    // Direct messages keep their original receipt. Every reporter of a group message gets a private receipt.
-    const identity = source.group ? { reporter, groupMessage: source._id } : { reporter, _id: source._id };
+    // Multiple readers can report one group message or comment independently.
+    let identity = { reporter, _id: source._id };
+    if (comment) identity = { reporter, comment: source._id };
+    else if (source.group) identity = { reporter, groupMessage: source._id };
     const evidence = {
-        ...identity, _id: source.group ? new mongoose.Types.ObjectId() : source._id,
+        ...identity, _id: identity._id || new mongoose.Types.ObjectId(),
+        ...(comment && { post: source.post }),
         ...(source.group && { group: source.group }), target: source.sender,
         day: now.toISOString().slice(0, 10), createdAt: now, expiresAt: new Date(+now + 7 * dayMs),
         sentAt: source.createdAt, excerpt: Array.from(source.text).slice(0, 280).join(""), reason, details: details.trim()
@@ -45,6 +49,6 @@ async function submitMessageReport(req, res, readEvidence) {
         }
         return res.status(201).json({ receipt: String(evidence._id) });
     }
-    return res.status(429).json({ message: "Daily message report limit reached. Try again tomorrow (UTC)." });
+    return res.status(429).json({ message: comment ? "Daily report limit reached. Try again tomorrow (UTC)." : "Daily message report limit reached. Try again tomorrow (UTC)." });
 }
 module.exports = { submitMessageReport };

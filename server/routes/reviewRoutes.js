@@ -6,7 +6,7 @@ const { unlock, lock, verified } = require("../services/reviewAccess");
 
 const router = express.Router();
 const leaseMs = 5 * 60000;
-const summaryFields = "_id group reason createdAt expiresAt leaseUntil leaseId";
+const summaryFields = "_id group comment reason createdAt expiresAt leaseUntil leaseId";
 const decisionReasons = new Map([
     ["violation", ["spam", "harassment", "impersonation", "other_policy_violation"]],
     ["no_violation", ["within_policy"]],
@@ -19,7 +19,7 @@ const active = (actor, now) => ({ reviewer: actor, reviewState: "assigned",
 
 function summary(row) {
     if (!row) return null;
-    return { id: row._id, source: row.group ? "group" : "direct", reason: row.reason,
+    return { id: row._id, source: row.comment ? "comment" : row.group ? "group" : "direct", reason: row.reason,
         receivedAt: row.createdAt, lease: row.leaseId, until: new Date(Math.min(+row.leaseUntil, +row.expiresAt)) };
 }
 

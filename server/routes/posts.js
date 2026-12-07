@@ -3,19 +3,19 @@ const multer = require("multer");
 const { createHash } = require("node:crypto");
 const protect = require("../middleware/authMiddleware");
 const Post = require("../models/Post");
+const PostLike = require("../models/PostLike");
 const User = require("../models/userModel");
-const Follow = require("../models/Follow");
-const Connection = require("../models/Connection");
+const { isId, visibleTo, readablePost } = require("../services/postAccess");
+const PostComment = require("../models/PostComment");
 const preparePhoto = require("../services/preparePhoto");
 const { encodeCursor, decodeCursor } = require("../services/historyCursor");
 
 const router = express.Router();
-const isId = value => /^[a-f0-9]{24}$/i.test(value);
 const requestIdPattern = /^[a-f0-9]{8}-[a-f0-9]{4}-4[a-f0-9]{3}-[89ab][a-f0-9]{3}-[a-f0-9]{12}$/i;
 const publicFields = "_id author caption alt audience createdAt";
 const unavailable = res => res.status(404).json({ message: "Post unavailable." });
 const upload = multer({ storage: multer.memoryStorage(), limits: {
-    fileSize: 3 * 1024 * 1024, files: 1, fields: 3, parts: 5, fieldSize: 6000
+    fileSize: 3 * 1024 * 1024, files: 1, fields: 4, parts: 6, fieldSize: 6000
 } }).single("photo");
 const active = new Set();
 const hourlyLimit = 6;
@@ -25,16 +25,7 @@ router.use((_req, res, next) => {
     next();
 }, protect);
 
-// A connection grants chat access only. Both metadata and media use this same predicate.
-async function visibleTo(viewer, author) {
-    if (String(viewer) === String(author)) return { author, deleted: false };
-    const pairKey = Connection.makePairKey(viewer, author);
-    const [follows, block, exists] = await Promise.all([
-        Follow.exists({ follower: viewer, target: author, pairKey, status: "approved" }),
-        Connection.exists({ pairKey, status: "blocked" }), User.exists({ _id: author })
-    ]);
-    return follows && !block && exists ? { author, deleted: false, audience: "followers" } : null;
-}
+router.use("/:id/comments", require("./postComments"));
 
 router.get("/by/:author", async (req, res) => {
     const viewer = req.user.userId;
@@ -50,20 +41,43 @@ router.get("/by/:author", async (req, res) => {
     }
     const rows = await Post.find(filter).select(publicFields).sort({ createdAt: -1, _id: -1 }).limit(7).lean();
     const items = rows.slice(0, 6);
-    res.json({ items, next: rows.length > items.length ? encodeCursor(items.at(-1), viewer, scope) : null });
+    const page = req.query.include === "likes" ? await PostLike.summaries(items, viewer) : items;
+    res.json({ items: page, next: rows.length > items.length ? encodeCursor(items.at(-1), viewer, scope) : null });
 });
 
 async function readPost(req, res, image) {
-    if (!isId(req.params.id)) return unavailable(res);
-    const post = await Post.findOne({ _id: req.params.id, deleted: false }).select("author").lean();
-    if (!post) return unavailable(res);
-    const filter = await visibleTo(req.user.userId, post.author);
-    if (!filter) return unavailable(res);
-    const row = await Post.findOne({ ...filter, _id: post._id }).select(image ? "photo" : publicFields);
+    const row = await readablePost(req.user.userId, req.params.id, image ? "photo" : publicFields);
     if (!row) return unavailable(res);
     if (image) return res.type("image/jpeg").end(row.photo);
     res.json(row);
 }
+
+async function postReaction(req, res) {
+    const actor = req.user.userId;
+    const row = await readablePost(actor, req.params.id, "author");
+    if (!row) return unavailable(res);
+    const key = { post: row._id, actor };
+    let inserted;
+    if (req.method === "PUT") {
+        try { inserted = await PostLike.create({ ...key, author: row.author }); }
+        catch (error) { if (error.code !== 11000 || !error.keyPattern?.actor) throw error; }
+    } else if (req.method === "DELETE") {
+        await PostLike.deleteOne(key);
+    }
+    if (req.method !== "GET") {
+        const [visible, active] = await Promise.all([
+            readablePost(actor, req.params.id, "_id"), User.exists({ _id: actor })
+        ]);
+        if (!visible || !active) {
+            // Roll back only this insert; a newer like may already exist after an unlike.
+            if (inserted) await PostLike.deleteOne({ _id: inserted._id });
+            return unavailable(res);
+        }
+    }
+    const [post] = await PostLike.summaries([{ _id: row._id }], actor);
+    res.json(post.reaction);
+}
+router.route("/:id/like").get(postReaction).put(postReaction).delete(postReaction);
 router.get("/:id", (req, res) => readPost(req, res, false));
 router.get("/:id/photo", (req, res) => readPost(req, res, true));
 
@@ -77,7 +91,10 @@ router.post("/:requestId", async (req, res) => {
         catch (err) {
             return res.status(err.code === "LIMIT_FILE_SIZE" ? 413 : 400).json({ message: "Choose one photo up to 3 MiB." });
         }
-        const { audience, caption, alt } = req.body || {};
+        const { audience, caption, alt, commentsEnabled } = req.body || {};
+        if (commentsEnabled !== undefined && !["true", "false"].includes(commentsEnabled)) {
+            return res.status(400).json({ message: "Choose whether to allow comments." });
+        }
         if (!["followers", "self"].includes(audience) || typeof caption !== "string" || caption.length > 500 ||
             typeof alt !== "string" || !alt.trim() || alt.length > 160) {
             return res.status(400).json({ message: "Choose an audience, describe the photo (1–160 characters), and keep the caption within 500 characters." });
@@ -86,6 +103,8 @@ router.post("/:requestId", async (req, res) => {
             return res.status(415).json({ message: "Choose a JPEG or PNG image." });
         }
         const content = { audience, caption: caption.trim(), alt: alt.trim() };
+        // Preserve existing publish keys for the default comment setting.
+        if (commentsEnabled === "false") content.commentsEnabled = false;
         const digest = createHash("sha256").update(JSON.stringify([content, req.file.mimetype])).update(req.file.buffer).digest("hex");
         const prior = () => Post.findOne({ author, requestId }).select("digest deleted").lean();
         function replay(row) {
@@ -128,6 +147,7 @@ router.delete("/:id", async (req, res) => {
         $set: { deleted: true }, $unset: { photo: 1, caption: 1, alt: 1, audience: 1, digest: 1 }
     });
     if (!result.matchedCount) return unavailable(res);
+    await Promise.all([PostLike.deleteMany({ post: req.params.id }), PostComment.deleteMany({ post: req.params.id })]);
     res.sendStatus(204);
 });
 

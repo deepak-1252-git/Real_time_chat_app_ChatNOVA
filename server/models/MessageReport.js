@@ -17,6 +17,8 @@ const schema = new mongoose.Schema({
     })], default: undefined, select: false },
     group: id,
     groupMessage: id,
+    comment: id,
+    post: id,
     target: { type: id, required: true },
     day: { type: String, required: true },
     slot: { type: Number, required: true },
@@ -31,6 +33,7 @@ const schema = new mongoose.Schema({
 schema.index({ reporter: 1, day: 1, slot: 1 }, { unique: true });
 schema.index({ reporter: 1, groupMessage: 1 }, { name: "one_group_report_per_viewer", unique: true,
     partialFilterExpression: { groupMessage: { $type: "objectId" } } });
+schema.index({ reporter: 1, comment: 1 }, { unique: true, partialFilterExpression: { comment: { $type: "objectId" } } });
 schema.index({ expiresAt: 1 }, { expireAfterSeconds: 0 });
 schema.index({ target: 1 });
 schema.index({ reporter: 1, createdAt: -1, _id: -1 });

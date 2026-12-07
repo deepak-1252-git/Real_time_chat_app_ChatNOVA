@@ -386,6 +386,8 @@ const deleteMyAccount = async (req, res) => {
         await DeviceSession.deleteMany({ userId: user._id });
         await User.deleteOne({ _id: user._id });
         await require("../models/Post").deleteMany({ author: user._id });
+        await require("../models/PostComment").deleteMany({ $or: [{ postOwner: user._id }, { sender: user._id }] });
+        await require("../models/PostLike").deleteMany({ $or: [{ author: user._id }, { actor: user._id }] });
         await require("../models/Follow").deleteMany({ $or: [{ follower: user._id }, { target: user._id }] });
         await require("../models/ReviewAccess").deleteOne({ _id: user._id });
         const PrivateGroup = require("../models/PrivateGroup");
