@@ -54,3 +54,7 @@ body[data-chatnova-theme=dark] .group-danger { color: #ffb6a8; }
 .group-text-form textarea { box-sizing: border-box; width: 100%; resize: vertical; min-height: 48px;
     padding: 8px 10px; border: 1px solid var(--line); border-radius: 8px; font: inherit; background: var(--panel); color: var(--ink); }
 .group-text-form button { justify-self: end; }
+
+.group-dialog .group-report { display: inline-flex; align-items: center; gap: 6px; padding: 0 4px;
+    margin-top: 2px; color: var(--muted); background: transparent; border: 0; font-size: .82rem; }
+.group-dialog .group-report:hover { text-decoration: underline; }

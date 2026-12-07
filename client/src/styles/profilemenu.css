@@ -711,3 +711,16 @@
 .delete-account-submit {
     min-width: 145px;
 }
+@media (max-width: 650px) {
+    .chat-page .profile-dropdown.with-review {
+        flex: 1;
+        min-width: 0;
+        justify-content: space-evenly;
+        gap: 0;
+    }
+    .chat-page .profile-dropdown.with-review button {
+        width: 44px;
+        height: 44px;
+        margin: 0;
+    }
+}

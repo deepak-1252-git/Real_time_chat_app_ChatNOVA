@@ -1,9 +1,12 @@
+import { lazy, Suspense } from "react";
 import { BrowserRouter, Routes, Route, Navigate } from "react-router-dom";
 import Login from "./pages/Login";
 import Recovery from "./pages/Recovery";
 import Register from "./pages/Register";
 import Chat from "./pages/Chat";
 import AppLoader from "./pages/AppLoader";
+
+const Review = lazy(() => import("./pages/Review"));
 
 function App() {
   return (
@@ -26,6 +29,12 @@ function App() {
             </AppLoader>
           }
         />
+
+        <Route path="/review" element={
+          <AppLoader>
+            <Suspense fallback={<p role="status">Loading message review…</p>}><Review /></Suspense>
+          </AppLoader>
+        } />
 
         {/* Default Redirect */}
         <Route path="*" element={<Navigate to="/chat" replace />} />

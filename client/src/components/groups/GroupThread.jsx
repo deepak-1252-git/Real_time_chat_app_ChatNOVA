@@ -1,6 +1,7 @@
 import { useEffect, useLayoutEffect, useRef, useState } from "react";
-import { ArrowLeft, Send } from "lucide-react";
+import { ArrowLeft, Flag, Send } from "lucide-react";
 import { groupRequest } from "./groupRequest";
+import MessageReportDialog from "../safety/MessageReportDialog";
 import socket from "../../socket";
 
 const clock = new Intl.DateTimeFormat(undefined, { hour: "numeric", minute: "2-digit" });
@@ -14,6 +15,9 @@ export default function GroupThread({ thread, onBack }) {
     const [draft, setDraft] = useState("");
     const [sending, setSending] = useState(false);
     const [sendError, setSendError] = useState("");
+    const [reportId, setReportId] = useState(null);
+    const trigger = useRef(null);
+    const reportMessage = !revoked && page?.messages.find(m => m.id === reportId && !m.mine);
     const key = useRef(null);
     const refresh = useRef(null);
     const upload = useRef(null);
@@ -93,6 +97,15 @@ export default function GroupThread({ thread, onBack }) {
         if (page && list.current && atEnd.current) list.current.scrollTop = list.current.scrollHeight;
     }, [page]);
 
+    function closeReport() {
+        setReportId(null);
+        requestAnimationFrame(() => (trigger.current?.isConnected ? trigger.current : back.current)?.focus({ preventScroll: true }));
+    }
+
+    useEffect(() => {
+        if (reportId && !reportMessage) closeReport();
+    }, [reportId, reportMessage]);
+
     async function send(event) {
         event.preventDefault();
         const text = draft.trim();
@@ -130,6 +143,10 @@ export default function GroupThread({ thread, onBack }) {
                 {page.messages.map(m => <li key={m.id} className={m.mine ? "own-text" : ""}>
                     <header><strong>{m.mine ? "You" : m.author}</strong><time dateTime={m.createdAt}>{clock.format(new Date(m.createdAt))}</time></header>
                     <p>{m.text}</p>
+                    {!m.mine && <button type="button" className="group-report" aria-haspopup="dialog"
+                        onClick={e => { trigger.current = e.currentTarget; setReportId(m.id); }}>
+                        <Flag size={15} aria-hidden="true" /> Report message
+                    </button>}
                 </li>)}
             </ol>}
             <form className="group-text-form" onSubmit={send}>
@@ -143,5 +160,8 @@ export default function GroupThread({ thread, onBack }) {
             </form>
             {sendError && <p role="alert">{sendError}</p>}
         </>}
+        {reportMessage && <MessageReportDialog key={reportMessage.id} message={reportMessage} onClose={closeReport}
+            submitGroupReport={(feedback, signal) => groupRequest(url + "/" + reportMessage.id + "/reports",
+                "POST", { ...feedback, membership: thread.membership }, signal)} />}
     </section>;
 }

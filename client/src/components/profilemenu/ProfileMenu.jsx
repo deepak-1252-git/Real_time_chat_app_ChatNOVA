@@ -1,7 +1,7 @@
 import { signOut } from "../../auth/webSession";
 import { useEffect, useState } from "react";
 import { useNavigate } from "react-router-dom";
-import { LogOutIcon, SettingsIcon, UserCircle } from "lucide-react";
+import { LogOutIcon, SettingsIcon, ShieldCheck, UserCircle } from "lucide-react";
 import ProfileModal from "./ProfileModal";
 import SettingsModal from "./SettingsModal";
 import Avatar from "../globalcomp/Avatar";
@@ -52,9 +52,11 @@ function ProfileMenu({ user }) {
                 </div>
 
                 {logoutError && <p role="alert">{logoutError}</p>}
-                <div className="profile-dropdown">
+                <div className={user?.canReviewMessages ? "profile-dropdown with-review" : "profile-dropdown"}>
                     <button type="button" role="menuitem" className="menu-button" aria-label="My profile" onClick={openProfile}><UserCircle /> </button>
                     <button type="button" role="menuitem" className="menu-button" aria-label="Settings" onClick={openSettings}><SettingsIcon /> </button>
+                    {user?.canReviewMessages && <button type="button" role="menuitem" className="menu-button"
+                        aria-label="Message review" title="Message review" onClick={() => navigate("/review")}><ShieldCheck /></button>}
                     <button type="button" role="menuitem" className="logout-button" aria-label="Sign out" disabled={loggingOut} onClick={handleLogout}><LogOutIcon /></button>
                 </div>
 

@@ -1,8 +1,8 @@
 import { authFetch } from "../../auth/webSession";
 
-export async function safetyRequest(path, method = "GET", body) {
+export async function safetyRequest(path, method = "GET", body, signal) {
     const response = await authFetch(import.meta.env.VITE_API_URL + "/api/safety/" + path, {
-        method, ...(body && { headers: { "Content-Type": "application/json" }, body: JSON.stringify(body) })
+        method, signal, ...(body && { headers: { "Content-Type": "application/json" }, body: JSON.stringify(body) })
     });
     if (response.status === 204) return;
     const result = await response.json();
