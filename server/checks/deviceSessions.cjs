@@ -107,6 +107,10 @@ test("device-session lifecycle through the HTTP API and Socket.IO", { timeout: 4
                 remoteConnect: token => connect(token, "websocket", url) });
         } finally { other.kill(); await closed; }
     });
+    await t.test("private follows, approval ownership, block precedence, paging, request budget and cleanup", () =>
+        require("./follows.cjs")({ db, request }));
+    await t.test("reporter receipt history, isolation, active leases, outcomes and retention", () =>
+        require("./reportReceipts.cjs")({ db, request }));
     await t.test("staff authenticator, atomic claims, evidence gates and decisions", () =>
         require("./messageReview.cjs")({ baseURL, origin, db, reviewers, request }));
     await t.test("private groups, invitation consent, capacity and membership revocation", () =>

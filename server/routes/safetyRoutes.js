@@ -3,6 +3,8 @@ const mongoose = require("mongoose");
 const protect = require("../middleware/authMiddleware");
 const User = require("../models/userModel");
 const Connection = require("../models/Connection");
+const MessageReport = require("../models/MessageReport");
+const Follow = require("../models/Follow");
 const UserReport = require("../models/UserReport");
 
 const router = express.Router();
@@ -48,8 +50,10 @@ router.put("/blocks/:peer", async (req, res) => {
         if (error.code !== 11000) throw error;
         previous = await Connection.findOneAndUpdate({ pairKey }, update, { upsert: true, returnDocument: "before" });
     }
+    await Follow.purgeBlockedPair(pairKey);
     if (previous) await require("../models/PrivateGroup").forgetConnection(previous._id);
     const io = req.app.locals.io;
+    io?.to("user:" + owner).to("user:" + peer).emit("followsChanged");
     io?.to("user:" + owner).emit("safetyChanged");
     if (!previous) io?.to("user:" + peer).emit("directoryChanged");
     if (previous && previous.status !== "blocked") {
@@ -72,6 +76,8 @@ router.delete("/blocks/:peer", async (req, res) => {
         const row = await Connection.findOne({ pairKey, status: "blocked", blockedBy: owner }).select("blockedBy").lean();
         if (!row) break;
         const filter = { _id: row._id, blockedBy: row.blockedBy, status: "blocked" };
+        // Also finish cleanup if a blocking process stopped after persisting the block.
+        if (row.blockedBy.length === 1) await Follow.purgeBlockedPair(pairKey);
         const result = row.blockedBy.length === 1 ? await Connection.deleteOne(filter) :
             await Connection.updateOne(filter, { $pull: { blockedBy: new mongoose.Types.ObjectId(owner) } });
         if (result.deletedCount) req.app.locals.io?.to("user:" + req.peer).emit("directoryChanged");
@@ -79,6 +85,27 @@ router.delete("/blocks/:peer", async (req, res) => {
     }
     req.app.locals.io?.to("user:" + owner).emit("safetyChanged");
     res.sendStatus(204);
+});
+
+router.get("/message-receipts", async (req, res) => {
+    const now = new Date();
+    // Seven days of retention can overlap eight UTC quota buckets, each with five reports.
+    const rows = await MessageReport.find({ reporter: req.user.userId, expiresAt: { $gt: now } })
+        .sort({ createdAt: -1, _id: -1 }).limit(40)
+        .select("_id group createdAt expiresAt reason reviewState leaseUntil outcome decidedAt").lean();
+    const receipts = rows.map(row => {
+        const receipt = { receipt: row._id, source: row.group ? "group" : "direct", reason: row.reason,
+            submittedAt: row.createdAt, expiresAt: row.expiresAt, status: "received" };
+        if (row.reviewState === "closed") {
+            receipt.status = "reviewed";
+            if (["violation", "no_violation", "insufficient_context"].includes(row.outcome)) receipt.outcome = row.outcome;
+            if (row.decidedAt) receipt.reviewedAt = row.decidedAt;
+        } else if (row.reviewState === "assigned" && row.leaseUntil > now) {
+            receipt.status = "in_review";
+        }
+        return receipt;
+    });
+    res.json({ receipts, asOf: now });
 });
 
 router.post("/messages/:messageId/reports", require("./messageReport"));

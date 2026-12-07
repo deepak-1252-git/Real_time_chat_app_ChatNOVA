@@ -76,6 +76,7 @@ app.use("/api/messages", messageRoutes);
 app.use("/api/review", require("./routes/reviewRoutes"));
 app.use("/api/safety", require("./routes/safetyRoutes"));
 app.use("/api/connections", connectionRoutes);
+app.use("/api/follows", require("./routes/followRoutes"));
 app.use("/api/groups", require("./routes/groupRoutes"));
 
 const onlineUsers = new Map();
@@ -567,7 +568,7 @@ async function start() {
     // The sender/key uniqueness constraint must exist before this process accepts retries.
     await Promise.all([Message.init(), Connection.init(), require("./models/UserReport").init(), require("./models/MessageReport").createIndexes()]);
     await Message.ensureSendIndex();
-    await require("./models/PrivateGroup").createIndexes();
+    await Promise.all([require("./models/PrivateGroup").createIndexes(), require("./models/Follow").createIndexes()]);
     await Promise.all([require("./models/GroupText").createIndexes(), require("./models/GroupTextWindow").createIndexes()]);
     require("./services/signupMail").startSignupMailer(config);
     require("./services/recovery").startRecoveryMail(config);

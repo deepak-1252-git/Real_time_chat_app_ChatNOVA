@@ -33,6 +33,7 @@ schema.index({ reporter: 1, groupMessage: 1 }, { name: "one_group_report_per_vie
     partialFilterExpression: { groupMessage: { $type: "objectId" } } });
 schema.index({ expiresAt: 1 }, { expireAfterSeconds: 0 });
 schema.index({ target: 1 });
+schema.index({ reporter: 1, createdAt: -1, _id: -1 });
 schema.index({ reviewer: 1 }, { name: "one_assigned_case", unique: true, partialFilterExpression: { reviewState: "assigned" } });
 schema.index({ reviewState: 1, createdAt: 1, _id: 1 });
 module.exports = mongoose.model("MessageReport", schema);

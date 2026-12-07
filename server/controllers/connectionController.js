@@ -1,5 +1,6 @@
 const mongoose = require("mongoose");
 const User = require("../models/userModel");
+const Follow = require("../models/Follow");
 const Connection = require("../models/Connection");
 
 const isValidId = (id) => mongoose.Types.ObjectId.isValid(id);
@@ -21,6 +22,7 @@ const emitToUser = (req, userId, event, payload) => {
 const refreshPresence = (req) => req.app.locals.refreshOnlineUsers?.();
 
 const discoverUsers = async (req, res) => {
+    res.set("Cache-Control", "private, no-store");
     try {
         const currentUserId = String(req.user.userId);
         const page = Math.max(1, Number.parseInt(req.query.page, 10) || 1);
@@ -36,21 +38,24 @@ const discoverUsers = async (req, res) => {
         ]);
 
         const ids = users.map((user) => user._id);
-        const connections = ids.length ? await Connection.find({
+        const [connections, follows] = await Promise.all([Connection.find({
             pairKey: { $in: ids.map((id) => Connection.makePairKey(currentUserId, id)) }
-        }).select("requester recipient status pairKey").lean() : [];
+        }).select("requester recipient status pairKey").lean(),
+            Follow.find({ follower: currentUserId, target: { $in: ids } }).select("target status").lean()
+        ]);
+        const outgoingFollows = new Map(follows.map(edge => [String(edge.target), edge.status]));
         const byPair = new Map(connections.map((connection) => [connection.pairKey, connection]));
 
         return res.json({
             success: true,
-            users: users.map((user) => {
+            users: users.filter(user => byPair.get(Connection.makePairKey(currentUserId, user._id))?.status !== "blocked").map((user) => {
                 const connection = byPair.get(Connection.makePairKey(currentUserId, user._id));
                 let relation = "none";
                 if (connection?.status === "accepted") relation = "connected";
                 else if (connection?.status === "pending") {
                     relation = String(connection.requester) === currentUserId ? "request_sent" : "request_received";
                 }
-                return formatUser(user, relation);
+                return { ...formatUser(user, relation), followStatus: outgoingFollows.get(String(user._id)) || "none" };
             }),
             pagination: { page, limit, total, hasMore: page * limit < total }
         });

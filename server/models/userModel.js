@@ -17,6 +17,7 @@ const userSchema = new mongoose.Schema(
         },
 
         emailVerifiedAt: Date,
+        followBudget: { type: new mongoose.Schema({ bucket: Number, count: Number }, { _id: false }), select: false },
         authVersion: { type: Number, default: 0 },
         recovery: { type: new mongoose.Schema({
             generation: String, digest: String, expiresAt: Date, lastQueuedAt: Date, deliverAt: Date
