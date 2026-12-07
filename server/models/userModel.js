@@ -17,6 +17,14 @@ const userSchema = new mongoose.Schema(
         },
 
         emailVerifiedAt: Date,
+        socialProfile: {
+            type: new mongoose.Schema({
+                intro: { type: String, maxlength: 240 },
+                audience: { type: String, enum: ["self", "followers"], required: true },
+                revision: { type: Number, required: true }
+            }, { _id: false }),
+            select: false
+        },
         followBudget: { type: new mongoose.Schema({ bucket: Number, count: Number }, { _id: false }), select: false },
         authVersion: { type: Number, default: 0 },
         recovery: { type: new mongoose.Schema({
