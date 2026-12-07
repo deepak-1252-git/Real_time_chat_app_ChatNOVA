@@ -1,5 +1,7 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import { X } from "lucide-react";
+import ProfilePosts from "../social/ProfilePosts";
+import SharedIntro from "../social/SharedIntro";
 import Avatar from "../globalcomp/Avatar";
 import socket from "../../socket";
 import { followRequest } from "./api";
@@ -14,6 +16,8 @@ function FollowPage({ view, before, onOlder, onNewer }) {
     const pending = useRef(null);
     const mounted = useRef(false);
     const listHeading = useRef(null);
+    const [openPosts, setOpenPosts] = useState(null);
+    const [openIntro, setOpenIntro] = useState(null);
     const [page, setPage] = useState(null);
     const [loading, setLoading] = useState(true);
     const [saving, setSaving] = useState(false);
@@ -77,9 +81,19 @@ function FollowPage({ view, before, onOlder, onNewer }) {
                 <div className="follow-person"><Avatar src={row.profilePicture} name={row.username} size={36} />
                     <strong>{row.username}</strong></div>
                 <div className="follow-actions">
+                    {view === "following" && <button type="button" aria-expanded={openIntro === row.id}
+                        aria-label={(openIntro === row.id ? "Hide" : "View") + " intro from " + row.username}
+                        onClick={() => setOpenIntro(openIntro === row.id ? null : row.id)}>
+                        {openIntro === row.id ? "Hide intro" : "View intro"}</button>}
+                    {view === "following" && <button type="button" aria-expanded={openPosts === row.id}
+                        aria-label={(openPosts === row.id ? "Hide" : "View") + " posts from " + row.username}
+                        onClick={() => setOpenPosts(openPosts === row.id ? null : row.id)}>
+                        {openPosts === row.id ? "Hide posts" : "View posts"}</button>}
                     {view === "requests" && <button type="button" className="follow-primary" disabled={saving} onClick={() => act(row,true)}>Approve</button>}
                     <button type="button" disabled={saving} onClick={() => act(row,false)}>{removeLabel[view]}</button>
                 </div>
+                {view === "following" && openPosts === row.id && <ProfilePosts owner={row.userId} />}
+                {view === "following" && openIntro === row.id && <SharedIntro owner={row.userId} />}
             </li>)}
         </ul>}
         <div className="follow-pages">

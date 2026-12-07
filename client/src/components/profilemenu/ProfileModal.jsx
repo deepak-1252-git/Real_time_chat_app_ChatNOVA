@@ -1,5 +1,7 @@
 import { authFetch } from "../../auth/webSession";
 import { useEffect, useState } from "react";
+import ProfilePosts from "../social/ProfilePosts";
+import IntroEditor from "../social/IntroEditor";
 import Avatar from "../globalcomp/Avatar";
 
 function ProfileModal({ onClose, user: fallbackUser, onProfileUpdated }) {
@@ -9,6 +11,8 @@ function ProfileModal({ onClose, user: fallbackUser, onProfileUpdated }) {
     const [editing, setEditing] = useState(false);
     const [username, setUsername] = useState(fallbackUser?.username || "");
     const [bio, setBio] = useState(fallbackUser?.bio || "");
+    const [postsOpen, setPostsOpen] = useState(false);
+    const [introOpen, setIntroOpen] = useState(false);
     const [editingBio, setEditingBio] = useState(false);
     const [saving, setSaving] = useState(false);
     const [avatarFile, setAvatarFile] = useState(null);
@@ -281,6 +285,18 @@ function ProfileModal({ onClose, user: fallbackUser, onProfileUpdated }) {
                             </div>
                             <div><span>Member since</span><strong>{memberSince}</strong></div>
                         </div>
+                        <section className="social-intro-settings" aria-label="Social profile">
+                            <h3>Social profile</h3>
+                            <p>Choose who can read your social intro. Your chat bio is separate.</p>
+                            <button type="button" aria-expanded={introOpen} onClick={() => setIntroOpen(open => !open)}>
+                                {introOpen ? "Close intro editor" : "Edit social intro"}
+                            </button>
+                            {introOpen && <IntroEditor />}
+                            <button type="button" aria-expanded={postsOpen} onClick={() => setPostsOpen(open => !open)}>
+                                {postsOpen ? "Hide my posts" : "My posts"}
+                            </button>
+                            {postsOpen && <ProfilePosts owner="me" />}
+                        </section>
                         {error && <p className="profile-modal-error" role="alert">{error}</p>}
                     </>
                 )}

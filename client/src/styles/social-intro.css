@@ -1,0 +1,29 @@
+.social-intro-settings, .social-shared-intro {
+    --intro-text: #19352b; --intro-muted: #425d50; --intro-line: #aac2b4;
+    --intro-paper: #fff; --intro-wash: #f0f6f2; --intro-accent: #15543a;
+    color: var(--intro-text);
+    text-align: start;
+}
+body[data-chatnova-theme="dark"] :is(.social-intro-settings, .social-shared-intro) {
+    --intro-text: #eaf4ed; --intro-muted: #c2d4c7; --intro-line: #65816c;
+    --intro-paper: #192922; --intro-wash: #24392c; --intro-accent: #abe5bf;
+    color-scheme: dark;
+}
+.social-intro-settings { margin-top: 1rem; border-top: 1px solid var(--intro-line); padding-top: .75rem; }
+.social-intro-settings h3 { font-size: 1rem; margin: 0; color: inherit; }
+.social-intro-settings > p { margin: .35rem 0 .75rem; font-size: .9rem; color: var(--intro-muted); }
+.social-intro-settings button, .social-intro-editor select, .social-intro-editor textarea {
+    box-sizing: border-box; max-width: 100%; min-height: 44px; padding: .55rem .75rem;
+    border: 1px solid var(--intro-line); border-radius: .6rem; background: var(--intro-paper);
+    font: inherit; color: var(--intro-text);
+}
+.social-intro-settings button { cursor: pointer; }
+.social-intro-editor fieldset { display: grid; gap: .5rem; min-width: 0; border: 0; margin: 1rem 0 0; padding: 0; }
+.social-intro-editor textarea { width: 100%; resize: vertical; }
+.social-intro-editor label { font-weight: 600; }
+.social-intro-editor small { color: var(--intro-muted); text-align: end; }
+.social-intro-editor button[type="submit"] { justify-self: start; background: var(--intro-accent); color: var(--intro-paper); }
+.social-intro-settings :is(button, select, textarea):focus-visible { outline: 3px solid var(--intro-accent); outline-offset: 2px; }
+.social-intro-settings button:disabled { opacity: .65; cursor: default; }
+.social-shared-intro { flex-basis: 100%; min-width: 0; padding: .6rem .8rem; border-radius: .5rem; background: var(--intro-wash); }
+.social-shared-intro p { margin: 0; white-space: pre-wrap; overflow-wrap: anywhere; color: var(--intro-text); }
