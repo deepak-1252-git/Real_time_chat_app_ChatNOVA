@@ -161,7 +161,7 @@ export default function GroupThread({ thread, onBack }) {
             {sendError && <p role="alert">{sendError}</p>}
         </>}
         {reportMessage && <MessageReportDialog key={reportMessage.id} message={reportMessage} onClose={closeReport}
-            submitGroupReport={(feedback, signal) => groupRequest(url + "/" + reportMessage.id + "/reports",
+            source="group" onReport={(feedback, signal) => groupRequest(url + "/" + reportMessage.id + "/reports",
                 "POST", { ...feedback, membership: thread.membership }, signal)} />}
     </section>;
 }

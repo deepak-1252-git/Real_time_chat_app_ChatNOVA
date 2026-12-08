@@ -36,10 +36,13 @@ export function usePrivateRead(read) {
             }
         }
         function recheck() { clear(); load(); }
+        function restore(event) { if (event.persisted) recheck(); }
         recheck();
         socket.on("followsChanged", recheck);
         socket.on("connect", recheck);
         socket.on("disconnect", clear);
+        window.addEventListener("pagehide", clear);
+        window.addEventListener("pageshow", restore);
         window.addEventListener("offline", clear);
         window.addEventListener("online", recheck);
         window.addEventListener("focus", recheck);
@@ -51,6 +54,8 @@ export function usePrivateRead(read) {
             socket.off("followsChanged", recheck);
             socket.off("connect", recheck);
             socket.off("disconnect", clear);
+            window.removeEventListener("pagehide", clear);
+            window.removeEventListener("pageshow", restore);
             window.removeEventListener("offline", clear);
             window.removeEventListener("online", recheck);
             window.removeEventListener("focus", recheck);

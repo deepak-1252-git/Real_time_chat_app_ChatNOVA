@@ -1,7 +1,7 @@
 import { useEffect, useState } from "react";
-import { postsApi } from "./postsApi";
+import { postsApi, storiesApi } from "./postsApi";
 
-export default function PostPhoto({ post }) {
+export default function PostPhoto({ post, story = false }) {
     const [src, setSrc] = useState("");
     const [error, setError] = useState("");
     const [attempt, setAttempt] = useState(0);
@@ -11,7 +11,8 @@ export default function PostPhoto({ post }) {
         setSrc(""); setError("");
         async function load() {
             try {
-                const response = await postsApi(post._id + "/photo", { signal: controller.signal });
+                const request = story ? storiesApi : postsApi;
+                const response = await request(post._id + "/photo", { signal: controller.signal });
                 const bytes = await response.blob();
                 if (!controller.signal.aborted) {
                     url = URL.createObjectURL(bytes);
@@ -21,7 +22,7 @@ export default function PostPhoto({ post }) {
         }
         load();
         return () => { controller.abort(); if (url) URL.revokeObjectURL(url); };
-    }, [post._id, attempt]);
+    }, [post._id, attempt, story]);
     return <div className="post-image">{src ? <img src={src} alt={post.alt} /> :
         error ? <><span>{error}</span><button type="button" onClick={() => setAttempt(n => n + 1)}>Retry photo</button></> :
         <span>Loading photo…</span>}</div>;

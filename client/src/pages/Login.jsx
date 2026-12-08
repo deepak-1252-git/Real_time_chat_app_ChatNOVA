@@ -1,3 +1,4 @@
+import { postPath, storyPath } from "../auth/postLinks";
 import { signIn } from "../auth/webSession";
 import { useState } from "react";
 import { Link, useNavigate, useLocation } from "react-router-dom";
@@ -6,7 +7,10 @@ import "../styles/auth.css";
 function Login() {
 
     const navigate = useNavigate();
-    const sessionEnded = new URLSearchParams(useLocation().search).get("reason") === "session-ended";
+    const query = new URLSearchParams(useLocation().search);
+    const sessionEnded = query.get("reason") === "session-ended";
+    const post = postPath(query.get("post"));
+    const story = storyPath(query.get("story"));
     const [email, setEmail] = useState("");
     const [password, setPassword] = useState("");
     const [loading, setLoading] = useState(false);
@@ -19,7 +23,8 @@ function Login() {
         setLoading(true);
         try {
             await signIn(email, password, rememberMe);
-            navigate("/chat");
+            if (post || story) navigate(post || story, { replace: true });
+            else navigate("/chat");
         } catch (error) {
             setError(error.message || "Could not sign in. Please try again.");
         } finally {
@@ -41,7 +46,7 @@ function Login() {
                             <h1 className="title">Sign into Account</h1>
                             <div className="divider"></div>
 
-                            <p className="subtitle">{sessionEnded ? "Your session ended. Sign in to continue." : "use your registered email"}</p>
+                            <p className="subtitle">{sessionEnded ? "Your session ended. Sign in to continue." : story ? "Sign in to view stories." : post ? "Sign in to open this post." : "use your registered email"}</p>
 
                             <form onSubmit={handleLogin} className="form">
                                 <div className="input-box active-field">

@@ -8,7 +8,7 @@
 }
 .following-feed h2 { font-size: clamp(1.1rem, 4vw, 1.45rem); }
 .feed-controls, .feed-pages { display: flex; align-items: center; gap: .35rem; }
-.feed-controls button:first-child { min-inline-size: 8rem; }
+.feed-controls button:first-of-type { min-inline-size: 8rem; }
 .feed-controls button:last-child { display: grid; place-items: center; }
 .feed-card { margin: 1rem 0; padding-bottom: .85rem; border-bottom: 1px solid var(--line); min-width: 0; }
 .feed-byline { display: grid; gap: .15rem; margin-bottom: .5rem; overflow-wrap: anywhere; }
@@ -19,3 +19,7 @@
     .following-feed { padding-inline: .6rem; }
     .following-feed .feed-header { gap: .25rem; }
 }
+
+.feed-stories { display:inline-flex; align-items:center; min-height:44px; padding-inline:.45rem; color:var(--accent); text-underline-offset:.2em; }
+.feed-stories:focus-visible { outline:3px solid currentColor; outline-offset:2px; }
+.feed-controls { flex-wrap:wrap; }

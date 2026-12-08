@@ -6,6 +6,8 @@ import Register from "./pages/Register";
 import Chat from "./pages/Chat";
 import AppLoader from "./pages/AppLoader";
 
+const Stories = lazy(() => import("./pages/Stories"));
+const LinkedPost = lazy(() => import("./pages/LinkedPost"));
 const Review = lazy(() => import("./pages/Review"));
 
 function App() {
@@ -30,6 +32,14 @@ function App() {
           }
         />
 
+        <Route path="/stories/:id?" element={
+          <AppLoader><Suspense fallback={<p role="status">Loading stories…</p>}><Stories /></Suspense></AppLoader>
+        } />
+        <Route path="/posts/:id" element={
+          <AppLoader>
+            <Suspense fallback={<p role="status">Loading post…</p>}><LinkedPost /></Suspense>
+          </AppLoader>
+        } />
         <Route path="/review" element={
           <AppLoader>
             <Suspense fallback={<p role="status">Loading message review…</p>}><Review /></Suspense>

@@ -1,0 +1,6 @@
+.post-links { display:flex; align-items:center; flex-wrap:wrap; gap:.45rem; margin-top:.45rem; }
+.post-links a { display:inline-flex; min-height:44px; align-items:center; padding-inline:.25rem; color:inherit; text-underline-offset:.18em; }
+.post-links button { min-height:44px; }
+.post-links :focus-visible { outline:3px solid currentColor; outline-offset:2px; }
+.post-links p,.post-links input { flex-basis:100%; min-width:0; margin:0; }
+.post-links input { box-sizing:border-box; max-width:100%; padding:.55rem; font:inherit; }

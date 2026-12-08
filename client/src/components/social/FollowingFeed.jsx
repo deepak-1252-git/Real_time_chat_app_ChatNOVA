@@ -1,6 +1,9 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import { X } from "lucide-react";
+import PostReportButton from "./PostReportButton";
+import PostLinkActions from "./PostLinkActions";
 import PostComments from "./PostComments";
+import PostSaveButton from "./PostSaveButton";
 import PostLikeButton from "./PostLikeButton";
 import PostPhoto from "./PostPhoto";
 import { followingFeed } from "./postsApi";
@@ -27,6 +30,7 @@ function FeedPage({ anchor, before, onOlder, onNewer, onLatest, onFind, onClose 
         <header className="feed-header">
             <h2 id="following-feed-title" tabIndex={-1}>Following feed</h2>
             <div className="feed-controls">
+                <a className="feed-stories" href="/stories" target="_blank" rel="noopener noreferrer" aria-label="Stories (opens in a new tab)">Stories</a>
                 <button type="button" onClick={onLatest} className={page?.hasNew ? "follow-primary" : undefined}>
                     {page?.hasNew ? "Show new posts" : "Refresh"}</button>
                 <button type="button" aria-label="Close feed" onClick={onClose}><X size={18} aria-hidden="true" /></button>
@@ -46,7 +50,10 @@ function FeedPage({ anchor, before, onOlder, onNewer, onLatest, onFind, onClose 
             <PostPhoto post={post} />
             {post.caption && <p className="feed-caption">{post.caption}</p>}
             {post.reaction && <PostLikeButton post={post} readAt={page.readAt} refresh={retry} />}
+            {typeof post.saved === "boolean" && <PostSaveButton post={post} readAt={page.readAt} refresh={retry} />}
+            <PostLinkActions id={post._id} />
             <PostComments post={post} />
+            <PostReportButton post={post} />
         </article>)}
         <nav className="feed-pages" aria-label="Feed pages">
             {before && <button type="button" onClick={onNewer}>Newer posts</button>}

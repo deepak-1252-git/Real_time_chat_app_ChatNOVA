@@ -1,0 +1,12 @@
+.linked-post-page { --paper:#fff; --ink:#19332b; --muted:#435e53; --line:#c6d8cb; --accent:#13563d; --wash:#eef5f0;
+    box-sizing:border-box; height:100dvh; overflow:auto; background:var(--wash); color:var(--ink); font:1rem/1.5 Inter,system-ui,sans-serif; }
+body[data-chatnova-theme="dark"] .linked-post-page { --paper:#192922; --ink:#e8f3ed; --muted:#b7cbbf; --line:#466050; --accent:#a7e6bd; --wash:#101d17; color-scheme:dark; }
+.linked-post-shell { width:min(38rem,calc(100% - 2rem)); margin:0 auto; padding:1rem 0 3rem; }
+.linked-post-shell > a { display:inline-flex; align-items:center; min-height:44px; color:var(--accent); }
+.linked-post-card { padding:clamp(.9rem,3vw,1.5rem); border:1px solid var(--line); border-radius:1rem; background:var(--paper); overflow-wrap:anywhere; }
+.linked-post-card h1 { margin:0 0 .8rem; font-size:1.65rem; line-height:1.2; }
+.linked-post-byline { margin:0 0 .7rem; font-size:.9rem; color:var(--muted); }
+.linked-post-caption { white-space:pre-wrap; }
+.linked-post-card button { min-height:44px; padding:.4rem .7rem; background:var(--paper); border:1px solid var(--line); color:inherit; border-radius:.55rem; font:inherit; cursor:pointer; }
+.linked-post-actions { display:flex; gap:.45rem; flex-wrap:wrap; }
+.linked-post-page :focus-visible { outline:3px solid var(--accent); outline-offset:2px; }

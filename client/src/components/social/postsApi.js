@@ -12,6 +12,10 @@ async function socialRequest(path, options) {
     return response;
 }
 
+export function storiesApi(path, options = {}) {
+    return socialRequest("stories/" + path, options);
+}
+
 export function postsApi(path, options = {}) {
     return socialRequest("posts/" + path, options);
 }
@@ -20,6 +24,7 @@ export function postsApi(path, options = {}) {
 async function reactionPage(path, query, signal) {
     const readAt = performance.now();
     query.set("include", "likes");
+    query.set("saved", "me");
     const response = await socialRequest(path + "?" + query, { signal });
     return { ...await response.json(), readAt };
 }
@@ -32,4 +37,26 @@ export function profilePostPage(owner, before, signal) {
     const query = new URLSearchParams();
     if (before) query.set("before", before);
     return reactionPage("posts/by/" + encodeURIComponent(owner), query, signal);
+}
+
+export async function savedPostPage(before, signal) {
+    const readAt = performance.now();
+    const query = before ? "?" + new URLSearchParams({ before }) : "";
+    const response = await postsApi("saved" + query, { signal });
+    return { ...await response.json(), readAt };
+}
+
+export async function postActionState(path, method, signal) {
+    const attempt = new AbortController();
+    const cancel = () => attempt.abort();
+    if (signal.aborted) cancel();
+    signal.addEventListener("abort", cancel, { once: true });
+    const timer = window.setTimeout(cancel, 8000);
+    try {
+        const response = await postsApi(path, { method, signal: attempt.signal });
+        return await response.json();
+    } finally {
+        window.clearTimeout(timer);
+        signal.removeEventListener("abort", cancel);
+    }
 }

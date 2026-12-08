@@ -1,5 +1,6 @@
 import { authFetch } from "../../auth/webSession";
 import { useEffect, useState } from "react";
+import SavedPosts from "../social/SavedPosts";
 import ProfilePosts from "../social/ProfilePosts";
 import IntroEditor from "../social/IntroEditor";
 import Avatar from "../globalcomp/Avatar";
@@ -11,7 +12,7 @@ function ProfileModal({ onClose, user: fallbackUser, onProfileUpdated }) {
     const [editing, setEditing] = useState(false);
     const [username, setUsername] = useState(fallbackUser?.username || "");
     const [bio, setBio] = useState(fallbackUser?.bio || "");
-    const [postsOpen, setPostsOpen] = useState(false);
+    const [postView, setPostView] = useState(null);
     const [introOpen, setIntroOpen] = useState(false);
     const [editingBio, setEditingBio] = useState(false);
     const [saving, setSaving] = useState(false);
@@ -292,10 +293,14 @@ function ProfileModal({ onClose, user: fallbackUser, onProfileUpdated }) {
                                 {introOpen ? "Close intro editor" : "Edit social intro"}
                             </button>
                             {introOpen && <IntroEditor />}
-                            <button type="button" aria-expanded={postsOpen} onClick={() => setPostsOpen(open => !open)}>
-                                {postsOpen ? "Hide my posts" : "My posts"}
+                            <button type="button" aria-expanded={postView === "own"} onClick={() => setPostView(view => view === "own" ? null : "own")}>
+                                {postView === "own" ? "Hide my posts" : "My posts"}
                             </button>
-                            {postsOpen && <ProfilePosts owner="me" />}
+                            <button type="button" aria-expanded={postView === "saved"} onClick={() => setPostView(view => view === "saved" ? null : "saved")}>
+                                {postView === "saved" ? "Hide saved posts" : "Saved posts"}
+                            </button>
+                            {postView === "own" && <ProfilePosts owner="me" />}
+                            {postView === "saved" && <SavedPosts viewer={profile?.id || profile?._id} />}
                         </section>
                         {error && <p className="profile-modal-error" role="alert">{error}</p>}
                     </>

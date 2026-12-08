@@ -1,3 +1,4 @@
+import { postLoginPath } from "../auth/postLinks";
 import { authFetch } from "../auth/webSession";
 import { useEffect, useState } from "react";
 import { Navigate, useLocation } from "react-router-dom";
@@ -42,7 +43,7 @@ function AppLoader({ children }) {
   }, [location.pathname, attempt]);
 
   if (status === "authenticated") return children;
-  if (status === "signed-out") return <Navigate to="/login" replace />;
+  if (status === "signed-out") return <Navigate to={postLoginPath(location.pathname)} replace />;
 
   return (
     <div className="app-loader">

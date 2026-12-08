@@ -196,3 +196,6 @@ body[data-chatnova-theme="dark"] .review-page {
 .review-card .review-error {
     color: var(--warn);
 }
+.review-photo { margin: 0; overflow-wrap: anywhere; }
+.review-photo img { display: block; max-width: 100%; max-height: 50dvh; object-fit: contain; }
+.review-photo figcaption { margin-top: .5rem; }

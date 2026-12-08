@@ -1,5 +1,8 @@
 import { useCallback, useState } from "react";
+import PostReportButton from "./PostReportButton";
+import PostLinkActions from "./PostLinkActions";
 import PostComments from "./PostComments";
+import PostSaveButton from "./PostSaveButton";
 import PostLikeButton from "./PostLikeButton";
 import PostPhoto from "./PostPhoto";
 import PostComposer from "./PostComposer";
@@ -31,7 +34,10 @@ function PostsPage({ owner, before, onOlder, onNewer }) {
                 {new Date(post.createdAt).toLocaleDateString()}</time></small>
             {post.caption && <p>{post.caption}</p>}
             {post.reaction && <PostLikeButton post={post} readAt={page.readAt} refresh={refresh} />}
+            {typeof post.saved === "boolean" && <PostSaveButton post={post} readAt={page.readAt} refresh={refresh} />}
+            <PostLinkActions id={post._id} />
             <PostComments post={post} />
+            {owner !== "me" && <PostReportButton post={post} />}
             {owner === "me" && (confirm === post._id ? <div className="post-actions">
                 <button type="button" disabled={deleting} onClick={() => remove(post._id)}>Confirm delete</button>
                 <button type="button" disabled={deleting} onClick={() => setConfirm(null)}>Cancel</button>

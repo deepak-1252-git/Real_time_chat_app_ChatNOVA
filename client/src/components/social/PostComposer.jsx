@@ -1,7 +1,7 @@
 import { useEffect, useRef, useState } from "react";
-import { postsApi } from "./postsApi";
+import { postsApi, storiesApi } from "./postsApi";
 
-export default function PostComposer({ onPublished, onClose }) {
+export default function PostComposer({ onPublished, onClose, story = false }) {
     const [file, setFile] = useState(null);
     const [preview, setPreview] = useState("");
     const [alt, setAlt] = useState("");
@@ -12,6 +12,7 @@ export default function PostComposer({ onPublished, onClose }) {
     const [busy, setBusy] = useState(false);
     const [uncertain, setUncertain] = useState(false);
     const [key] = useState(() => crypto.randomUUID());
+    const storyKey = useRef(null);
     const pending = useRef(null);
 
     useEffect(() => () => pending.current?.abort(), []);
@@ -44,12 +45,21 @@ export default function PostComposer({ onPublished, onClose }) {
         if (!commentsEnabled) form.set("commentsEnabled", "false");
         const timeout = setTimeout(() => ctrl.abort(), 45000);
         try {
-            await postsApi(key, { method: "POST", body: form, signal: ctrl.signal });
-            onPublished();
+            let response;
+            if (story) {
+                if (!storyKey.current) {
+                    const issued = await storiesApi("publish-key", { method: "POST", signal: ctrl.signal });
+                    storyKey.current = (await issued.json()).key;
+                }
+                response = await storiesApi(storyKey.current, { method: "POST", body: form, signal: ctrl.signal });
+            } else {
+                response = await postsApi(key, { method: "POST", body: form, signal: ctrl.signal });
+            }
+            onPublished((await response.json()).id);
         } catch (err) {
             const unknown = !err.status || err.status >= 500;
             setUncertain(unknown || uncertain);
-            setError(unknown ? "Publish confirmation unavailable. Retry this same post to check it." : err.message);
+            setError(unknown ? "Publish confirmation unavailable. Retry to check it." : err.message);
         } finally {
             clearTimeout(timeout); pending.current = null; setBusy(false);
         }
@@ -60,16 +70,16 @@ export default function PostComposer({ onPublished, onClose }) {
             {preview && <img className="post-preview" src={preview} alt={alt || "Selected photo preview"} />}
             <label>Photo description<input type="text" value={alt} required maxLength={160} onChange={e => setAlt(e.target.value)} /></label>
             <label>Caption (optional)<textarea rows="2" maxLength={500} value={caption} onChange={e => setCaption(e.target.value)} /></label>
-            <label>Post audience<select required value={audience} onChange={e => setAudience(e.target.value)}>
+            <label>{story ? "Story audience" : "Post audience"}<select required value={audience} onChange={e => setAudience(e.target.value)}>
                 <option value="">Choose audience</option><option value="self">Only me</option><option value="followers">Approved followers</option>
             </select></label>
-            <label>Comments<select value={String(commentsEnabled)} onChange={e => setCommentsEnabled(e.target.value === "true")}>
+            {!story && <label>Comments<select value={String(commentsEnabled)} onChange={e => setCommentsEnabled(e.target.value === "true")}>
                 <option value="true">Allow comments</option><option value="false">Turn off comments</option>
-            </select></label>
+            </select></label>}
         </fieldset>
         {error && <p role="alert">{error}</p>}
         <div className="post-actions"><button type="submit" disabled={busy || !file || !audience || !alt.trim()}>
-            {busy ? "Publishing…" : uncertain ? "Retry publish" : "Publish post"}</button>
+            {busy ? "Publishing…" : uncertain ? "Retry publish" : story ? "Publish story" : "Publish post"}</button>
             <button type="button" disabled={busy} onClick={onClose}>Discard draft</button></div>
     </form>;
 }

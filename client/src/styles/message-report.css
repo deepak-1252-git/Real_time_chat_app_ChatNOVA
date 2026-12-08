@@ -11,3 +11,7 @@ body[data-chatnova-theme="dark"] .message-report-dialog { color-scheme: dark; ba
 .message-report-dialog form > div { display: flex; justify-content: flex-end; gap: 8px; }
 .message-report-dialog button { min-height: 42px; cursor: pointer; }
 .message-report-dialog button[type="submit"] { background: #264eb2; color: white; }
+
+.report-post-preview { margin: 0; min-width: 0; overflow-wrap: anywhere; }
+.report-post-preview .post-image { height: min(35dvh, 16rem); aspect-ratio: auto; }
+.report-post-preview figcaption { margin-top: .45rem; }

@@ -118,7 +118,7 @@ function CommentsDialog({ post, onClose }) {
                 {page.next && <button type="button" onClick={() => setCursors(values => [...values, page.next])}>Older comments</button>}
             </nav>
         </>}
-        {report && <MessageReportDialog message={report} submitCommentReport={submitReport} onClose={() => setReportId(null)} />}
+        {report && <MessageReportDialog message={report} source="comment" onReport={submitReport} onClose={() => setReportId(null)} />}
     </dialog>, document.body);
 }
 

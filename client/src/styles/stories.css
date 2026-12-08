@@ -1,0 +1,10 @@
+.stories > p, .stories article > p { margin-block:.45rem .8rem; }
+.stories a { color:var(--accent); text-underline-offset:.2em; }
+.story-list { list-style:none; margin:1rem 0; padding:0; }
+.story-list li { border-top:1px solid var(--line); }
+.story-list a { display:grid; gap:.1rem; padding:.6rem .2rem; min-height:44px; text-decoration:none; }
+.story-list a:hover strong { text-decoration:underline; }
+.story-list span { color:var(--ink); white-space:pre-wrap; overflow-wrap:anywhere; }
+.story-nav { display:flex; align-items:center; flex-wrap:wrap; gap:.5rem; margin-top:.75rem; }
+.story-nav a { display:inline-flex; align-items:center; min-height:44px; }
+.stories { --intro-paper:var(--paper); --intro-wash:var(--wash); --intro-line:var(--line); }

@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState } from "react";
 import { Heart } from "lucide-react";
-import { postsApi } from "./postsApi";
+import { postActionState } from "./postsApi";
 import "../../styles/post-like.css";
 
 export default function PostLikeButton({ post, readAt, refresh }) {
@@ -18,19 +18,7 @@ export default function PostLikeButton({ post, readAt, refresh }) {
         const liked = !state.liked;
         setBusy(true); setMessage("");
         setLocal({ liked, count: Math.max(0, state.count + (liked ? 1 : -1)), at: performance.now() });
-        async function reaction(method) {
-            const attempt = new AbortController();
-            const cancel = () => attempt.abort();
-            controller.signal.addEventListener("abort", cancel, { once: true });
-            const timer = window.setTimeout(cancel, 8000);
-            try {
-                const response = await postsApi(post._id + "/like", { method, signal: attempt.signal });
-                return await response.json();
-            } finally {
-                window.clearTimeout(timer);
-                controller.signal.removeEventListener("abort", cancel);
-            }
-        }
+        const reaction = method => postActionState(post._id + "/like", method, controller.signal);
         try {
             let confirmed;
             try {

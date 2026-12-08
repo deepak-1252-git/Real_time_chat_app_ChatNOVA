@@ -1,3 +1,4 @@
+import { postLoginPath } from "./postLinks";
 import { clearOutboxStorage } from "./outboxStorage";
 // Only the profile, a cross-tab change marker and pre-upgrade tokens use localStorage.
 const api = import.meta.env.VITE_API_URL || "";
@@ -51,7 +52,7 @@ export function remoteSignOutHandler() {
         clearLocal();
         publish("remote-logout");
         // Leaving the document also releases active calls and outstanding media requests.
-        window.location.replace("/login?reason=session-ended");
+        window.location.replace(postLoginPath(window.location.pathname, true));
     };
 }
 
@@ -61,7 +62,7 @@ window.addEventListener("storage", (event) => {
         access = null;
         // A reset can finish in another tab of the browser whose old chat was disconnected.
         if (event.newValue?.startsWith("remote-logout:") && window.location.pathname === "/reset-password") return;
-        const target = event.newValue?.startsWith("remote-logout:") ? "/login?reason=session-ended" : "/login";
+        const target = postLoginPath(window.location.pathname, event.newValue?.startsWith("remote-logout:"));
         window.location.replace(event.newValue?.startsWith("login:") ? "/chat" : target);
     }
 });
@@ -111,7 +112,7 @@ export function getAccess(force = false) {
         if (response.status === 401) {
             const hadCredentials = Boolean(access || legacy);
             clearLocal();
-            if (hadCredentials) window.location.replace("/login?reason=session-ended");
+            if (hadCredentials) window.location.replace(postLoginPath(window.location.pathname, true));
             return null;
         }
         if (!response.ok) throw new Error("Session temporarily unavailable");

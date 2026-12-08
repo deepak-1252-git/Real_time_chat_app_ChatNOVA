@@ -1,3 +1,4 @@
+import { reportSourceLabel } from "../components/safety/reportSource";
 import { useCallback, useEffect, useRef, useState } from "react";
 import { Link } from "react-router-dom";
 import { ArrowLeft, LockKeyhole, ShieldCheck } from "lucide-react";
@@ -184,17 +185,21 @@ export default function Review() {
                     <button className="review-primary" onClick={next} disabled={busy}>Get next case</button>}
                 {item && <>
                     <dl className="review-meta">
-                        <div><dt>Source</dt><dd>{item.source === "comment" ? "Post comment" : item.source === "group" ? "Group message" : "Direct message"}</dd></div>
+                        <div><dt>Source</dt><dd>{reportSourceLabel(item.source)}</dd></div>
                         <div><dt>Reported for</dt><dd>{reasonLabels[item.reason] || "Other"}</dd></div>
                         <div><dt>Received</dt><dd>{dateTime(item.receivedAt)}</dd></div>
                         <div><dt>Assigned until</dt><dd>{dateTime(item.until)}</dd></div>
                     </dl>
-                    {phase === "claimed" && <><p>Opening the reported excerpt records your access.</p>
+                    {phase === "claimed" && <><p>Opening the evidence records your access.</p>
                         <button className="review-primary" disabled={busy} onClick={open}>Open evidence</button></>}
                 </>}
                 {evidence && <>
-                    <h3>Reported excerpt</h3><blockquote dir="auto">{evidence.excerpt}</blockquote>
-                    <p className="review-time">Sent {dateTime(evidence.sentAt)}</p>
+                    {evidence.photo && <figure className="review-photo">
+                        <img src={evidence.photo} alt={evidence.alt || "Reported photo"} />
+                        <figcaption dir="auto">{evidence.alt}</figcaption></figure>}
+                    {evidence.excerpt && <><h3>{item?.source === "story" ? "Story caption" : item?.source === "post" ? "Post caption" : "Reported excerpt"}</h3>
+                        <blockquote dir="auto">{evidence.excerpt}</blockquote></>}
+                    <p className="review-time">{evidence.photo ? "Posted" : "Sent"} {dateTime(evidence.sentAt)}</p>
                     {evidence.details && <><h3>Reporter’s note</h3><p className="review-note" dir="auto">{evidence.details}</p></>}
                     <form onSubmit={decide}>
                         <label htmlFor="review-outcome">Review outcome</label>
