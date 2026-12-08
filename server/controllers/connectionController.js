@@ -1,3 +1,4 @@
+const { emitAlertTone } = require("../services/notificationSounds");
 const mongoose = require("mongoose");
 const User = require("../models/userModel");
 const Follow = require("../models/Follow");
@@ -145,6 +146,7 @@ const sendRequest = async (req, res) => {
                 requesterId
             });
 
+            void emitAlertTone(req.app.locals.io, "request", requesterId, recipientId, connection._id);
             return res.status(201).json({
                 success: true,
                 message: "Connection request sent",

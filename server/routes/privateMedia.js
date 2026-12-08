@@ -1,3 +1,4 @@
+const { emitAlertTone } = require("../services/notificationSounds");
 const express = require("express");
 const { createHash } = require("node:crypto");
 const Message = require("../models/Message");
@@ -88,6 +89,7 @@ module.exports = function privateMedia({ kind, label, limit, types, outputType, 
                 }
                 const payload = chatPayload(saved);
                 io?.to("user:" + peer).emit("receiveMessage", payload);
+                void emitAlertTone(io, "message", sender, peer);
                 io?.to("user:" + sender).emit("messageSent", payload);
                 return res.status(201).json({ message: payload });
             }

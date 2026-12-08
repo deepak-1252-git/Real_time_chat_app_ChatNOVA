@@ -5,6 +5,7 @@ const oid = mongoose.Schema.Types.ObjectId;
 const schema = new mongoose.Schema({
     follower: { type: oid, required: true },
     target: { type: oid, required: true },
+    createdAt: { type: Date, default: Date.now, immutable: true },
     pairKey: { type: String, required: true },
     status: { type: String, required: true, enum: ["pending", "approved"], default: "pending" }
 }, { versionKey: false });

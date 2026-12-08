@@ -25,6 +25,7 @@ try {
     console.error("Configuration error:", error.message);
     process.exit(1);
 }
+const { emitAlertTone } = require("./services/notificationSounds");
 const authRoutes = require("./routes/authRoutes");
 const userRoutes = require("./routes/userRoutes");
 const messageRoutes = require("./routes/messageRoutes");
@@ -76,6 +77,8 @@ app.use("/api/messages", messageRoutes);
 app.use("/api/review", require("./routes/reviewRoutes"));
 app.use("/api/safety", require("./routes/safetyRoutes"));
 app.use("/api/connections", connectionRoutes);
+app.use("/api/v1/activity", require("./routes/activity"));
+app.use("/api/v1/notification-mutes", require("./routes/notificationMutes"));
 app.use("/api/v1/stories", require("./routes/stories"));
 app.use("/api/v1/feed", require("./routes/feed"));
 app.use("/api/v1/posts", require("./routes/posts"));
@@ -356,6 +359,7 @@ io.on("connection", (socket) => {
             const payload = chatPayload(saved.record);
             if (saved.inserted) {
                 io.to("user:" + receiver).emit("receiveMessage", payload);
+                void emitAlertTone(io, "message", sender, receiver);
                 if (isRead) io.to("user:" + sender).emit("messages-read", { readerId: receiver });
             }
             if (acknowledge) acknowledge({ ok: true, message: payload });
@@ -572,7 +576,7 @@ async function start() {
     // The sender/key uniqueness constraint must exist before this process accepts retries.
     await Promise.all([Message.init(), Connection.init(), require("./models/UserReport").init(), require("./models/MessageReport").createIndexes()]);
     await Message.ensureSendIndex();
-    await Promise.all([require("./models/Post").createIndexes(), require("./models/PostLike").createIndexes(),
+    await Promise.all([require("./models/NotificationMute").createIndexes(), require("./models/Post").createIndexes(), require("./models/PostLike").createIndexes(),
         require("./models/PostComment").createIndexes(), require("./models/PostSave").createIndexes(), require("./models/Story").createIndexes()]);
     await Promise.all([require("./models/PrivateGroup").createIndexes(), require("./models/Follow").createIndexes()]);
     await Promise.all([require("./models/GroupText").createIndexes(), require("./models/GroupTextWindow").createIndexes()]);

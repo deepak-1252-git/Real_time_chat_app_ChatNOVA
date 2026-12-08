@@ -62,6 +62,11 @@ const userSchema = new mongoose.Schema(
         preferences: {
             theme: { type: String, enum: ["light", "dark"], default: "light" },
             notificationSound: { type: Boolean, default: true },
+            messageSounds: { type: Boolean, default: true },
+            requestSounds: { type: Boolean, default: true },
+            quietHours: {
+                type: new mongoose.Schema({ enabled: Boolean, start: String, end: String, timeZone: String }, { _id: false })
+            },
             notificationSoundType: { type: String, enum: ["default", "softPop", "classic", "minimal", "digital"], default: "default" },
             showOnlineStatus: { type: Boolean, default: true },
             showLastSeen: { type: Boolean, default: true }

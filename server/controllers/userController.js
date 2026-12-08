@@ -3,6 +3,7 @@ const DeviceSession = require("../models/DeviceSession");
 const cloudinary = require("../config/cloudinary");
 const bcrypt = require("bcryptjs");
 const Connection = require("../models/Connection");
+const { validQuietHours } = require("../services/notificationSounds");
 
 const getRelationMap = async (currentUserId, users) => {
     const ids = users.map((user) => user._id);
@@ -244,6 +245,19 @@ const updateMySettings = async (req, res) => {
             updates["preferences.notificationSound"] = body.notificationSound;
         }
 
+        for (const key of ["messageSounds", "requestSounds"]) {
+            if (!Object.hasOwn(body, key)) continue;
+            if (typeof body[key] !== "boolean") return res.status(400).json({ message: "Choose a sound setting." });
+            updates["preferences." + key] = body[key];
+        }
+        if (Object.hasOwn(body, "quietHours")) {
+            if (!validQuietHours(body.quietHours)) {
+                return res.status(400).json({ message: "Choose different start and end times and a valid time zone." });
+            }
+            const { enabled, start, end, timeZone } = body.quietHours;
+            updates["preferences.quietHours"] = { enabled, start, end, timeZone };
+        }
+
         if (Object.prototype.hasOwnProperty.call(body, "notificationSoundType")) {
             const allowedSounds = ["default", "softPop", "classic", "minimal", "digital"];
             if (typeof body.notificationSoundType !== "string" || !allowedSounds.includes(body.notificationSoundType.trim())) {
@@ -385,6 +399,7 @@ const deleteMyAccount = async (req, res) => {
         await require("../models/UserReport").deleteMany({ $or: [{ reporter: user._id }, { target: user._id }] });
         await DeviceSession.deleteMany({ userId: user._id });
         await User.deleteOne({ _id: user._id });
+        await require("../models/NotificationMute").deleteMany({ $or: [{ recipient: user._id }, { actor: user._id }] });
         await require("../models/Story").deleteMany({ author: user._id });
         await require("../models/Post").deleteMany({ author: user._id });
         await require("../models/PostComment").deleteMany({ $or: [{ postOwner: user._id }, { sender: user._id }] });
