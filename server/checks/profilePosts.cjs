@@ -42,6 +42,8 @@ async function checkProfilePosts({ db, request, baseURL }) {
         const privatePost = await (await publish(randomUUID(), "self")).json();
         const read = (actor, path) => api(actor, root + path);
         const listing = "by/" + author;
+        const detail = id + "?view=detail";
+        assert.equal((await request(root + detail)).status, 401);
         async function denied(actor, path) {
             const response = await read(actor, path);
             assert.equal(response.status, 404); assert.match(response.headers.get("cache-control"), /no-store/);
@@ -50,16 +52,29 @@ async function checkProfilePosts({ db, request, baseURL }) {
         const pairKey = [String(author), String(ids[2])].sort().join("_");
         await db.collection("connections").insertOne({ requester: author, recipient: ids[2], status: "accepted", pairKey });
         await denied(2, listing); await denied(2, id); await denied(2, id + "/photo");
+        await denied(2, detail);
         const send = async () => (await (await api(1, "/api/follows/to/" + author, "PUT")).json()).id;
         const approve = async edge => assert.equal((await api(0, "/api/follows/" + edge + "/approve", "PUT")).status, 204);
         const edge = await send();
         await denied(1, listing); await denied(1, id + "/photo");
+        await denied(1, detail);
         await approve(edge);
         const list = await (await read(1, listing)).json();
         assert.deepEqual(list.items.map(p => p._id), [id]);
         assert.deepEqual(Object.keys(list.items[0]).sort(), ["_id", "alt", "audience", "author", "caption", "createdAt"]);
         assert.equal((await (await read(0, "by/me")).json()).items.length, 2);
         await denied(1, privatePost.id); await denied(1, privatePost.id + "/photo");
+        await denied(1, privatePost.id + "?view=detail");
+        assert.equal((await (await read(0, privatePost.id + "?view=detail")).json()).isOwner, true);
+        assert.equal((await api(1, root + id + "/like", "PUT")).status, 200);
+        assert.equal((await api(1, root + id + "/save", "PUT")).status, 200);
+        const linked = await read(1, detail);
+        assert.equal(linked.status, 200); assert.match(linked.headers.get("cache-control"), /no-store/);
+        assert.deepEqual(await linked.json(), { ...list.items[0], username: users[0].username, isOwner: false,
+            saved: true, reaction: { liked: true, count: 1 } });
+        assert.deepEqual(await (await read(0, detail)).json(), { ...list.items[0], username: users[0].username,
+            isOwner: true, saved: false, reaction: { liked: false, count: 1 } });
+        assert.deepEqual(await (await read(1, id)).json(), list.items[0]);
         const file = await read(1, id + "/photo");
         assert.equal(file.status, 200); assert.match(file.headers.get("cache-control"), /no-store/);
         assert.equal(file.headers.get("content-type"), "image/jpeg");
@@ -78,11 +93,13 @@ async function checkProfilePosts({ db, request, baseURL }) {
         assert.equal((await read(1, listing + "?before=invalid")).status, 400);
         assert.equal((await api(0, "/api/follows/" + edge + "?status=approved", "DELETE")).status, 204);
         await denied(1, listing + "?before=" + head.next); await denied(1, id); await denied(1, id + "/photo");
+        await denied(1, detail);
         await approve(await send());
         assert.equal((await api(1, "/api/safety/blocks/" + author, "PUT")).status, 204);
-        await denied(1, listing); await denied(1, id + "/photo");
+        await denied(1, listing); await denied(1, detail); await denied(1, id + "/photo");
         assert.equal((await api(0, root + id, "DELETE")).status, 204);
         assert.equal((await api(0, root + id, "DELETE")).status, 204);
+        await denied(0, detail); await denied(1, detail);
         await denied(0, id); await denied(0, id + "/photo");
         assert.equal((await publish(key)).status, 409);
         assert.equal((await posts.findOne({ requestId: key })).photo, undefined);
@@ -91,6 +108,8 @@ async function checkProfilePosts({ db, request, baseURL }) {
         assert.equal((await api(0, "/api/users/me", "DELETE", { password })).status, 200);
         assert.equal(await posts.countDocuments({ author }), 0);
     } finally {
+        await db.collection("postsaves").deleteMany({ author });
+        await db.collection("postlikes").deleteMany({ author });
         await posts.deleteMany({ author });
         await db.collection("follows").deleteMany({ follower: { $in: ids } });
         await db.collection("connections").deleteMany({ $or: [{ requester: { $in: ids } }, { recipient: { $in: ids } }] });

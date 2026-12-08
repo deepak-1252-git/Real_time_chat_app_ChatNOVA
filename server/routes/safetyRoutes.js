@@ -92,9 +92,9 @@ router.get("/message-receipts", async (req, res) => {
     // Seven days of retention can overlap eight UTC quota buckets, each with five reports.
     const rows = await MessageReport.find({ reporter: req.user.userId, expiresAt: { $gt: now } })
         .sort({ createdAt: -1, _id: -1 }).limit(40)
-        .select("_id group comment createdAt expiresAt reason reviewState leaseUntil outcome decidedAt").lean();
+        .select("_id group comment reportedPost reportedStory createdAt expiresAt reason reviewState leaseUntil outcome decidedAt").lean();
     const receipts = rows.map(row => {
-        const receipt = { receipt: row._id, source: row.comment ? "comment" : row.group ? "group" : "direct", reason: row.reason,
+        const receipt = { receipt: row._id, source: MessageReport.sourceType(row), reason: row.reason,
             submittedAt: row.createdAt, expiresAt: row.expiresAt, status: "received" };
         if (row.reviewState === "closed") {
             receipt.status = "reviewed";

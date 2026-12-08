@@ -18,11 +18,15 @@ const schema = new mongoose.Schema({
     group: id,
     groupMessage: id,
     comment: id,
+    reportedPost: id,
+    reportedStory: id,
+    photoEvidence: { type: Buffer, select: false },
+    photoAlt: { type: String, maxlength: 160 },
     post: id,
     target: { type: id, required: true },
     day: { type: String, required: true },
     slot: { type: Number, required: true },
-    excerpt: { type: String, required: true },
+    excerpt: { type: String, required: function () { return !this.reportedPost && !this.reportedStory; } },
     sentAt: { type: Date, required: true },
     reason: { type: String, required: true },
     details: { type: String, maxlength: 500, default: "" },
@@ -34,9 +38,18 @@ schema.index({ reporter: 1, day: 1, slot: 1 }, { unique: true });
 schema.index({ reporter: 1, groupMessage: 1 }, { name: "one_group_report_per_viewer", unique: true,
     partialFilterExpression: { groupMessage: { $type: "objectId" } } });
 schema.index({ reporter: 1, comment: 1 }, { unique: true, partialFilterExpression: { comment: { $type: "objectId" } } });
+schema.index({ reporter: 1, reportedPost: 1 }, { unique: true,
+    partialFilterExpression: { reportedPost: { $type: "objectId" } } });
+schema.index({ reporter: 1, reportedStory: 1 }, { unique: true, partialFilterExpression: { reportedStory: { $type: "objectId" } } });
 schema.index({ expiresAt: 1 }, { expireAfterSeconds: 0 });
 schema.index({ target: 1 });
 schema.index({ reporter: 1, createdAt: -1, _id: -1 });
 schema.index({ reviewer: 1 }, { name: "one_assigned_case", unique: true, partialFilterExpression: { reviewState: "assigned" } });
 schema.index({ reviewState: 1, createdAt: 1, _id: 1 });
+schema.statics.sourceType = function (row) {
+    if (row.reportedStory) return "story";
+    if (row.reportedPost) return "post";
+    if (row.comment) return "comment";
+    return row.group ? "group" : "direct";
+};
 module.exports = mongoose.model("MessageReport", schema);

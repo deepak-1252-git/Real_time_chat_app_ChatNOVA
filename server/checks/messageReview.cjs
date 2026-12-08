@@ -105,6 +105,22 @@ module.exports = async function messageReview({ baseURL, origin, db, reviewers, 
         assert.equal((await open(reclaimed,a,key)).status, 404);
         assert.equal((await decide(reclaimed, "insufficient_context")).status, 404);
         assert.equal(await next(a,key), null);
+        // A photo snapshot is private until an assigned participant-independent reviewer opens it.
+        const photo = await require("sharp")({ create: { width: 3, height: 3, channels: 3, background: "green" } }).jpeg().toBuffer();
+        const photoCase = report(5, ids[3], ids[4], { reportedPost: new ObjectId(), photoEvidence: photo,
+            photoAlt: "Green garden", excerpt: "Garden caption" });
+        await reports.insertOne(photoCase);
+        const assigned = await next(a,key);
+        assert.equal(assigned.id, String(photoCase._id)); assert.equal(assigned.source, "post");
+        assert.deepEqual(Object.keys(assigned).sort(), ["id","lease","reason","receivedAt","source","until"]);
+        assert.equal((await open(assigned,b,keyB)).status,404);
+        const imageEvidence = await open(assigned,a,key);
+        assert.equal(imageEvidence.status,200);
+        assert.deepEqual(await imageEvidence.json(), { photo: "data:image/jpeg;base64," + photo.toString("base64"),
+            alt: photoCase.photoAlt, excerpt: photoCase.excerpt, details: photoCase.details, sentAt: photoCase.sentAt.toISOString() });
+        assert.equal((await reports.findOne({ _id: photoCase._id })).reviewLog[0].opens,1);
+        assert.equal((await decide(assigned,"no_violation")).status,200);
+        assert.equal((await open(assigned,a,key)).status,404);
         assert.equal((await api("/lock", a, key)).status, 204);
         assert.equal((await api("/next", a, key)).status, 403);
         const accessRecord = await access.findOne({ _id: ids[1] });

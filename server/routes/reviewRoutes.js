@@ -6,7 +6,7 @@ const { unlock, lock, verified } = require("../services/reviewAccess");
 
 const router = express.Router();
 const leaseMs = 5 * 60000;
-const summaryFields = "_id group comment reason createdAt expiresAt leaseUntil leaseId";
+const summaryFields = "_id group comment reportedPost reportedStory reason createdAt expiresAt leaseUntil leaseId";
 const decisionReasons = new Map([
     ["violation", ["spam", "harassment", "impersonation", "other_policy_violation"]],
     ["no_violation", ["within_policy"]],
@@ -19,7 +19,7 @@ const active = (actor, now) => ({ reviewer: actor, reviewState: "assigned",
 
 function summary(row) {
     if (!row) return null;
-    return { id: row._id, source: row.comment ? "comment" : row.group ? "group" : "direct", reason: row.reason,
+    return { id: row._id, source: Report.sourceType(row), reason: row.reason,
         receivedAt: row.createdAt, lease: row.leaseId, until: new Date(Math.min(+row.leaseUntil, +row.expiresAt)) };
 }
 
@@ -64,9 +64,14 @@ router.post("/:id/open", async (req, res) => {
     if (!validId(id) || !validId(lease)) return unavailable(res);
     const row = await Report.findOneAndUpdate({ _id: id, ...active(req.user.userId, now), leaseId: lease,
         "reviewLog._id": lease }, { $inc: { "reviewLog.$.opens": 1 }, $set: { "reviewLog.$.lastOpenedAt": now } },
-    { returnDocument: "after" }).select("excerpt details sentAt").lean();
+    { returnDocument: "after" }).select("excerpt details sentAt photoAlt +photoEvidence");
     if (!row) return unavailable(res);
-    res.json({ excerpt: row.excerpt, details: row.details, sentAt: row.sentAt });
+    const evidence = { excerpt: row.excerpt, details: row.details, sentAt: row.sentAt };
+    if (row.photoEvidence) {
+        evidence.photo = "data:image/jpeg;base64," + row.photoEvidence.toString("base64");
+        evidence.alt = row.photoAlt;
+    }
+    res.json(evidence);
 });
 
 router.post("/:id/decision", async (req, res) => {

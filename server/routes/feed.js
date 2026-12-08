@@ -3,6 +3,7 @@ const { Types } = require("mongoose");
 const protect = require("../middleware/authMiddleware");
 const Follow = require("../models/Follow");
 const Connection = require("../models/Connection");
+const PostSave = require("../models/PostSave");
 const PostLike = require("../models/PostLike");
 const Post = require("../models/Post");
 const User = require("../models/userModel");
@@ -73,7 +74,8 @@ router.get("/", async (req, res) => {
         anchor ? visiblePosts(viewer, timeBoundary(anchor, "$gt"), true) : []
     ]);
     const items = rows.slice(0, pageSize);
-    const page = req.query.include === "likes" ? await PostLike.summaries(items, viewer) : items;
+    let page = req.query.include === "likes" ? await PostLike.summaries(items, viewer) : items;
+    if (req.query.saved === "me") page = await PostSave.withSaved(page, viewer);
     res.json({
         items: page, anchor: req.query.anchor ?? (items.length ? encodeCursor(items[0], viewer, anchorScope) : null),
         next: rows.length > pageSize ? encodeCursor(items.at(-1), viewer, pageScope) : null,

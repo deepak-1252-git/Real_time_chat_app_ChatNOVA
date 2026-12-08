@@ -76,6 +76,7 @@ app.use("/api/messages", messageRoutes);
 app.use("/api/review", require("./routes/reviewRoutes"));
 app.use("/api/safety", require("./routes/safetyRoutes"));
 app.use("/api/connections", connectionRoutes);
+app.use("/api/v1/stories", require("./routes/stories"));
 app.use("/api/v1/feed", require("./routes/feed"));
 app.use("/api/v1/posts", require("./routes/posts"));
 app.use("/api/social-profiles", require("./routes/socialProfiles"));
@@ -572,7 +573,7 @@ async function start() {
     await Promise.all([Message.init(), Connection.init(), require("./models/UserReport").init(), require("./models/MessageReport").createIndexes()]);
     await Message.ensureSendIndex();
     await Promise.all([require("./models/Post").createIndexes(), require("./models/PostLike").createIndexes(),
-        require("./models/PostComment").createIndexes()]);
+        require("./models/PostComment").createIndexes(), require("./models/PostSave").createIndexes(), require("./models/Story").createIndexes()]);
     await Promise.all([require("./models/PrivateGroup").createIndexes(), require("./models/Follow").createIndexes()]);
     await Promise.all([require("./models/GroupText").createIndexes(), require("./models/GroupTextWindow").createIndexes()]);
     require("./services/signupMail").startSignupMailer(config);
