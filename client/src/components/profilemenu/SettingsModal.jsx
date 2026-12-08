@@ -1,3 +1,4 @@
+import AlertSettings from "./AlertSettings";
 import MyReports from "../safety/MyReports";
 import BlockedAccounts from "../safety/BlockedAccounts";
 import { authFetch } from "../../auth/webSession";
@@ -155,7 +156,7 @@ function SettingsModal({ onClose }) {
                         </div>
 
                         <div className="settings-option">
-                            <div><strong>Notification sound</strong><span>Play a sound when a new message arrives outside the open chat.</span></div>
+                            <div><strong>Notification sound</strong><span>Allow sounds for direct messages and connection requests.</span></div>
                             <button
                                 type="button"
                                 role="switch"
@@ -166,6 +167,8 @@ function SettingsModal({ onClose }) {
                                 onClick={() => updateSetting("notificationSound", !settings.notificationSound)}
                             ><span /></button>
                         </div>
+
+                        <AlertSettings settings={settings} saving={Boolean(savingKey)} update={updateSetting} />
 
                         <div className="settings-option settings-sound-option">
                             <div><strong>Notification tone</strong><span>Choose a sound and preview it before saving.</span></div>

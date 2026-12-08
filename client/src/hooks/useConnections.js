@@ -4,7 +4,7 @@ import socket from "../socket";
 
 const API = import.meta.env.VITE_API_URL;
 
-export default function useConnections({ onRequestReceived, onConnectionRemoved } = {}) {
+export default function useConnections({ onConnectionRemoved } = {}) {
     const [connections, setConnections] = useState([]);
     const [incoming, setIncoming] = useState([]);
     const [outgoing, setOutgoing] = useState([]);
@@ -38,7 +38,6 @@ export default function useConnections({ onRequestReceived, onConnectionRemoved 
 
     useEffect(() => {
         refresh();
-        const onRequest = (payload) => { onRequestReceived?.(payload); refresh(); };
         const onAccepted = () => refresh();
         const onRemoved = (payload) => { onConnectionRemoved?.(payload); refresh(); };
         const onSafety = event => {
@@ -49,7 +48,7 @@ export default function useConnections({ onRequestReceived, onConnectionRemoved 
         socket.on("connect", refresh);
         socket.on("safetyChanged", refresh);
         socket.on("directoryChanged", refresh);
-        socket.on("connectionRequestReceived", onRequest);
+        socket.on("connectionRequestReceived", refresh);
         socket.on("connectionAccepted", onAccepted);
         socket.on("connectionRemoved", onRemoved);
         return () => {
@@ -57,11 +56,11 @@ export default function useConnections({ onRequestReceived, onConnectionRemoved 
             socket.off("connect", refresh);
             socket.off("safetyChanged", refresh);
             socket.off("directoryChanged", refresh);
-            socket.off("connectionRequestReceived", onRequest);
+            socket.off("connectionRequestReceived", refresh);
             socket.off("connectionAccepted", onAccepted);
             socket.off("connectionRemoved", onRemoved);
         };
-    }, [refresh, onRequestReceived, onConnectionRemoved]);
+    }, [refresh, onConnectionRemoved]);
 
     const request = async (userId) => {
         const response = await authFetch(`${API}/api/connections/request/${userId}`, { method: "POST" });

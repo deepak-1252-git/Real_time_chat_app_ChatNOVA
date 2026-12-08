@@ -1,6 +1,7 @@
 import { useEffect, useRef } from "react";
 import { createPortal } from "react-dom";
-import { X, MessageCircle, UserRound, Clock, User2 } from "lucide-react";
+import { X, MessageCircle, UserRound, Clock } from "lucide-react";
+import MuteAlerts from "../profilemenu/MuteAlerts";
 import ProfileSafety from "../safety/ProfileSafety";
 import Avatar from "../globalcomp/Avatar";
 import FormatLastSeen from "../globalcomp/LastSeen";
@@ -115,6 +116,7 @@ function UserProfilePreview({
                         </button>}
 
                     </div>
+                    <MuteAlerts key={"mute-" + user.userId} peer={user.userId} />
                     <ProfileSafety key={user.userId} user={user} onClose={onClose} />
 
                 </div>

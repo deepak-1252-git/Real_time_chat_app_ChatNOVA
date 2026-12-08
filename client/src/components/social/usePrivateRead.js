@@ -1,7 +1,9 @@
 import { useEffect, useState } from "react";
 import socket from "../../socket";
 
-export function usePrivateRead(read) {
+const noEvents = [];
+
+export function usePrivateRead(read, additionalEvents = noEvents) {
     const [result, setResult] = useState(null);
     const [attempt, setAttempt] = useState(0);
 
@@ -38,6 +40,7 @@ export function usePrivateRead(read) {
         function recheck() { clear(); load(); }
         function restore(event) { if (event.persisted) recheck(); }
         recheck();
+        for (const event of additionalEvents) socket.on(event, recheck);
         socket.on("followsChanged", recheck);
         socket.on("connect", recheck);
         socket.on("disconnect", clear);
@@ -51,6 +54,7 @@ export function usePrivateRead(read) {
         return () => {
             pending?.abort();
             window.clearInterval(timer);
+            for (const event of additionalEvents) socket.off(event, recheck);
             socket.off("followsChanged", recheck);
             socket.off("connect", recheck);
             socket.off("disconnect", clear);
@@ -61,7 +65,7 @@ export function usePrivateRead(read) {
             window.removeEventListener("focus", recheck);
             document.removeEventListener("visibilitychange", recheck);
         };
-    }, [read, attempt]);
+    }, [read, attempt, additionalEvents]);
 
     return [result, () => setAttempt(n => n + 1)];
 }

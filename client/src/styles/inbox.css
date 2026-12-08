@@ -537,3 +537,5 @@ body[data-chatnova-theme="dark"] .chat-page>.chat-window {
 .chat-sidebar .connection-actions button { min-height: 40px; }
 
 .inbox-topline .inbox-feed { margin-inline-start: auto; }
+
+.inbox-activity-heading { display: flex; align-items: center; justify-content: space-between; gap: .5rem; flex-wrap: wrap; }

@@ -4,6 +4,7 @@ import InboxList from "./InboxList";
 import UserSearch from "./UserSearch";
 import UserList from "./UserList";
 
+const ActivityInbox = lazy(() => import("../activity/ActivityInbox"));
 const FollowCenter = lazy(() => import("../follows/FollowCenter"));
 
 const FollowingFeed = lazy(() => import("../social/FollowingFeed"));
@@ -15,6 +16,8 @@ function Sidebar({
     onOpenGroups, onSelectUser, searchText, setSearchText, lastMessages, unreadCounts,
     typingUsers, drafts, pendingSends, inboxQuery, setInboxQuery, onRetry, onAction, onScrollEnd, loading, error, pendingCount
 }) {
+    const [activityOpen, setActivityOpen] = useState(false);
+    const activityTrigger = useRef(null);
     const [followsOpen, setFollowsOpen] = useState(false);
     const followsTrigger = useRef(null);
     const [feedOpen, setFeedOpen] = useState(false);
@@ -32,7 +35,10 @@ function Sidebar({
                         <UsersRound size={17} aria-hidden="true" /> Groups
                     </button>
                 </div>
-                <h2>{({ meet: "Your Inbox", online: "Online now", discover: "Find people", requests: "I/O Requests" })[activeTab]}</h2>
+                <div className="inbox-activity-heading"><h2>{({ meet: "Your Inbox", online: "Online now", discover: "Find people", requests: "I/O Requests" })[activeTab]}</h2>
+                    <button type="button" className="inbox-groups" ref={activityTrigger} aria-haspopup="dialog"
+                        onClick={() => setActivityOpen(true)}>Activity</button>
+                </div>
             </header>
 
             <div className="connection-tabs" role="tablist" aria-label="People">
@@ -58,6 +64,9 @@ function Sidebar({
                 <button type="button" className="inbox-groups" aria-haspopup="dialog" ref={followsTrigger}
                     onClick={() => setFollowsOpen(true)}>Manage follows</button>
             </div>}
+            {activityOpen && <Suspense fallback={<p role="status">Opening activity…</p>}>
+                <ActivityInbox onClose={() => { setActivityOpen(false); requestAnimationFrame(() => activityTrigger.current?.focus()); }} />
+            </Suspense>}
             {feedOpen && <Suspense fallback={<p role="status">Opening feed…</p>}>
                 <FollowingFeed onClose={() => { setFeedOpen(false); requestAnimationFrame(() => feedTrigger.current?.focus()); }}
                     onFind={() => {

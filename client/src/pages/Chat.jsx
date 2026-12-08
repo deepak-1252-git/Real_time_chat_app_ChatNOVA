@@ -90,10 +90,13 @@ function Chat() {
     const storedUser = localStorage.getItem("user");
     const user = storedUser ? JSON.parse(storedUser) : null;
 
-    const handleConnectionRequestNotification = useCallback(() => {
-        const enabled = localStorage.getItem("chatnova_notification_sound") !== "false";
-        const selectedSound = localStorage.getItem("chatnova_notification_sound_type") || "default";
-        if (enabled) playNotificationSound(selectedSound);
+    useEffect(() => {
+        const onTone = ({ kind, actor, tone }) => {
+            if (kind === "message" && actor === String(activePeer.current) && !document.hidden) return;
+            playNotificationSound(tone);
+        };
+        socket.on("notificationTone", onTone);
+        return () => socket.off("notificationTone", onTone);
     }, []);
 
     useEffect(() => {
@@ -118,13 +121,6 @@ function Chat() {
             inboxRevision.current++;
 
             const senderId = String(newMessage.senderId);
-
-            const isOutsideActiveChat = senderId !== String(activePeer.current);
-            const soundEnabled = localStorage.getItem("chatnova_notification_sound") !== "false";
-            const selectedSound = localStorage.getItem("chatnova_notification_sound_type") || "default";
-            if (soundEnabled && (isOutsideActiveChat || document.hidden)) {
-                playNotificationSound(selectedSound);
-            }
 
             setLastMessages((prev) => ({
                 ...prev,
@@ -356,7 +352,6 @@ function Chat() {
         }
     }, [caller, callPeer, cleanupCall]);
     const { connections, incoming, outgoing, refresh: refreshConnections, pendingCount, loading: connectionsLoading, error: connectionsError, request: sendConnectionRequest, accept: acceptConnection, reject: rejectConnection, remove: removeConnection } = useConnections({
-        onRequestReceived: handleConnectionRequestNotification,
         onConnectionRemoved: handleConnectionRemoved
     });
     const { users: discoverUsers, loading: discoverLoading, hasMore: discoverHasMore, error: discoverError, loadMore: loadMoreDiscover, refresh: refreshDiscover, updateRelation } = useDiscoverUsers(discoverQuery, activeTab === "discover");
