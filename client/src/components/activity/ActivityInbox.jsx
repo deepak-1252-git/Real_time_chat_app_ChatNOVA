@@ -6,6 +6,11 @@ import "../../styles/follows.css";
 import "../../styles/activity.css";
 
 const events = ["safetyChanged", "connectionRequestReceived", "connectionAccepted", "connectionRemoved", "directoryChanged"];
+const categories = {
+    requests: { label: "Requests", heading: "Incoming requests", empty: "No pending requests.", action: "Review requests" },
+    comments: { label: "Post comments", heading: "Comments from the last 30 days", empty: "No recent comment activity.", action: "View comments" },
+    mentions: { label: "Mentions", heading: "Mentions from the last 30 days", empty: "No recent mentions.", action: "View mentions" }
+};
 const formatTime = new Intl.DateTimeFormat(undefined, { dateStyle: "medium", timeStyle: "short" });
 const requestName = kind => kind === "follow" ? "follow request" : "connection request";
 
@@ -32,6 +37,11 @@ function ReadStatus({ result, retry }) {
     </>;
 }
 
+function commentSummary(count, view) {
+    if (view === "mentions") return count === 1 ? "1 mention on a post" : count + " mentions on a post";
+    return count === 1 ? "1 comment on your post" : count + " comments on your post";
+}
+
 function ActivityPage({ view, before, open, older, newer }) {
     const [result, refresh] = useActivity(view + (before ? "?" + new URLSearchParams({ before }) : ""));
     const page = result?.value;
@@ -39,17 +49,17 @@ function ActivityPage({ view, before, open, older, newer }) {
     const requests = view === "requests";
     return <>
         <div className="follow-tools">
-            <h3>{requests ? "Incoming requests" : "Comments from the last 30 days"}</h3>
+            <h3>{categories[view].heading}</h3>
             <button type="button" onClick={refresh}>Refresh</button>
         </div>
-        {page.items.length === 0 && <p>{requests ? "No pending requests." : "No recent comment activity."}</p>}
+        {page.items.length === 0 && <p>{categories[view].empty}</p>}
         <ul className="activity-list">{page.items.map(item => <li key={item._id}>
             <div>{requests ? <><strong>{item.username}</strong><span>
                 {item.requests.length === 2 ? "Follow and connection requests" : requestName(item.requests[0].kind)}
-            </span></> : <strong>{item.count} {item.count === 1 ? "comment" : "comments"} on your post</strong>}
+            </span></> : <strong>{commentSummary(item.count, view)}</strong>}
                 <time dateTime={item.createdAt}>{formatTime.format(new Date(item.createdAt))}</time>
             </div>
-            <button type="button" onClick={() => open(item._id)}>{requests ? "Review requests" : "View comments"}</button>
+            <button type="button" onClick={() => open(item._id)}>{categories[view].action}</button>
         </li>)}</ul>
         <nav aria-label="Activity pages" className="follow-pages">
             {before && <button type="button" onClick={newer}>Newer activity</button>}
@@ -58,8 +68,8 @@ function ActivityPage({ view, before, open, older, newer }) {
     </>;
 }
 
-function ActivityDetail({ view, id, back }) {
-    const path = view + "/" + id;
+function ActivityDetail({ view, id, back, before, newer, older }) {
+    const path = view + "/" + id + (before ? "?" + new URLSearchParams({ before }) : "");
     const [result, refresh] = useActivity(path);
     const detail = result?.value;
     const [notice, setNotice] = useState("");
@@ -97,23 +107,29 @@ function ActivityDetail({ view, id, back }) {
                     onClick={() => decide(entry, accept)}>{accept ? "Approve" : "Decline"}</button>)}</div>
             </li>)}</ul>
         </> : <>
-            <h3>Latest comments on your post</h3>
+            <h3>{view === "mentions" ? "Comments that mention you" : "Latest comments on your post"}</h3>
             <ul className="activity-list">{detail.comments.map(row => <li key={row._id}><div>
                 <strong>{row.username}</strong><time dateTime={row.createdAt}>{formatTime.format(new Date(row.createdAt))}</time>
                 <p>{row.text}</p>
             </div></li>)}</ul>
             <a className="activity-post" href={"/posts/" + detail.postId} target="_blank" rel="noopener noreferrer">Open post in a new tab</a>
         </>}
+        {view === "mentions" && <nav className="follow-pages" aria-label="Mention pages">
+            {before && <button type="button" onClick={newer}>Newer mentions</button>}
+            {detail?.next && <button type="button" onClick={() => older(detail.next)}>Older mentions</button>}
+        </nav>}
     </>;
 }
 
 export default function ActivityInbox({ onClose }) {
     const [view, setView] = useState("requests");
     const [id, setId] = useState(null);
+    const [detailPages, setDetailPages] = useState([]);
     const [pages, setPages] = useState([]);
     const [notice, setNotice] = useState("");
     const dialog = useRef(null);
     const before = pages.at(-1) || "";
+    const detailBefore = detailPages.at(-1) || "";
     useEffect(() => {
         const el = dialog.current;
         el.showModal();
@@ -122,19 +138,21 @@ export default function ActivityInbox({ onClose }) {
     useEffect(() => {
         dialog.current.querySelector("h2").focus();
         dialog.current.scrollTop = 0;
-    }, [view, id, before]);
+    }, [view, id, before, detailBefore]);
     function choose(next) { setId(null); setPages([]); setNotice(""); setView(next); }
     return <dialog ref={dialog} className="follow-center activity-inbox" aria-labelledby="activity-title"
         onCancel={event => { event.preventDefault(); onClose(); }}>
         <header><h2 id="activity-title" tabIndex={-1}>Activity</h2>
             <button type="button" aria-label="Close activity" onClick={onClose}><X size={18} aria-hidden="true" /></button></header>
-        {id ? <ActivityDetail key={id} view={view} id={id} back={message => { setNotice(message); setId(null); }} /> : <>
-            <nav className="activity-views" aria-label="Activity categories">{["requests", "comments"].map(kind =>
+        {id ? <ActivityDetail key={id + detailBefore} view={view} id={id} before={detailBefore}
+            older={cursor => setDetailPages(prev => [...prev, cursor])} newer={() => setDetailPages(prev => prev.slice(0, -1))}
+            back={message => { setNotice(message); setId(null); }} /> : <>
+            <nav className="activity-views" aria-label="Activity categories">{Object.keys(categories).map(kind =>
                 <button type="button" key={kind} aria-pressed={kind === view} onClick={() => choose(kind)}>
-                    {kind === "requests" ? "Requests" : "Post comments"}
+                    {categories[kind].label}
                 </button>)}</nav>
             {notice && <p role="status">{notice}</p>}
-            <ActivityPage key={view + before} view={view} before={before} open={selected => { setNotice(""); setId(selected); }}
+            <ActivityPage key={view + before} view={view} before={before} open={selected => { setNotice(""); setDetailPages([]); setId(selected); }}
                 older={cursor => setPages(prev => [...prev, cursor])} newer={() => setPages(prev => prev.slice(0, -1))} />
         </>}
     </dialog>;

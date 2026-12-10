@@ -1,4 +1,4 @@
-import { reportSourceLabel } from "./reportSource";
+import { contentReportReasons, reportSourceLabel } from "./reportSource";
 import { useCallback, useEffect, useRef, useState } from "react";
 import { RefreshCw, X } from "lucide-react";
 import { safetyRequest } from "./safetyApi";
@@ -6,11 +6,56 @@ import "../../styles/my-reports.css";
 
 const statuses = { received: "Received", in_review: "In review", reviewed: "Reviewed" };
 const outcomes = { violation: "Policy violation found", no_violation: "No violation found", insufficient_context: "Insufficient context" };
-const reasons = { harassment: "Harassment", impersonation: "Impersonation", spam: "Spam", other: "Other" };
 const date = new Intl.DateTimeFormat(undefined, { dateStyle: "medium", timeStyle: "short" });
 
 function Time({ value }) {
     return <time dateTime={value}>{date.format(new Date(value))}</time>;
+}
+
+const appealStatuses = { received: "Appeal received", in_review: "Appeal in review", reviewed: "Appeal reviewed" };
+
+function AppealForm({ row, onSubmitted }) {
+    const [open, setOpen] = useState(false);
+    const [note, setNote] = useState("");
+    const [busy, setBusy] = useState(false);
+    const [sent, setSent] = useState(false);
+    const [error, setError] = useState("");
+    const pending = useRef(null);
+    const trigger = useRef(null);
+    const input = useRef(null);
+    useEffect(() => () => pending.current?.abort(), []);
+    useEffect(() => { if (open) input.current?.focus(); }, [open]);
+
+    async function submit(event) {
+        event.preventDefault();
+        if (pending.current || !note.trim()) return;
+        const controller = new AbortController();
+        pending.current = controller;
+        setBusy(true); setError("");
+        const timer = setTimeout(() => controller.abort(), 15000);
+        try {
+            await safetyRequest("message-receipts/" + row.receipt + "/appeal", "POST", { note: note.trim() }, controller.signal);
+            setSent(true);
+            trigger.current?.closest("li")?.querySelector("h3")?.focus();
+            onSubmitted();
+        } catch (err) {
+            setError(controller.signal.aborted ? "Could not confirm your appeal. Refresh or retry." : err.message);
+        } finally {
+            clearTimeout(timer); pending.current = null; setBusy(false);
+        }
+    }
+    if (sent) return <p role="status">Appeal received.</p>;
+    return <div className="report-appeal">
+        <button type="button" ref={trigger} aria-expanded={open} disabled={busy}
+            onClick={() => { setOpen(!open); setError(""); }}>{open ? "Cancel appeal" : "Appeal decision"}</button>
+        {open && <form onSubmit={submit}>
+            <p>You can appeal once before <Time value={row.expiresAt} />. A different reviewer will see your note and the original report.</p>
+            <label>Reason for appeal<textarea ref={input} rows={3} maxLength={500} required value={note}
+                disabled={busy} onChange={e => setNote(e.target.value)} /></label>
+            {error && <p role="alert" className="my-reports-error">{error}</p>}
+            <button type="submit" disabled={busy || !note.trim()}>{busy ? "Submitting…" : "Submit appeal"}</button>
+        </form>}
+    </div>;
 }
 
 export default function MyReports({ onClose }) {
@@ -96,14 +141,16 @@ export default function MyReports({ onClose }) {
         {Boolean(snapshot?.items.length) && <ul aria-label="Your reports">
             {snapshot.items.map(row => <li key={row.receipt}>
                 <div className="my-report-heading">
-                    <h3>{reportSourceLabel(row.source)}</h3>
-                    <span className="my-report-status" data-status={row.status}>{statuses[row.status]}</span>
+                    <h3 tabIndex={-1}>{reportSourceLabel(row.source)}</h3>
+                    <span className="my-report-status" data-status={row.appeal?.status || row.status}>{row.appeal ? appealStatuses[row.appeal.status] : statuses[row.status]}</span>
                 </div>
-                <p>{reasons[row.reason] || "Other"} · <Time value={row.submittedAt} /></p>
-                {row.status === "reviewed" && row.outcome && <p className="my-report-result">
-                    {outcomes[row.outcome]}{row.reviewedAt && <> · <Time value={row.reviewedAt} /></>}
+                <p>{contentReportReasons[row.reason] || "Other"} · <Time value={row.submittedAt} /></p>
+                {row.appeal && <p>Original decision · {outcomes[row.appeal.originalOutcome]}</p>}
+                {row.status === "reviewed" && (!row.appeal || row.appeal.status === "reviewed") && row.outcome && <p className="my-report-result">
+                    {row.appeal && "Appeal decision · "}{outcomes[row.outcome]}{row.reviewedAt && <> · <Time value={row.reviewedAt} /></>}
                 </p>}
                 <p className="my-report-id">Reference <code>{row.receipt}</code></p>
+                {row.status === "reviewed" && row.outcome && !row.appeal && <AppealForm row={row} onSubmitted={load} />}
             </li>)}
         </ul>}
     </dialog>;

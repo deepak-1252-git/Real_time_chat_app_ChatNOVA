@@ -56,7 +56,7 @@ function ProfileMenu({ user }) {
                     <button type="button" role="menuitem" className="menu-button" aria-label="My profile" onClick={openProfile}><UserCircle /> </button>
                     <button type="button" role="menuitem" className="menu-button" aria-label="Settings" onClick={openSettings}><SettingsIcon /> </button>
                     {user?.canReviewMessages && <button type="button" role="menuitem" className="menu-button"
-                        aria-label="Message review" title="Message review" onClick={() => navigate("/review")}><ShieldCheck /></button>}
+                        aria-label="Report review" title="Report review" onClick={() => navigate("/review")}><ShieldCheck /></button>}
                     <button type="button" role="menuitem" className="logout-button" aria-label="Sign out" disabled={loggingOut} onClick={handleLogout}><LogOutIcon /></button>
                 </div>
 

@@ -9,6 +9,7 @@ import "../../styles/post-comments.css";
 function CommentsDialog({ post, onClose }) {
     const dialog = useRef(null);
     const heading = useId();
+    const mentionHint = useId();
     const [cursors, setCursors] = useState([]);
     const before = cursors.at(-1);
     const path = post._id + "/comments";
@@ -93,8 +94,9 @@ function CommentsDialog({ post, onClose }) {
         {notice && <p role="status">{notice}</p>}
         {page && <>
             {page.enabled ? <form onSubmit={publish}>
-                <label>Write a comment<textarea rows={2} maxLength={500} value={draft} disabled={busy}
+                <label>Write a comment<textarea aria-describedby={mentionHint} rows={2} maxLength={500} value={draft} disabled={busy}
                     onChange={event => setDraft(event.target.value)} /></label>
+                <small id={mentionHint}>To mention someone who can see this post, type @ followed by their exact username, including capitals.</small>
                 <button className="follow-primary" type="submit" disabled={busy || !draft.trim()}>Post comment</button>
             </form> : <p>Comments are turned off for this post.</p>}
             {page.isOwner && <button type="button" disabled={busy} onClick={turnComments}>

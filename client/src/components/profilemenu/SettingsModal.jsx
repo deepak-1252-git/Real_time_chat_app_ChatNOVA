@@ -128,7 +128,7 @@ function SettingsModal({ onClose }) {
                     <div className="settings-options">
                         <BlockedAccounts />
                         <div className="settings-option">
-                            <div><strong>Message reports</strong><span>Check the status of reports you submitted.</span></div>
+                            <div><strong>Content reports</strong><span>Check the status of reports you submitted.</span></div>
                             <button type="button" ref={reportsButton} className="settings-password-open" aria-haspopup="dialog"
                                 disabled={Boolean(savingKey)} onClick={() => setShowReports(true)}>My reports</button>
                         </div>

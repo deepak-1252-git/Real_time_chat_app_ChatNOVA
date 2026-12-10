@@ -42,7 +42,7 @@ function App() {
         } />
         <Route path="/review" element={
           <AppLoader>
-            <Suspense fallback={<p role="status">Loading message review…</p>}><Review /></Suspense>
+            <Suspense fallback={<p role="status">Loading report review…</p>}><Review /></Suspense>
           </AppLoader>
         } />
 

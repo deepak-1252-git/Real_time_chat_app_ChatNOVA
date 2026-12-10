@@ -34,3 +34,10 @@ body[data-chatnova-theme="dark"] .my-reports {
 .my-report-id code { overflow-wrap: anywhere; font-size: .82rem; user-select: all; }
 .my-reports .my-reports-error { color: var(--error); }
 .my-reports .my-reports-empty { padding: 1rem 0; }
+
+.report-appeal { margin-top: .5rem; }
+.report-appeal form, .report-appeal label { display: grid; gap: .45rem; }
+.report-appeal form { margin-top: .55rem; }
+.report-appeal textarea { width: 100%; box-sizing: border-box; resize: vertical; font: inherit;
+    color: var(--ink); background: var(--paper); border: 1px solid var(--line); border-radius: .5rem; padding: .5rem; }
+.report-appeal form button { justify-self: start; }

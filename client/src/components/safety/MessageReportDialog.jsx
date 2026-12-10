@@ -1,5 +1,6 @@
 import { useEffect, useId, useRef, useState } from "react";
 import { createPortal } from "react-dom";
+import { contentReportReasons } from "./reportSource";
 import { safetyRequest } from "./safetyApi";
 import "../../styles/message-report.css";
 
@@ -57,10 +58,8 @@ export default function ReportDialog({ message, source = "direct", onReport, onC
                 <p>{disclosure} It is scheduled for deletion after 7 days.</p>
                 {children ?? <blockquote>{Array.from(source === "direct" ? message.message : message.text).slice(0, 280).join("")}</blockquote>}
                 <label>Report reason<select value={reason} onChange={e => setReason(e.target.value)}>
-                    <option value="spam">Spam</option>
-                    <option value="harassment">Harassment</option>
-                    <option value="impersonation">Impersonation</option>
-                    <option value="other">Other</option>
+                    {Object.entries(contentReportReasons).map(([value, label]) =>
+                        <option key={value} value={value}>{label}</option>)}
                 </select>
                 </label>
                 <label>Additional details (optional)<textarea rows={3} maxLength={500}

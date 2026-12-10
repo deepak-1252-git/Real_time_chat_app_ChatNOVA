@@ -1,13 +1,13 @@
-import { reportSourceLabel } from "../components/safety/reportSource";
+import { contentReportReasons, reportSourceLabel } from "../components/safety/reportSource";
 import { useCallback, useEffect, useRef, useState } from "react";
 import { Link } from "react-router-dom";
 import { ArrowLeft, LockKeyhole, ShieldCheck } from "lucide-react";
 import { authFetch } from "../auth/webSession";
 import "../styles/review.css";
 
-const reasonLabels = { harassment: "Harassment", spam: "Spam", impersonation: "Impersonation", other: "Other" };
 const decisions = { violation: "Policy violation", no_violation: "No violation", insufficient_context: "Insufficient context" };
-const violationReasons = { spam: "Spam", harassment: "Harassment", impersonation: "Impersonation", other_policy_violation: "Other policy violation" };
+const violationReasons = { spam: "Spam", harassment: "Harassment", threat: contentReportReasons.threat, impersonation: "Impersonation", other_policy_violation: "Other policy violation" };
+const decisionReasonLabels = { ...violationReasons, within_policy: "Within policy", excerpt_inconclusive: "Evidence inconclusive" };
 const dateTime = value => new Date(value).toLocaleString(undefined, { dateStyle: "medium", timeStyle: "short" });
 
 async function request(path, { key, body, signal } = {}) {
@@ -167,7 +167,7 @@ export default function Review() {
                 <Link to="/chat"><ArrowLeft size={18} /> Back to chat</Link>
                 {grant.current && <button type="button" onClick={() => lock()}><LockKeyhole size={16} /> Lock review</button>}
             </header>
-            <div className="review-title"><ShieldCheck aria-hidden="true" /><h1>Message review</h1></div>
+            <div className="review-title"><ShieldCheck aria-hidden="true" /><h1>Report review</h1></div>
             <section className="review-card" aria-labelledby="review-heading">
                 <h2 id="review-heading" tabIndex={-1} ref={heading}>{titles[phase]}</h2>
                 {error && <p className="review-error" role="alert">{error}</p>}
@@ -180,13 +180,14 @@ export default function Review() {
                     <button className="review-primary" disabled={busy || code.length !== 6}>Unlock review</button>
                 </form>}
                 {phase === "empty" && <p>No eligible reports are waiting for you.</p>}
-                {phase === "ready" && <p>Request the oldest eligible report.</p>}
+                {phase === "ready" && <p>Reports of physical threats and cases waiting at least 24 hours come first. The oldest report in each group is assigned first.</p>}
                 {["ready", "empty", "recorded"].includes(phase) &&
                     <button className="review-primary" onClick={next} disabled={busy}>Get next case</button>}
                 {item && <>
                     <dl className="review-meta">
+                        {item.appeal && <div><dt>Review type</dt><dd>Appeal</dd></div>}
                         <div><dt>Source</dt><dd>{reportSourceLabel(item.source)}</dd></div>
-                        <div><dt>Reported for</dt><dd>{reasonLabels[item.reason] || "Other"}</dd></div>
+                        <div><dt>Reported for</dt><dd>{contentReportReasons[item.reason] || "Other"}</dd></div>
                         <div><dt>Received</dt><dd>{dateTime(item.receivedAt)}</dd></div>
                         <div><dt>Assigned until</dt><dd>{dateTime(item.until)}</dd></div>
                     </dl>
@@ -194,6 +195,11 @@ export default function Review() {
                         <button className="review-primary" disabled={busy} onClick={open}>Open evidence</button></>}
                 </>}
                 {evidence && <>
+                    {evidence.appeal && <>
+                        <h3>Reason for appeal</h3><p className="review-note" dir="auto">{evidence.appeal.note}</p>
+                        <h3>Original decision</h3><p>{decisions[evidence.appeal.originalOutcome]}
+                            {decisionReasonLabels[evidence.appeal.originalReason] && " · " + decisionReasonLabels[evidence.appeal.originalReason]}</p>
+                    </>}
                     {evidence.photo && <figure className="review-photo">
                         <img src={evidence.photo} alt={evidence.alt || "Reported photo"} />
                         <figcaption dir="auto">{evidence.alt}</figcaption></figure>}
@@ -216,7 +222,7 @@ export default function Review() {
                                 <option value="" disabled>Select a reason</option>
                                 {Object.entries(violationReasons).map(([key, label]) => <option key={key} value={key}>{label}</option>)}
                             </select></>}
-                        <button className="review-primary" disabled={busy || !reasonCode}>Record decision</button>
+                        <button className="review-primary" disabled={busy || !reasonCode}>{item?.appeal ? "Record appeal decision" : "Record decision"}</button>
                     </form>
                 </>}
                 {busy && <p className="review-time" role="status">Working…</p>}
