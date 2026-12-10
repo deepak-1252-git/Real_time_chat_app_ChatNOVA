@@ -92,7 +92,7 @@ router.get("/message-receipts", async (req, res) => {
     // Seven days of retention can overlap eight UTC quota buckets, each with five reports.
     const rows = await MessageReport.find({ reporter: req.user.userId, expiresAt: { $gt: now } })
         .sort({ createdAt: -1, _id: -1 }).limit(40)
-        .select("_id group comment reportedPost reportedStory createdAt expiresAt reason reviewState leaseUntil outcome decidedAt").lean();
+        .select("_id group comment reportedPost reportedStory createdAt expiresAt reason reviewState leaseUntil outcome decidedAt appeal.submittedAt appeal.outcome appeal.decidedAt").lean();
     const receipts = rows.map(row => {
         const receipt = { receipt: row._id, source: MessageReport.sourceType(row), reason: row.reason,
             submittedAt: row.createdAt, expiresAt: row.expiresAt, status: "received" };
@@ -103,9 +103,45 @@ router.get("/message-receipts", async (req, res) => {
         } else if (row.reviewState === "assigned" && row.leaseUntil > now) {
             receipt.status = "in_review";
         }
+        if (row.appeal?.submittedAt) {
+            const status = receipt.status;
+            receipt.appeal = { submittedAt: row.appeal.submittedAt, originalOutcome: row.appeal.outcome,
+                originalReviewedAt: row.appeal.decidedAt, status };
+            // Keep the completed decision visible to clients that predate appeals.
+            if (status !== "reviewed") {
+                receipt.status = "reviewed";
+                receipt.outcome = row.appeal.outcome;
+                receipt.reviewedAt = row.appeal.decidedAt;
+            }
+        }
         return receipt;
     });
     res.json({ receipts, asOf: now });
+});
+
+router.post("/message-receipts/:receipt/appeal", async (req, res) => {
+    const unavailable = () => res.status(404).json({ message: "Report decision unavailable." });
+    if (!validId(req.params.receipt)) return unavailable();
+    const input = req.body?.note;
+    if (typeof input !== "string" || !input.trim() || input.length > 500) {
+        return res.status(400).json({ message: "Explain your appeal in 1–500 characters." });
+    }
+    const note = input.trim(), now = new Date();
+    const owned = { _id: req.params.receipt, reporter: req.user.userId };
+    // Save the original decision and release its lease in the same write that reopens the case.
+    const updated = await MessageReport.updateOne({ ...owned, expiresAt: { $gt: now }, reviewState: "closed",
+        reviewer: { $type: "objectId" }, outcome: { $in: ["violation", "no_violation", "insufficient_context"] },
+        decidedAt: { $type: "date" }, appeal: { $exists: false } }, [
+        { $set: { reviewState: "queued", appeal: { submittedAt: now, note: { $literal: note },
+            outcome: "$outcome", reasonCode: "$decisionReason", reviewer: "$reviewer",
+            decidedAt: "$decidedAt", leaseId: "$leaseId" } } },
+        { $unset: ["reviewer", "leaseId", "leaseUntil", "outcome", "decisionReason", "decidedAt"] }
+    ], { updatePipeline: true });
+    if (updated.modifiedCount) return res.sendStatus(204);
+    const prior = await MessageReport.findOne({ ...owned, expiresAt: { $gt: new Date() } }).select("appeal.note").lean();
+    if (!prior?.appeal) return unavailable();
+    return prior.appeal.note === note ? res.sendStatus(204) :
+        res.status(409).json({ message: "An appeal has already been submitted for this decision." });
 });
 
 router.post("/messages/:messageId/reports", require("./messageReport"));

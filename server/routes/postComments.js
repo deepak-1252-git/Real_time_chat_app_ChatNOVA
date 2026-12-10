@@ -4,6 +4,7 @@ const Post = require("../models/Post");
 const Comment = require("../models/PostComment");
 const Connection = require("../models/Connection");
 const User = require("../models/userModel");
+const { mentionRecipients } = require("../services/commentMentions");
 const { isId, readablePost } = require("../services/postAccess");
 const { encodeCursor, decodeCursor } = require("../services/historyCursor");
 const { submitMessageReport } = require("../services/messageReport");
@@ -15,7 +16,7 @@ const keyPattern = /^[a-f0-9]{8}-[a-f0-9]{4}-4[a-f0-9]{3}-[89ab][a-f0-9]{3}-[a-f
 const pageSize = 10;
 
 router.use(async (req, res, next) => {
-    req.post = await readablePost(req.user.userId, req.params.id, "author commentsEnabled");
+    req.post = await readablePost(req.user.userId, req.params.id, "author audience commentsEnabled");
     if (!req.post) return unavailable(res);
     next();
 });
@@ -77,11 +78,13 @@ router.post("/", async (req, res) => {
     if (req.post.commentsEnabled === false) return closed(res);
     const minute = Math.floor(Date.now() / 60000);
     const used = new Set(await Comment.distinct("slot", { sender, minute }));
+    const recipients = await mentionRecipients(body, sender, req.post);
     for (let slot = 0; slot < 8; slot++) {
         if (used.has(slot)) continue;
         let row;
         try {
-            row = await Comment.create({ ...key, postOwner: req.post.author, text: body, minute, slot });
+            row = await Comment.create({ ...key, postOwner: req.post.author, text: body, minute, slot,
+                ...(recipients.length && { mentionRecipients: recipients }) });
         } catch (err) {
             if (err.code !== 11000) throw err;
             const raced = await prior();
@@ -89,10 +92,18 @@ router.post("/", async (req, res) => {
             if (!err.keyPattern?.slot) throw err;
             continue;
         }
-        const [post, active] = await Promise.all([readablePost(sender, req.params.id, "commentsEnabled"), User.exists({ _id: sender })]);
+        const [post, accounts] = await Promise.all([
+            readablePost(sender, req.params.id, "commentsEnabled"),
+            User.distinct("_id", { _id: { $in: [sender, ...recipients] } })
+        ]);
+        const active = accounts.some(id => id.equals(sender));
         if (!post || !active || post.commentsEnabled === false) {
             await Comment.deleteOne({ _id: row._id });
             return post && active ? closed(res) : unavailable(res);
+        }
+        // Account cleanup may have finished between resolving the handles and inserting the comment.
+        if (accounts.length < recipients.length + 1) {
+            await Comment.updateOne({ _id: row._id }, { $pull: { mentionRecipients: { $nin: accounts } } });
         }
         return res.status(201).json({ id: row._id });
     }
@@ -106,7 +117,7 @@ router.delete("/:commentId", async (req, res) => {
     const filter = { _id: req.params.commentId, post: req.post._id };
     if (String(req.post.author) !== String(req.user.userId)) filter.sender = req.user.userId;
     // Keep the retry key so a late send cannot recreate a removed comment.
-    const result = await Comment.updateOne(filter, { $set: { deleted: true }, $unset: { text: 1 } });
+    const result = await Comment.updateOne(filter, { $set: { deleted: true }, $unset: { text: 1, mentionRecipients: 1 } });
     return result.matchedCount ? res.sendStatus(204) : unavailable(res);
 });
 

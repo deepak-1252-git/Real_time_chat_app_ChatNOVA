@@ -6,21 +6,22 @@ const { unlock, lock, verified } = require("../services/reviewAccess");
 
 const router = express.Router();
 const leaseMs = 5 * 60000;
-const summaryFields = "_id group comment reportedPost reportedStory reason createdAt expiresAt leaseUntil leaseId";
+const oneDayMs = 24 * 60 * 60000;
+const summaryFields = "_id group comment reportedPost reportedStory reason createdAt expiresAt leaseUntil leaseId appeal.submittedAt";
 const decisionReasons = new Map([
-    ["violation", ["spam", "harassment", "impersonation", "other_policy_violation"]],
+    ["violation", ["spam", "harassment", "threat", "impersonation", "other_policy_violation"]],
     ["no_violation", ["within_policy"]],
     ["insufficient_context", ["excerpt_inconclusive"]]
 ]);
 const validId = value => typeof value === "string" && /^[a-f0-9]{24}$/.test(value);
 const unavailable = res => res.status(404).json({ message: "Case unavailable. Return to the queue." });
 const active = (actor, now) => ({ reviewer: actor, reviewState: "assigned",
-    expiresAt: { $gt: now }, leaseUntil: { $gt: now }, reporter: { $ne: actor }, target: { $ne: actor } });
+    expiresAt: { $gt: now }, leaseUntil: { $gt: now }, reporter: { $ne: actor }, target: { $ne: actor }, "appeal.reviewer": { $ne: actor } });
 
 function summary(row) {
     if (!row) return null;
     return { id: row._id, source: Report.sourceType(row), reason: row.reason,
-        receivedAt: row.createdAt, lease: row.leaseId, until: new Date(Math.min(+row.leaseUntil, +row.expiresAt)) };
+        ...(row.appeal?.submittedAt && { appeal: true }), receivedAt: row.createdAt, lease: row.leaseId, until: new Date(Math.min(+row.leaseUntil, +row.expiresAt)) };
 }
 
 router.use((_req, res, next) => { res.set("Cache-Control", "private, no-store"); next(); }, protect, (req, res, next) => {
@@ -45,13 +46,19 @@ router.post("/next", async (req, res) => {
         { $set: { reviewState: "queued" }, $unset: { reviewer: 1, leaseUntil: 1, leaseId: 1 } });
 
     const lease = new mongoose.Types.ObjectId(), until = new Date(+now + leaseMs);
+    // Both passes claim atomically and share the same assignment and privacy checks.
+    const eligible = { expiresAt: { $gt: now }, reporter: { $ne: actor }, target: { $ne: actor }, "appeal.reviewer": { $ne: actor },
+        $or: [{ reviewState: null }, { reviewState: "queued" }, { reviewState: "assigned", leaseUntil: { $lte: now } }] };
+    const priority = { $or: [{ reason: "threat" }, { createdAt: { $lte: new Date(+now - oneDayMs) } }] };
+    function claim(filter) {
+        return Report.findOneAndUpdate(filter, {
+            $set: { reviewState: "assigned", reviewer: actor, leaseId: lease, leaseUntil: until },
+            $push: { reviewLog: { _id: lease, reviewer: actor, assignedAt: now, until, opens: 0 } }
+        }, { sort: { createdAt: 1, _id: 1 }, returnDocument: "after" }).select(summaryFields).lean();
+    }
     let row;
     try {
-        row = await Report.findOneAndUpdate({ expiresAt: { $gt: now }, reporter: { $ne: actor }, target: { $ne: actor },
-            $or: [{ reviewState: null }, { reviewState: "queued" }, { reviewState: "assigned", leaseUntil: { $lte: now } }] },
-        { $set: { reviewState: "assigned", reviewer: actor, leaseId: lease, leaseUntil: until },
-            $push: { reviewLog: { _id: lease, reviewer: actor, assignedAt: now, until, opens: 0 } } },
-        { sort: { createdAt: 1, _id: 1 }, returnDocument: "after" }).select(summaryFields).lean();
+        row = await claim({ $and: [eligible, priority] }) || await claim(eligible);
     } catch (err) {
         if (err.code !== 11000 || !err.keyPattern?.reviewer) throw err;
     }
@@ -64,12 +71,15 @@ router.post("/:id/open", async (req, res) => {
     if (!validId(id) || !validId(lease)) return unavailable(res);
     const row = await Report.findOneAndUpdate({ _id: id, ...active(req.user.userId, now), leaseId: lease,
         "reviewLog._id": lease }, { $inc: { "reviewLog.$.opens": 1 }, $set: { "reviewLog.$.lastOpenedAt": now } },
-    { returnDocument: "after" }).select("excerpt details sentAt photoAlt +photoEvidence");
+    { returnDocument: "after" }).select("excerpt details sentAt photoAlt +photoEvidence appeal.note appeal.outcome appeal.reasonCode");
     if (!row) return unavailable(res);
     const evidence = { excerpt: row.excerpt, details: row.details, sentAt: row.sentAt };
     if (row.photoEvidence) {
         evidence.photo = "data:image/jpeg;base64," + row.photoEvidence.toString("base64");
         evidence.alt = row.photoAlt;
+    }
+    if (row.appeal?.outcome) {
+        evidence.appeal = { note: row.appeal.note, originalOutcome: row.appeal.outcome, originalReason: row.appeal.reasonCode };
     }
     res.json(evidence);
 });
@@ -87,11 +97,15 @@ router.post("/:id/decision", async (req, res) => {
     { returnDocument: "after" }).select("outcome decisionReason decidedAt").lean();
     if (row) return res.json({ outcome: row.outcome, reasonCode: row.decisionReason, decidedAt: row.decidedAt });
 
-    const prior = await Report.findOne({ _id: id, reviewer, leaseId: lease, reviewState: "closed",
-        expiresAt: { $gt: now } }).select("outcome decisionReason decidedAt").lean();
+    // An initial decision retry can arrive after the reporter has already appealed.
+    const prior = await Report.findOne({ _id: id, expiresAt: { $gt: new Date() }, $or: [
+        { reviewer, leaseId: lease, reviewState: "closed" }, { "appeal.reviewer": reviewer, "appeal.leaseId": lease }
+    ] }).select("outcome decisionReason decidedAt appeal.leaseId appeal.outcome appeal.reasonCode appeal.decidedAt").lean();
     if (!prior) return unavailable(res);
-    if (prior.outcome !== outcome || prior.decisionReason !== reasonCode) return res.status(409).json({ message: "A different decision was already recorded." });
-    res.json({ outcome: prior.outcome, reasonCode: prior.decisionReason, decidedAt: prior.decidedAt });
+    const saved = String(prior.appeal?.leaseId) === lease ? prior.appeal :
+        { outcome: prior.outcome, reasonCode: prior.decisionReason, decidedAt: prior.decidedAt };
+    if (saved.outcome !== outcome || saved.reasonCode !== reasonCode) return res.status(409).json({ message: "A different decision was already recorded." });
+    res.json({ outcome: saved.outcome, reasonCode: saved.reasonCode, decidedAt: saved.decidedAt });
 });
 router.use((err, _req, res, next) => {
     if (res.headersSent) return next(err);

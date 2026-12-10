@@ -12,6 +12,7 @@ const { isId } = require("../services/postAccess");
 
 const router = express.Router();
 const pageSize = 12;
+const detailSize = 5;
 const month = 30 * 86400000;
 const unavailable = res => res.status(404).json({ message: "Activity unavailable." });
 const byTime = { createdAt: -1, _id: -1 };
@@ -40,55 +41,89 @@ function incoming(owner, hidden, peer, until) {
     ];
 }
 
-function commentActivity(owner, hidden, postId, until) {
-    const match = { postOwner: owner, deleted: false, sender: { $nin: hidden },
+// A mention identifies its original recipient. Each read checks the post audience
+// and all three relationships again, including blocks between the author and commenter.
+function visibleMentionSources(viewer, hidden) {
+    const sender = { $toString: "$sender" }, author = { $toString: "$postOwner" };
+    return [
+        { $match: { postOwner: { $nin: hidden.filter(id => !id.equals(viewer)) } } },
+        { $lookup: { from: Post.collection.name, localField: "post", foreignField: "_id",
+            let: { owner: "$postOwner" }, pipeline: [
+                { $match: { deleted: false, $expr: { $eq: ["$author", "$$owner"] } } },
+                { $project: { audience: 1 } }
+            ], as: "source" } }, { $unwind: "$source" },
+        { $lookup: { from: User.collection.name, localField: "postOwner", foreignField: "_id",
+            pipeline: [{ $project: { _id: 1 } }], as: "author" } },
+        { $match: { "author.0": { $exists: true } } },
+        { $lookup: { from: Follow.collection.name, localField: "postOwner", foreignField: "target",
+            pipeline: [{ $match: { follower: viewer, status: "approved" } }, { $project: { _id: 1 } }], as: "follows" } },
+        { $match: { $or: [{ postOwner: viewer }, { "source.audience": "followers", "follows.0": { $exists: true } }] } },
+        { $set: { pair: { $cond: [{ $lt: [sender, author] }, { $concat: [sender, "_", author] },
+            { $concat: [author, "_", sender] }] } } },
+        { $lookup: { from: Connection.collection.name, localField: "pair", foreignField: "pairKey",
+            pipeline: [{ $match: { status: "blocked" } }, { $project: { _id: 1 } }], as: "sourceBlock" } },
+        { $match: { "sourceBlock.0": { $exists: false } } }
+    ];
+}
+
+function commentActivity(owner, hidden, postId, until, mentions, detailCursor) {
+    const match = { [mentions ? "mentionRecipients" : "postOwner"]: owner, deleted: false, sender: { $nin: hidden },
         createdAt: { $gt: new Date(Date.now() - month), $lte: until } };
     if (postId) match.post = postId;
-    const source = [{ $match: match }, ...person("sender")];
+    if (detailCursor) Object.assign(match, olderThan(detailCursor));
+    const source = [{ $match: match }];
+    if (mentions) source.push(...visibleMentionSources(owner, hidden));
+    source.push(...person("sender"));
     // Lists contain counts and dates. Only an explicit detail read selects comment text.
     if (!postId) source.push({ $group: { _id: "$post", count: { $sum: 1 }, createdAt: { $max: "$createdAt" } } });
-    else source.push({ $sort: byTime }, { $limit: 5 });
-    return [...source,
+    else source.push({ $sort: byTime }, { $limit: mentions ? detailSize + 1 : detailSize });
+    if (!mentions) source.push(
         { $lookup: { from: Post.collection.name, localField: postId ? "post" : "_id", foreignField: "_id",
             pipeline: [{ $match: { author: owner, deleted: false } }, { $project: { _id: 1 } }], as: "source" } },
-        { $unwind: "$source" },
-        { $project: postId ? { text: 1, createdAt: 1, username: "$person.username" } : { count: 1, createdAt: 1 } }
-    ];
+        { $unwind: "$source" }
+    );
+    source.push({ $project: postId ? { text: 1, createdAt: 1, username: "$person.username" } : { count: 1, createdAt: 1 } });
+    return source;
+}
+
+function olderThan(cursor) {
+    return { $or: [{ createdAt: { $lt: cursor.createdAt } },
+        { createdAt: cursor.createdAt, _id: { $lt: new Types.ObjectId(cursor.id) } }] };
 }
 
 router.get(["/:view", "/:view/:id"], async (req, res) => {
     const { view, id } = req.params;
-    if (!["requests", "comments"].includes(view) || (id && !isId(id))) return unavailable(res);
+    if (!["requests", "comments", "mentions"].includes(view) || (id && !isId(id))) return unavailable(res);
     const owner = new Types.ObjectId(req.user.userId);
     const selected = id ? new Types.ObjectId(id) : null;
-    const scope = "activity/" + view, now = new Date();
+    const scope = "activity/" + view + (selected ? "/" + selected : ""), now = new Date();
     let until = now, cursor;
     // Bind each older page to the same recipient, view and upper time boundary.
     if (req.query.before !== undefined) {
         const parts = typeof req.query.before === "string" ? req.query.before.split("~") : [];
         const anchor = parts.length === 2 && decodeCursor(parts[0], owner, scope);
         cursor = anchor && decodeCursor(parts[1], owner, scope + "/" + parts[0]);
-        if (id || !cursor) return res.status(400).json({ message: "Invalid activity page." });
+        if ((id && view !== "mentions") || !cursor) return res.status(400).json({ message: "Invalid activity page." });
         until = anchor.createdAt;
     }
     const [blocked, muted] = await Promise.all([Connection.hiddenUserIds(owner), Mute.distinct("actor", { recipient: owner })]);
     const hidden = [...blocked, ...muted];
     const requests = view === "requests";
     if (requests && selected && hidden.some(actor => actor.equals(selected))) return unavailable(res);
-    const pipeline = requests ? incoming(owner, hidden, selected, until) : commentActivity(owner, hidden, selected, until);
+    const pipeline = requests ? incoming(owner, hidden, selected, until) : commentActivity(owner, hidden, selected, until, view === "mentions", selected && cursor);
     const model = requests ? Follow : Comment;
-    if (selected) {
-        const rows = await model.aggregate(pipeline);
-        if (!rows.length) return unavailable(res);
-        return res.json(requests ? rows[0] : { postId: selected, comments: rows });
+    if (!selected) {
+        if (cursor) pipeline.push({ $match: olderThan(cursor) });
+        pipeline.push({ $sort: byTime }, { $limit: pageSize + 1 });
     }
-    if (cursor) pipeline.push({ $match: { $or: [{ createdAt: { $lt: cursor.createdAt } },
-        { createdAt: cursor.createdAt, _id: { $lt: new Types.ObjectId(cursor.id) } }] } });
-    pipeline.push({ $sort: byTime }, { $limit: pageSize + 1 });
     const rows = await model.aggregate(pipeline);
-    const items = rows.slice(0, pageSize);
+    if (selected && !rows.length) return unavailable(res);
+    if (selected && requests) return res.json(rows[0]);
+    const limit = selected ? detailSize : pageSize;
+    const items = rows.slice(0, limit);
     const anchor = encodeCursor({ createdAt: until, _id: owner }, owner, scope);
-    const next = rows.length > pageSize ? anchor + "~" + encodeCursor(items.at(-1), owner, scope + "/" + anchor) : null;
+    const next = rows.length > limit ? anchor + "~" + encodeCursor(items.at(-1), owner, scope + "/" + anchor) : null;
+    if (selected) return res.json({ postId: selected, comments: items, ...(view === "mentions" && { next }) });
     res.json({ items, next });
 });
 router.use((error, _req, res, next) => {

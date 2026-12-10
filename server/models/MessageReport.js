@@ -12,6 +12,10 @@ const schema = new mongoose.Schema({
     outcome: { type: String, enum: ["violation", "no_violation", "insufficient_context"] },
     decisionReason: String,
     decidedAt: Date,
+    appeal: new mongoose.Schema({
+        submittedAt: Date, note: { type: String, maxlength: 500 },
+        reviewer: id, leaseId: id, outcome: String, reasonCode: String, decidedAt: Date
+    }, { _id: false }),
     reviewLog: { type: [new mongoose.Schema({
         reviewer: id, assignedAt: Date, until: Date, opens: Number, lastOpenedAt: Date
     })], default: undefined, select: false },
@@ -46,6 +50,7 @@ schema.index({ target: 1 });
 schema.index({ reporter: 1, createdAt: -1, _id: -1 });
 schema.index({ reviewer: 1 }, { name: "one_assigned_case", unique: true, partialFilterExpression: { reviewState: "assigned" } });
 schema.index({ reviewState: 1, createdAt: 1, _id: 1 });
+schema.index({ reason: 1, reviewState: 1, createdAt: 1, _id: 1 }, { partialFilterExpression: { reason: "threat" } });
 schema.statics.sourceType = function (row) {
     if (row.reportedStory) return "story";
     if (row.reportedPost) return "post";

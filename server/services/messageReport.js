@@ -10,7 +10,7 @@ async function submitMessageReport(req, res, readEvidence, kind = "message") {
     const unavailable = res => res.status(404).json({ message: "This " + kind + " is unavailable." });
     const reporter = req.user.userId;
     const { reason, details = "" } = req.body || {};
-    if (!["spam", "harassment", "impersonation", "other"].includes(reason) ||
+    if (!["spam", "harassment", "threat", "impersonation", "other"].includes(reason) ||
         typeof details !== "string" || details.length > 500) {
         return res.status(400).json({ message: "Select a reason and use up to 500 characters." });
     }

@@ -403,6 +403,7 @@ const deleteMyAccount = async (req, res) => {
         await require("../models/Story").deleteMany({ author: user._id });
         await require("../models/Post").deleteMany({ author: user._id });
         await require("../models/PostComment").deleteMany({ $or: [{ postOwner: user._id }, { sender: user._id }] });
+        await require("../models/PostComment").updateMany({ mentionRecipients: user._id }, { $pull: { mentionRecipients: user._id } });
         await require("../models/PostSave").deleteMany({ $or: [{ author: user._id }, { viewer: user._id }] });
         await require("../models/PostLike").deleteMany({ $or: [{ author: user._id }, { actor: user._id }] });
         await require("../models/Follow").deleteMany({ $or: [{ follower: user._id }, { target: user._id }] });
