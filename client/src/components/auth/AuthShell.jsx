@@ -32,9 +32,11 @@ export function NovaWord() {
 export function AuthNav({ back = "/" }) {
     return (
         <div className="auth-nav">
-            <Link to={back}>
-                <ArrowLeft size={16} /> Back
-            </Link>
+            {back && (
+                <Link to={back}>
+                    <ArrowLeft size={16} /> Back
+                </Link>
+            )}
             <span>
                 <i /> ChatNOVA
             </span>
