@@ -25,7 +25,10 @@ router.post("/start", async (req, res) => {
     res.status(202).json(accepted);
 });
 router.post("/confirm", async (req, res) => {
-    const { token, username, password } = req.body;
+    const { token, username, password, bio = "" } = req.body;
+    if (typeof bio !== "string" || bio.length > 120) {
+        return res.status(400).json({ message: "Use a chat bio of up to 120 characters." });
+    }
     if (typeof username !== "string" || !/^[a-zA-Z0-9_]{3,20}$/.test(username) ||
         typeof password !== "string" || password.length < 8 || Buffer.byteLength(password) > 72) {
         return res.status(400).json({ message: "Use a 3–20 character username and a password of at least 8 characters, up to 72 bytes." });
@@ -40,7 +43,7 @@ router.post("/confirm", async (req, res) => {
     const used = await Ticket.findOneAndDelete({ ...selector, expiresAt: { $gt: new Date() } });
     if (!used) return invalid();
     try {
-        await User.create({ username, email: used._id, password: hashed, emailVerifiedAt: new Date() });
+        await User.create({ username, email: used._id, password: hashed, bio: bio.trim(), emailVerifiedAt: new Date() });
     } catch (err) {
         if (err.code === 11000) return res.status(409).json({ message: "Account details already in use. Sign in or request another link." });
         return res.status(503).json({ message: "Account creation could not be confirmed. Try signing in or request another link." });

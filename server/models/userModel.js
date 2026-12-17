@@ -17,6 +17,7 @@ const userSchema = new mongoose.Schema(
         },
 
         emailVerifiedAt: Date,
+        googleSubject: { type: String, select: false },
         socialProfile: {
             type: new mongoose.Schema({
                 intro: { type: String, maxlength: 240 },

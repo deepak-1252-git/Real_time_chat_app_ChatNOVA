@@ -13,6 +13,9 @@ router.post("/login", loginUser);
 const { webOrigin, refresh, logout } = require("../controllers/webAuthController");
 router.use("/web", webOrigin);
 router.post("/web/login", loginWebUser);
+const google = require("../controllers/googleWebLogin");
+router.post("/web/google/begin", google.begin);
+router.post("/web/google", google.finish);
 router.post("/web/refresh", refresh);
 router.post("/web/logout", logout);
 
