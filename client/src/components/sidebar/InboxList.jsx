@@ -17,7 +17,7 @@ export default function InboxList({ users, selectedUser, onSelectUser, lastMessa
                 onClick={() => onSelectUser(id)}>
                 <Avatar src={person.profilePicture} name={person.username} size={46} className="user-avatar" isOnline={person.status === "online"} />
                 <span className="inbox-copy"><strong>{person.username}</strong><span>{typingUsers[id] ? "Typing…" :
-                    pendingSends.some(item => item.receiverId === id) ? "Pending send" : drafts[id] ? "Draft · " + drafts[id] : latest?.message || "Start a conversation"}</span></span>
+                    pendingSends.some(item => item.receiverId === id) ? "Pending send" : drafts[id] ? "Draft · " + drafts[id] : (latest?.photo ? "Photo" : latest?.voiceMs ? "Voice note" : latest?.message || "Start a conversation")}</span></span>
                 <span className="inbox-meta">{latest && <time dateTime={latest.createdAt}>{time.format(new Date(latest.createdAt))}</time>}
                     {unread > 0 && <span className="inbox-count" aria-label={unread + " unread messages"}>{unread > 99 ? "99+" : unread}</span>}
                 </span>

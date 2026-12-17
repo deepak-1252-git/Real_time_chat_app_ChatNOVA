@@ -1,3 +1,4 @@
+import { Mic, MicOff, PhoneOff, Video, VideoOff } from "lucide-react";
 function VideoCall({
     localVideoRef,
     remoteVideoRef,
@@ -16,7 +17,7 @@ function VideoCall({
 
                 <video
                     ref={remoteVideoRef}
-                    className="remote-video"
+                    className="remote-video" muted
                     autoPlay
                     playsInline
                 />
@@ -40,7 +41,7 @@ function VideoCall({
 
                 {isCameraOff && (
                     <div className="camera-off">
-                        📹
+                        <VideoOff/>
                     </div>
                 )}
 
@@ -54,7 +55,7 @@ function VideoCall({
                     aria-label={isMuted ? "Unmute" : "Mute"} onClick={onMute}
                     className="call-control-button"
                 >
-                    {isMuted ? "🔊" : "🔇"}
+                    {isMuted ? <MicOff/> : <Mic/>}
                 </button>
 
 
@@ -63,7 +64,7 @@ function VideoCall({
                     aria-label={isCameraOff ? "Turn camera on" : "Turn camera off"} onClick={onCamera}
                     className="call-control-button"
                 >
-                    {isCameraOff ? "📹" : "📷"}
+                    {isCameraOff ? <VideoOff/> : <Video/>}
                 </button>
 
 
@@ -72,7 +73,7 @@ function VideoCall({
                     aria-label="End call" onClick={onEndCall}
                     className="end-call-button"
                 >
-                    📞
+                    <PhoneOff/>
                 </button>
 
             </div>

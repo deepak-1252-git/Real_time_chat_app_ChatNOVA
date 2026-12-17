@@ -1,7 +1,8 @@
 import { useEffect, useState } from "react";
 import { Link, useLocation } from "react-router-dom";
-import { Mail, MailCheck } from "lucide-react";
-import "../styles/signup.css";
+import { Eye, EyeOff } from "lucide-react";
+import AuthShell, { AuthNav } from "../components/auth/AuthShell";
+
 
 async function signup(action, body) {
     const response = await fetch((import.meta.env.VITE_API_URL || "") + "/api/auth/signup/" + action, {
@@ -15,6 +16,8 @@ export default function Register({ confirm = false }) {
     const { hash } = useLocation();
     const [link] = useState(() => new URLSearchParams(hash.slice(1)));
     const [email, setEmail] = useState(confirm ? link.get("email") || "" : "");
+    const [password, setPassword] = useState("");
+    const [showPassword, setShowPassword] = useState(false);
     const [sent, setSent] = useState(false);
     const [complete, setComplete] = useState(false);
     const [busy, setBusy] = useState(false);
@@ -42,7 +45,7 @@ export default function Register({ confirm = false }) {
         setBusy(true);
         try {
             if (confirm) {
-                await signup("confirm", { token: link.get("token"), email, username: fields.get("username"), password: fields.get("password") });
+                await signup("confirm", { token: link.get("token"), email, username: fields.get("username"), password: fields.get("password"), bio: fields.get("bio") });
                 setComplete(true);
             } else {
                 await signup("start", { email });
@@ -52,17 +55,12 @@ export default function Register({ confirm = false }) {
         finally { setBusy(false); }
     }
 
-    const Icon = sent || complete ? MailCheck : Mail;
     const title = complete ? "Email verified" : invalidLink ? "Open your email link" :
         confirm ? "Finish your account" : sent ? "Check your inbox" : "Create your account";
         
-    return <main className="signup-page">
-        <section className="signup-card" aria-labelledby="signup-title">
-            <div className="signup-brand">
-                <img src="/favicon.jpg" width="28" height="28" alt="" />ChatNOVA</div>
-            <div className="signup-icon">
-                <Icon aria-hidden="true" size={28} />
-            </div>
+    return <AuthShell>
+        <section className="auth-pane" aria-labelledby="signup-title">
+            <AuthNav back="/login"/>
             <h1 id="signup-title">{title}</h1>
             <p aria-live="polite">
                 {complete ? "Your account is ready. Sign in to start chatting." :
@@ -79,9 +77,15 @@ export default function Register({ confirm = false }) {
                     {confirm && <>
                         <label>Username<input name="username" required autoComplete="username" pattern="[A-Za-z0-9_]{3,20}"
                             title="3–20 letters, digits or underscores" /></label>
-                        <label>Password<input type="password" name="password" required minLength={8} autoComplete="new-password" /></label>
+                        <div><label htmlFor="signup-password">Password</label><div className="signup-password-field">
+                            <input id="signup-password" type={showPassword ? "text" : "password"} name="password" required minLength={8}
+                                autoComplete="new-password" value={password} onChange={e => setPassword(e.target.value)}/>
+                            <button type="button" aria-label={showPassword ? "Hide password" : "Show password"} onClick={() => setShowPassword(!showPassword)}>
+                                {showPassword ? <EyeOff size={16}/> : <Eye size={16}/>}</button>
+                        </div>{password && <small className="password-hint">{password.length < 8 ? "Use at least 8 characters." : "Minimum length reached."}</small>}</div>
                         <label>Confirm password<input type="password" name="repeat" required autoComplete="new-password" /></label>
-                        <label className="signup-consent"><input type="checkbox" required />I agree to the Terms &amp; Conditions.</label>
+                        <label>Short bio (optional)<input name="bio" maxLength={120} placeholder="A little about you"/></label>
+                        <label className="check-row"><input type="checkbox" required />I agree to the Terms &amp; Conditions.</label>
                     </>}
                     {error && <div role="alert">{error}</div>}
                     <button disabled={busy || remaining > 0}>{busy ? "Please wait…" : confirm ? "Verify and create account" :
@@ -91,5 +95,5 @@ export default function Register({ confirm = false }) {
             {confirm && !complete && <Link to="/register">Request a new link</Link>}
             <Link to="/login">{complete ? "Continue to sign in" : "Back to sign in"}</Link>
         </section>
-    </main>;
+    </AuthShell>;
 }

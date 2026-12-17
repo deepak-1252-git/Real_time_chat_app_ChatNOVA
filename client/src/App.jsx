@@ -10,11 +10,15 @@ const Stories = lazy(() => import("./pages/Stories"));
 const LinkedPost = lazy(() => import("./pages/LinkedPost"));
 const Review = lazy(() => import("./pages/Review"));
 
+const Welcome = lazy(() => import("./pages/Welcome"));
+const Preview = lazy(() => import("./pages/Preview"));
+
 function App() {
   return (
     <BrowserRouter>
       <Routes>
-        {/* Public Routes */}
+        <Route path="/" element={<Suspense fallback={null}><Welcome /></Suspense>} />
+        <Route path="/preview" element={<Suspense fallback={null}><Preview /></Suspense>} />
         <Route path="/login" element={<Login />} />
         <Route path="/forgot-password" element={<Recovery key="request" />} />
         <Route path="/reset-password" element={<Recovery key="reset" confirm />} />

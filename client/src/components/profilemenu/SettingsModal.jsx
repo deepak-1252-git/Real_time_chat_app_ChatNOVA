@@ -23,7 +23,7 @@ function applyTheme(theme) {
     window.dispatchEvent(new CustomEvent("chatnova:theme-changed", { detail: { theme } }));
 }
 
-function SettingsModal({ onClose }) {
+function SettingsModal({ onClose, onOpen, canReview }) {
     const [settings, setSettings] = useState(DEFAULT_SETTINGS);
     const [loading, setLoading] = useState(true);
     const [savingKey, setSavingKey] = useState("");
@@ -126,6 +126,9 @@ function SettingsModal({ onClose }) {
 
                 {loading ? <p className="profile-modal-message">Loading settings...</p> : (
                     <div className="settings-options">
+                        <div className="profile-shortcuts"><button onClick={e => onOpen("activity", e.currentTarget)}>Activity</button>
+                            {canReview && <button onClick={e => onOpen("review", e.currentTarget)}>Report review</button>}
+                        </div>
                         <BlockedAccounts />
                         <div className="settings-option">
                             <div><strong>Content reports</strong><span>Check the status of reports you submitted.</span></div>
@@ -137,7 +140,7 @@ function SettingsModal({ onClose }) {
                             <button
                                 type="button"
                                 role="switch"
-                                aria-checked={settings.theme}
+                                aria-checked={settings.theme === "dark"}
                                 aria-label="Toggle dark mode"
                                 className={`settings-switch ${settings.theme === "dark" ? "is-on" : ""}`}
                                 disabled={Boolean(savingKey)}

@@ -1,5 +1,5 @@
 import { useEffect, useState } from "react";
-import { UserRound } from "lucide-react";
+
 
 function Avatar({
     src,
@@ -17,6 +17,10 @@ function Avatar({
 
     const showImage = typeof src === "string" && src.trim() !== "" && !imageFailed;
 
+    const words = (name || "User").trim().split(/\s+/u);
+    const initials = (words.length > 1 ? words[0][0] + words.at(-1)[0] : words[0].slice(0, 2)).toUpperCase();
+    const colors = [["#059669","#0f766e"],["#2563eb","#4338ca"],["#9333ea","#6d28d9"],["#c2410c","#a16207"]];
+    const palette = colors[Array.from(name || "User").reduce((n, char) => n + char.codePointAt(0), 0) % colors.length];
     return (
         <div
             className={`avatar-root ${className}`.trim()}
@@ -33,8 +37,8 @@ function Avatar({
                     onError={() => setImageFailed(true)}
                 />
             ) : (
-                <span className="avatar-fallback" aria-hidden="true">
-                    <UserRound size={size * 0.55} />
+                <span className="avatar-fallback" aria-hidden="true" style={{ background: "linear-gradient(135deg," + palette.join(",") + ")", fontSize: Math.max(12, size * .32) }}>
+                    {initials}
                 </span>
             )}
             <span

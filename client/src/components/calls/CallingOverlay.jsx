@@ -1,3 +1,4 @@
+import { PhoneOff } from "lucide-react";
 import Avatar from "../globalcomp/Avatar";
 
 function CallingOverlay({
@@ -35,10 +36,10 @@ function CallingOverlay({
 
                 <button
                     type="button"
-                    className="reject-call-button"
+                    className="reject-call-button" aria-label="End call"
                     onClick={onEndCall}
                 >
-                    📞 End Call
+                    <PhoneOff size={20}/>
                 </button>
 
             </div>

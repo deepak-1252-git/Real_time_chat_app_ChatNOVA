@@ -1,7 +1,6 @@
-import { useEffect, useRef, useState } from "react";
-import UserProfilePreview from "../sidebar/UserProfilePreview";
+import { useEffect, useRef } from "react";
 import Avatar from "../globalcomp/Avatar";
-import { ArrowLeftIcon, Phone, Video, UserMinus } from "lucide-react"
+import { ArrowLeftIcon, Phone, Video, PanelRight } from "lucide-react"
 import FormatLastSeen from "../globalcomp/LastSeen";
 
 function ChatHeader({
@@ -12,16 +11,14 @@ function ChatHeader({
     lastSeen,
     bio,
     isTyping,
-    onBack, onRemove,
+    onBack, onInfo, onProfile, infoButton, drawerOpen,
     onAudioCall,
     onVideoCall
 }) {
 
-    const [preview, setPreview] = useState(false);
     const heading = useRef(null);
     useEffect(() => {
-        if (window.matchMedia("(max-width: 650px)").matches) heading.current?.focus({ preventScroll: true });
-        setPreview(false);
+        if (window.matchMedia("(max-width: 767px)").matches) heading.current?.focus({ preventScroll: true });
     }, [selectedUser]);
 
     return (
@@ -38,7 +35,7 @@ function ChatHeader({
 
             <div className="chat-user-info">
 
-                <button type="button" className="thread-avatar" aria-label={`View ${headerUsername} profile`} onClick={() => setPreview(true)}>
+                <button type="button" className="thread-avatar" aria-label={`View ${headerUsername} profile`} onClick={onProfile}>
                     <Avatar
                         src={profilePicture}
                         name={headerUsername}
@@ -78,16 +75,14 @@ function ChatHeader({
                 </button>
 
                 <button
-                    aria-label="Remove connection" title="Remove connection" onClick={onRemove}
+                    aria-label="Contact info" title="Contact info" aria-expanded={drawerOpen} ref={infoButton} onClick={onInfo}
                     type="button"
                 >
-                    <UserMinus size={18} />
+                    <PanelRight size={18} />
                 </button>
 
             </div>
 
-            {preview && <UserProfilePreview user={{ username: headerUsername, userId: selectedUser, profilePicture, bio, lastSeen }}
-                isOnline={isOnline} onClose={() => setPreview(false)} />}
         </header>
     );
 }

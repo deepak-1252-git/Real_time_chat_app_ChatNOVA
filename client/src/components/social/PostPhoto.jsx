@@ -1,3 +1,4 @@
+import PhotoViewer from "../globalcomp/PhotoViewer";
 import { useEffect, useState } from "react";
 import { postsApi, storiesApi } from "./postsApi";
 
@@ -23,7 +24,7 @@ export default function PostPhoto({ post, story = false }) {
         load();
         return () => { controller.abort(); if (url) URL.revokeObjectURL(url); };
     }, [post._id, attempt, story]);
-    return <div className="post-image">{src ? <img src={src} alt={post.alt} /> :
+    return <div className="post-image">{src ? <PhotoViewer src={src} alt={post.alt} /> :
         error ? <><span>{error}</span><button type="button" onClick={() => setAttempt(n => n + 1)}>Retry photo</button></> :
         <span>Loading photo…</span>}</div>;
 }

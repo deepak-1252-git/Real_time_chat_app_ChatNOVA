@@ -1,0 +1,267 @@
+@keyframes novaOrbFloat {
+    0%,
+    100% {
+        transform: translate(0, 0) scale(1);
+        opacity: 0.4;
+    }
+    50% {
+        transform: translate(10px, -8px) scale(1.1);
+        opacity: 0.65;
+    }
+}
+/* Big O robo: zooms in from OUTSIDE the screen -> bounces to center -> tilts right/left -> pops into NOVA */
+@keyframes bigOChoreo {
+    0% {
+        transform: translate(-280px, 160px) scale(0.75) rotate(-38deg);
+        opacity: 0;
+    }
+    4% {
+        opacity: 1;
+    }
+    14% {
+        transform: translate(16px, -16px) scale(1.32) rotate(14deg);
+        opacity: 1;
+    }
+    20% {
+        transform: translate(0px, 0px) scale(1.24) rotate(0deg);
+        opacity: 1;
+    }
+    34% {
+        transform: translate(0px, 0px) scale(1.24) rotate(22deg);
+        opacity: 1;
+    }
+    50% {
+        transform: translate(0px, 0px) scale(1.24) rotate(-22deg);
+        opacity: 1;
+    }
+    64% {
+        transform: translate(0px, 0px) scale(1.24) rotate(0deg);
+        opacity: 1;
+    }
+    71% {
+        transform: translate(0px, 3px) scale(1.12, 0.92) rotate(0deg);
+        opacity: 1;
+    }
+    80% {
+        transform: translate(0px, -2px) scale(1.02) rotate(0deg);
+        opacity: 1;
+    }
+    100% {
+        transform: translate(0px, 0px) scale(1) rotate(0deg);
+        opacity: 1;
+    }
+}
+/* Eyes look left when tilted right, look right when tilted left, then center */
+@keyframes bigOEyesMove {
+    0%,
+    14% {
+        transform: translateX(5px);
+    }
+    18%,
+    22% {
+        transform: translateX(0px);
+    }
+    30%,
+    40% {
+        transform: translateX(-5px);
+    }
+    48%,
+    58% {
+        transform: translateX(5px);
+    }
+    66%,
+    100% {
+        transform: translateX(0px);
+    }
+}
+/* Cute blink at start, at center snap, and gentle periodic blink */
+@keyframes bigOBlink {
+    0%,
+    4% {
+        transform: scaleY(0.12);
+    }
+    9%,
+    56% {
+        transform: scaleY(1);
+    }
+    59% {
+        transform: scaleY(0.12);
+    }
+    63%,
+    88% {
+        transform: scaleY(1);
+    }
+    91% {
+        transform: scaleY(0.12);
+    }
+    94%,
+    100% {
+        transform: scaleY(1);
+    }
+}
+/* N bursts out to the left from behind the big O */
+@keyframes letterNOut {
+    0%,
+    66% {
+        transform: translateX(34px) scale(0.35);
+        opacity: 0;
+        color: #34d399;
+    }
+    78% {
+        transform: translateX(-5px) scale(1.1);
+        opacity: 1;
+        color: #6ee7b7;
+    }
+    86% {
+        transform: translateX(2px) scale(0.98);
+        opacity: 1;
+        color: #ffffff;
+    }
+    100% {
+        transform: translateX(0) scale(1);
+        opacity: 1;
+        color: #ffffff;
+    }
+}
+/* V bursts out to the right from behind the big O */
+@keyframes letterVOut {
+    0%,
+    68% {
+        transform: translateX(-34px) scale(0.35);
+        opacity: 0;
+        color: #34d399;
+    }
+    80% {
+        transform: translateX(6px) scale(1.1);
+        opacity: 1;
+        color: #6ee7b7;
+    }
+    88% {
+        transform: translateX(-2px) scale(0.98);
+        opacity: 1;
+        color: #ffffff;
+    }
+    100% {
+        transform: translateX(0) scale(1);
+        opacity: 1;
+        color: #ffffff;
+    }
+}
+/* A bursts out further right right after V */
+@keyframes letterAOut {
+    0%,
+    71% {
+        transform: translateX(-52px) scale(0.35);
+        opacity: 0;
+        color: #34d399;
+    }
+    83% {
+        transform: translateX(8px) scale(1.1);
+        opacity: 1;
+        color: #6ee7b7;
+    }
+    91% {
+        transform: translateX(-2px) scale(0.98);
+        opacity: 1;
+        color: #ffffff;
+    }
+    100% {
+        transform: translateX(0) scale(1);
+        opacity: 1;
+        color: #ffffff;
+    }
+}
+/* Accent flash burst behind letters (like the pink swoosh in the reference video) */
+@keyframes accentFlash {
+    0%,
+    67% {
+        opacity: 0;
+        transform: scaleX(0.2);
+    }
+    76% {
+        opacity: 0.9;
+        transform: scaleX(1.15);
+    }
+    92%,
+    100% {
+        opacity: 0;
+        transform: scaleX(1.35);
+    }
+}
+@keyframes chatNovaReveal {
+    0%,
+    78% {
+        transform: translateY(10px);
+        opacity: 0;
+        letter-spacing: 0.4em;
+    }
+    100% {
+        transform: translateY(0);
+        opacity: 1;
+        letter-spacing: 0.24em;
+    }
+}
+@keyframes welcomeStagger {
+    0% {
+        transform: translateY(12px);
+        opacity: 0;
+    }
+    100% {
+        transform: translateY(0);
+        opacity: 1;
+    }
+}
+
+.nova-orb {
+    animation: novaOrbFloat 5.5s ease-in-out infinite;
+}
+.big-o-wrap {
+    transform-origin: center 62%;
+    animation: bigOChoreo 3.6s cubic-bezier(0.22, 1, 0.36, 1) forwards;
+}
+.big-o-eyes {
+    animation: bigOEyesMove 3.6s ease-in-out forwards;
+}
+.big-o-visor {
+    transform-origin: center 54%;
+    animation: bigOBlink 4.6s ease-in-out infinite;
+}
+.nova-n {
+    display: inline-block;
+    opacity: 0;
+    animation: letterNOut 3.6s cubic-bezier(0.22, 1, 0.36, 1) forwards;
+}
+.nova-v {
+    display: inline-block;
+    opacity: 0;
+    animation: letterVOut 3.6s cubic-bezier(0.22, 1, 0.36, 1) forwards;
+}
+.nova-a {
+    display: inline-block;
+    opacity: 0;
+    animation: letterAOut 3.6s cubic-bezier(0.22, 1, 0.36, 1) forwards;
+}
+.nova-flash {
+    opacity: 0;
+    animation: accentFlash 3.6s ease-out forwards;
+}
+.chatnova-sub {
+    opacity: 0;
+    animation: chatNovaReveal 3.6s cubic-bezier(0.16, 1, 0.3, 1) forwards;
+}
+.welcome-fade {
+    opacity: 0;
+    animation: welcomeStagger 0.55s cubic-bezier(0.16, 1, 0.3, 1) var(--wd, 0.6s) forwards;
+}
+
+@media (prefers-reduced-motion: reduce) {
+    .nova-word *,
+    .chatnova-sub,
+    .welcome-fade {
+        animation: none !important;
+        opacity: 1;
+    }
+    .nova-flash {
+        display: none;
+    }
+}

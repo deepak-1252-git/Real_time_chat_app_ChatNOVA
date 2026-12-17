@@ -1,3 +1,4 @@
+import { Phone, PhoneOff, Video } from "lucide-react";
 import Avatar from "../globalcomp/Avatar";
 
 function IncomingCallOverlay({
@@ -39,9 +40,7 @@ function IncomingCallOverlay({
                         className="accept-call-button"
                         onClick={onAccept}
                     >
-                        {callType === "video"
-                            ? "📹 Accept"
-                            : "📞 Accept"}
+                        {callType === "video" ? <Video size={20}/> : <Phone size={20}/>} Accept
                     </button>
 
                     <button
@@ -50,7 +49,7 @@ function IncomingCallOverlay({
 
                         onClick={onReject}
                     >
-                        ❌ Reject
+                        <PhoneOff size={20}/> Decline
                     </button>
 
                 </div>

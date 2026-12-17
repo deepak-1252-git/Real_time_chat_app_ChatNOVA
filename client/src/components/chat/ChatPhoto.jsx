@@ -1,3 +1,4 @@
+import PhotoViewer from "../globalcomp/PhotoViewer";
 import { useEffect, useRef, useState } from "react";
 import { Mic, ImagePlus, Image as PhotoIcon } from "lucide-react";
 import { authFetch } from "../../auth/webSession";
@@ -91,7 +92,7 @@ export function ChatAttachment({ id, voiceMs }) {
         finally { request.current = null; setBusy(false); }
     }
     return <div className="chat-photo">
-        {url && (voiceMs ? <audio controls src={url} aria-label="Shared voice note" /> : <img src={url} alt="Shared chat photo" />)}
+        {url && (voiceMs ? <audio controls src={url} aria-label="Shared voice note" /> : <PhotoViewer src={url} alt="Shared chat photo" />)}
         {!url && <button type="button" disabled={busy} onClick={open}>
             <Icon size={18} aria-hidden="true" />{busy ? "Loading…" : openLabel}</button>}
         {error && <span role="alert">{error}</span>}

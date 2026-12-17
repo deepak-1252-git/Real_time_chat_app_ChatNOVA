@@ -49,7 +49,7 @@ function AppLoader({ children }) {
     <div className="app-loader">
       <div className="loader-content">
         <div className="auth--logo">
-          <img src="/favicon.jpg" alt="" className="logo--img" />
+          <img src="/nova.svg" alt="" className="logo--img" />
         </div>
         <h2>ChatNOVA</h2>
         {status === "checking" ? (

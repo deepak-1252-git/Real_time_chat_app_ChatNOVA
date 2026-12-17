@@ -2,7 +2,7 @@ import { useRef, useEffect, useState } from "react";
 import { VoiceComposer } from "./VoiceComposer";
 import { PhotoComposer } from "./ChatPhoto";
 import { lazy, Suspense } from "react";
-import { Smile, Send } from "lucide-react";
+import { Smile, SendHorizontal } from "lucide-react";
 const EmojiPicker = lazy(() => import("emoji-picker-react"));
 
 function MessageInput({
@@ -170,7 +170,7 @@ function MessageInput({
             <input
                 ref={inputRef}
                 type="text"
-                aria-label="Message" placeholder="Type a message..."
+                aria-label="Message" placeholder="Message..."
                 value={message}
                 onChange={handleChange}
                 onKeyDown={handleKeyDown}
@@ -183,7 +183,7 @@ function MessageInput({
                 disabled={!connected || !message.trim()}
                 aria-label="Send message"
             >
-                <Send size={19} />
+                <SendHorizontal size={19} />
             </button>
 
         </div>

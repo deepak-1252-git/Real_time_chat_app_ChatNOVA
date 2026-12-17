@@ -1,3 +1,6 @@
+import { useRef, useState } from "react";
+import ContactDrawer from "./ContactDrawer";
+import UserProfilePreview from "../sidebar/UserProfilePreview";
 import PendingSends from "./PendingSends";
 import { Timer } from "lucide-react";
 import ChatHeader from "./ChatHeader";
@@ -6,7 +9,7 @@ import MessageInput from "./MessageInput";
 import EmptyChat from "./EmptyChat";
 
 function ChatWindow({
-    headerUsername,
+    emptyActions, headerUsername,
     profilePicture,
     selectedUser,
     messages, outbox, sendError, pagination, connected, historyState, retryHistory, onRemove,
@@ -27,15 +30,22 @@ function ChatWindow({
     onReact
 }) {
 
+    const [drawer, setDrawer] = useState(false);
+    const [profile, setProfile] = useState(false);
+    const infoButton = useRef(null);
+    function closeDrawer() {
+        setDrawer(false);
+        requestAnimationFrame(() => infoButton.current?.focus());
+    }
     if (!selectedUser) {
         return (
             <main className="chat-window">
-                <EmptyChat />
+                <EmptyChat {...emptyActions} />
             </main>
         );
     }
 
-    return (
+    return (<>
         <main className="chat-window">
 
             <ChatHeader
@@ -44,7 +54,8 @@ function ChatWindow({
                 selectedUser={selectedUser}
                 isOnline={isOnline}
                 isTyping={isTyping}
-                onBack={onBack} onRemove={onRemove}
+                onBack={onBack} onInfo={() => setDrawer(v => !v)} drawerOpen={drawer} infoButton={infoButton}
+                onProfile={() => setProfile(true)}
                 lastSeen={lastSeen}
                 bio={bio}
                 onAudioCall={onAudioCall}
@@ -74,7 +85,12 @@ function ChatWindow({
             />
 
         </main>
-    );
+        {drawer && <ContactDrawer peer={selectedUser} name={headerUsername} picture={profilePicture} bio={bio}
+            online={isOnline} messages={messages} onClose={closeDrawer} onRemove={onRemove}
+            onProfile={() => { setDrawer(false); setProfile(true); }} onCall={() => { setDrawer(false); onAudioCall(); }}/>}
+        {profile && <UserProfilePreview user={{ username:headerUsername, userId:selectedUser, profilePicture, bio, lastSeen }}
+            isOnline={isOnline} onClose={() => setProfile(false)}/>}
+    </>);
 }
 
 export default ChatWindow;

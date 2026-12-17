@@ -4,40 +4,12 @@ import PostComposer from "../components/social/PostComposer";
 import PostPhoto from "../components/social/PostPhoto";
 import ReportDialog from "../components/safety/MessageReportDialog";
 import { storiesApi } from "../components/social/postsApi";
-import { usePrivateRead } from "../components/social/usePrivateRead";
+import { useStories } from "../components/social/useStories";
 import "../styles/linked-post.css";
 import "../styles/profile-posts.css";
 import "../styles/stories.css";
 
 const validId = id => typeof id === "string" && /^[a-f0-9]{24}$/i.test(id);
-
-// Use server time and a monotonic local deadline, including request latency.
-function useStories(path) {
-    const read = useCallback(async signal => {
-        const started = performance.now();
-        const res = await storiesApi(path, { signal });
-        const data = await res.json();
-        const rows = data.items || [data.item];
-        return { rows: rows.map(item => ({ ...item, until: started + Date.parse(item.expiresAt) - data.serverTime })), next: data.next };
-    }, [path]);
-    const [result, refresh] = usePrivateRead(read);
-    const [, tick] = useState(0);
-    const rows = result?.value?.rows.filter(item => item.until > performance.now());
-    const deadline = rows?.length ? Math.min(...rows.map(item => item.until)) : null;
-    useEffect(() => {
-        if (deadline === null) return;
-        let timer;
-        function expire() {
-            const remaining = deadline - performance.now();
-            if (remaining > 0) timer = setTimeout(expire, Math.ceil(remaining));
-            else tick(n => n + 1);
-        }
-        expire();
-        return () => clearTimeout(timer);
-    }, [deadline]);
-    return { rows, next: result?.value?.next, retry: result?.retry, refresh,
-        message: result?.message || (navigator.onLine ? "Loading stories…" : "Reconnect to view stories.") };
-}
 
 function Gallery({ before }) {
     const { rows, next, retry, refresh, message } = useStories(before ? "?" + new URLSearchParams({ before }) : "");
@@ -125,7 +97,7 @@ export default function Stories() {
     const { id } = useParams();
     const location = useLocation(), navigate = useNavigate();
     const [query] = useSearchParams();
-    const [compose, setCompose] = useState(false);
+    const [compose, setCompose] = useState(() => !id && query.get("compose") === "1");
     const [playing, setPlaying] = useState(false);
     const before = query.get("before") || "";
     useEffect(() => {
@@ -142,7 +114,7 @@ export default function Stories() {
     }, []);
     useEffect(() => { if (!id) setPlaying(false); }, [id]);
     return <main className="linked-post-page"><div className="linked-post-shell">
-        <Link to="/chat">Go to inbox</Link>
+        <Link to="/chat?view=feed">Back to feed</Link>
         <section className="linked-post-card stories" aria-label="Stories">
             <h1>{id ? "Story" : "Stories"}</h1>
             {!id ? <>

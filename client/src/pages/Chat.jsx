@@ -1,3 +1,7 @@
+import { useNavigate, useSearchParams } from "react-router-dom";
+import ProfileModal from "../components/profilemenu/ProfileModal";
+import SettingsModal from "../components/profilemenu/SettingsModal";
+import SignOutDialog from "../components/profilemenu/SignOutDialog";
 import { followRequest } from "../components/follows/api";
 import useSendOutbox from "../hooks/useSendOutbox";
 import { authFetch } from "../auth/webSession";
@@ -34,13 +38,38 @@ import { lazy, Suspense, useCallback, useEffect, useRef, useState } from "react"
 
 const GroupManager = lazy(() => import("../components/groups/GroupManager"));
 
+const FollowingFeed = lazy(() => import("../components/social/FollowingFeed"));
+const FollowCenter = lazy(() => import("../components/follows/FollowCenter"));
+const ActivityInbox = lazy(() => import("../components/activity/ActivityInbox"));
+
 function Chat() {
     const [selectedUser, setSelectedUser] = useState(null);
-    const [groupsOpen, setGroupsOpen] = useState(false);
-    const groupsTrigger = useRef(null);
-    function closeGroups() {
-        setGroupsOpen(false);
-        requestAnimationFrame(() => groupsTrigger.current?.focus({ preventScroll: true }));
+    const [viewParams, setViewParams] = useSearchParams();
+    const view = viewParams.get("view") === "feed" ? "feed" : "inbox";
+    const setView = name => setViewParams(name === "feed" ? { view: "feed" } : {}, { replace: true });
+    const [panel, setPanel] = useState(null);
+    const trigger = useRef(null);
+    const navigate = useNavigate();
+    function closePanel() {
+        setPanel(null);
+        requestAnimationFrame(() => trigger.current?.focus({ preventScroll: true }));
+    }
+    function open(name, button) {
+        if (name === "review") { navigate("/review"); return; }
+        if (name === "inbox" || name === "feed") {
+            if (activePeer.current) handleBackToSidebar();
+            setView(name);
+            setPanel(null);
+            if (name === "inbox") setActiveTab("meet");
+        } else {
+            trigger.current = button;
+            setPanel(name);
+        }
+    }
+    function findPeople() {
+        setView("inbox");
+        setActiveTab("discover");
+        requestAnimationFrame(() => document.querySelector('input[aria-label="Search people"]')?.focus());
     }
     const [activeTab, setActiveTab] = useState("meet");
     const [actionError, setActionError] = useState("");
@@ -87,9 +116,7 @@ function Chat() {
     const remoteVideoRef = useRef(null);
 
     // ---------------------------------------------------------
-    const storedUser = localStorage.getItem("user");
-    const user = storedUser ? JSON.parse(storedUser) : null;
-
+    const [user, setUser] = useState(() => JSON.parse(localStorage.getItem("user")));
     useEffect(() => {
         const onTone = ({ kind, actor, tone }) => {
             if (kind === "message" && actor === String(activePeer.current) && !document.hidden) return;
@@ -791,15 +818,20 @@ function Chat() {
         <div className={`chat-page ${showChat ? "mobile-chat-open" : "mobile-sidebar-open"}`}>
 
             
-            <ProfileMenu
-                user={user}
-            />
-
-            {groupsOpen && <Suspense fallback={<p className="call-result" role="status">Opening groups…</p>}>
-                <GroupManager contacts={enrichedConnections} onClose={closeGroups} />
-            </Suspense>}
-            <Sidebar
-                onOpenGroups={event => { groupsTrigger.current = event.currentTarget; setGroupsOpen(true); }}                activeTab={activeTab}
+            <ProfileMenu user={user} onOpen={open} active={panel || view} connected={connected}
+                unread={Object.values(unreadCounts).reduce((total, count) => total + count, 0)} />
+            <Suspense fallback={<p className="call-result" role="status">Opening…</p>}>
+                {panel === "groups" && <GroupManager contacts={enrichedConnections} onClose={closePanel}/>}
+                {panel === "follows" && <FollowCenter onClose={closePanel}/>}
+                {panel === "activity" && <ActivityInbox onClose={closePanel}/>}
+            </Suspense>
+            {panel === "profile" && <ProfileModal user={user} onProfileUpdated={setUser} onOpen={open} onClose={closePanel}/>}
+            {panel === "settings" && <SettingsModal onClose={closePanel} onOpen={open} canReview={user.canReviewMessages}/>}
+            {panel === "logout" && <SignOutDialog onClose={closePanel}/>}
+            {view === "feed" ? <Suspense fallback={<p role="status">Loading feed…</p>}>
+                <FollowingFeed onFind={findPeople}/>
+            </Suspense> : <>
+            <Sidebar onOpen={open} user={user} activeTab={activeTab}
                 setActiveTab={(tab) => { setActiveTab(tab); setActionError(""); }}
                 users={sidebarUsers}
                 selectedUser={selectedUser}
@@ -818,7 +850,8 @@ function Chat() {
                 pendingCount={pendingCount}
             />
 
-            <ChatWindow
+            <ChatWindow key={selectedUser || "empty"}
+                emptyActions={{ contact: enrichedConnections[0], onChat: selectUser, onFind: findPeople, onOpen: open }}
                 selectedUser={selectedUser}
                 headerUsername={selectedUsername}
                 profilePicture={selectedUserPicture}
@@ -844,6 +877,8 @@ function Chat() {
                 onStopTyping={emitStopTyping}
                 onReact={emitMessageReaction}
             />
+
+            </>}
 
             {callNotice && <div className="call-result" role="status">{callNotice}
                 <button type="button" aria-label="Dismiss call notice" onClick={() => setCallNotice("")}>×</button></div>}

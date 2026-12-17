@@ -67,9 +67,18 @@ window.addEventListener("storage", (event) => {
     }
 });
 
-export async function signIn(email, password, rememberMe) {
+export const signIn = (email, password, rememberMe) => openSession("login", { email, password, rememberMe });
+export const signInWithGoogle = (credential, rememberMe) => openSession("google", { credential, rememberMe });
+
+export async function beginGoogle() {
+    const response = await webRequest("google/begin");
+    if (!response.ok) throw new Error("Google sign-in is unavailable. Use email and password.");
+    return response.json();
+}
+
+async function openSession(action, body) {
     return withSessionLock(async () => {
-        const response = await webRequest("login", { email, password, rememberMe });
+        const response = await webRequest(action, body);
         const data = await response.json();
         if (!response.ok) throw new Error(data.message || "Could not sign in.");
         clearOutboxStorage();

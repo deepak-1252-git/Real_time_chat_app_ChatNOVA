@@ -1,6 +1,8 @@
+import { useEffect, useState } from "react";
+import { Mic, MicOff, PhoneOff } from "lucide-react";
 import Avatar from "../globalcomp/Avatar";
 
-function ConnectedCallOverlay({
+export default function ConnectedCallOverlay({
     caller,
     selectedUser,
     displayName,
@@ -10,58 +12,39 @@ function ConnectedCallOverlay({
     onMute,
     onEndCall
 }) {
+    const [started] = useState(() => Date.now());
+    const [seconds, setSeconds] = useState(0);
+    useEffect(() => {
+        const timer = setInterval(() => setSeconds(Math.floor((Date.now() - started) / 1000)), 1000);
+        return () => clearInterval(timer);
+    }, [started]);
+    const duration = [Math.floor(seconds / 60), seconds % 60]
+        .map((n) => String(n).padStart(2, "0"))
+        .join(":");
+    const name = displayName || caller || selectedUser;
     return (
         <div className="call-test-overlay">
-
-            <div className="call-test-box">
-
-                <Avatar
-                    src={profilePicture}
-                    name={displayName || caller || selectedUser}
-                    className="call-avatar"
-                    size={80}
-                />
-
-                <h2>
-                    {displayName || caller || selectedUser}
-                </h2>
-
+            <section className="call-test-box" role="dialog" aria-label="Connected call">
+                <span className="call-kind">{callType === "audio" ? "Voice call" : "Video call"}</span>
+                <Avatar src={profilePicture} name={name} className="call-avatar" size={88} />
+                <h2>{name}</h2>
                 <p>
-                    {callType === "audio"
-                        ? "Audio Call"
-                        : "Video Call"}
+                    <time>{duration}</time> · Connected
                 </p>
-
-                <p>
-                    Connected
-                </p>
-
                 <div className="incoming-call-actions">
-
                     <button
-                        type="button"
                         className="mute-call-button"
+                        aria-label={isMuted ? "Unmute" : "Mute"}
+                        aria-pressed={isMuted}
                         onClick={onMute}
                     >
-                        {isMuted
-                            ? "🔊 Unmute"
-                            : "🔇 Mute"}
+                        {isMuted ? <MicOff /> : <Mic />}
                     </button>
-
-                    <button
-                        type="button"
-                        className="reject-call-button"
-                        onClick={onEndCall}
-                    >
-                        📞 End Call
+                    <button className="reject-call-button" aria-label="End call" onClick={onEndCall}>
+                        <PhoneOff />
                     </button>
-
                 </div>
-
-            </div>
-
+            </section>
         </div>
     );
 }
-
-export default ConnectedCallOverlay;

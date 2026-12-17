@@ -1,71 +1,61 @@
-import { signOut } from "../../auth/webSession";
-import { useEffect, useState } from "react";
-import { useNavigate } from "react-router-dom";
-import { LogOutIcon, SettingsIcon, ShieldCheck, UserCircle } from "lucide-react";
-import ProfileModal from "./ProfileModal";
-import SettingsModal from "./SettingsModal";
+import {
+    Bell,
+    Compass,
+    LogOut,
+    MessageSquare,
+    Settings,
+    ShieldCheck,
+    UserCircle,
+    UserPlus,
+    Users
+} from "lucide-react";
 import Avatar from "../globalcomp/Avatar";
-import socket from "../../socket";
 
-function ProfileMenu({ user }) {
-    const [profileOpen, setProfileOpen] = useState(false);
-    const [settingsOpen, setSettingsOpen] = useState(false);
-    const [currentUser, setCurrentUser] = useState(user);
- 
-    useEffect(() => { setCurrentUser(user); }, [user]);
-    const [logoutError, setLogoutError] = useState("");
-    const [loggingOut, setLoggingOut] = useState(false);
-    const navigate = useNavigate();
+const main = [
+    ["inbox", "Inbox", MessageSquare],
+    ["feed", "Social feed", Compass],
+    ["groups", "Private groups", Users],
+    ["follows", "Follows and requests", UserPlus]
+];
 
-    const handleLogout = async () => {
-        setLoggingOut(true);
-        setLogoutError("");
-        try {
-            await signOut();
-            socket.disconnect();
-            navigate("/login", { replace: true });
-        } catch {
-            setLogoutError("Sign-out failed. Check your connection and try again.");
-            setLoggingOut(false);
-        }
-    };
-
-    const openProfile = () => {
-        setProfileOpen(true);
-    };
-
-    const openSettings = () => {
-        setSettingsOpen(true);
-    };
-
+export default function ProfileMenu({ user, onOpen, active, unread, connected }) {
+    function action([name, label, Icon]) {
+        return (
+            <button
+                type="button"
+                key={name}
+                className={"nav-action nav-" + name}
+                aria-label={label}
+                aria-current={active === name ? "page" : undefined}
+                title={label}
+                onClick={(e) => onOpen(name, e.currentTarget)}
+            >
+                <Icon size={21} />
+                {name === "inbox" && unread > 0 && <span className="nav-count">{Math.min(99, unread)}</span>}
+            </button>
+        );
+    }
     return (
-        <>
-            <div className="profile-menu">
-                <div className="profile-info">
-                    <Avatar
-                        src={currentUser?.profilePicture}
-                        name={currentUser?.username || "My Account"}
-                        className="profile-avatar"
-                        size={42}
-                    />
-                    <h2>{currentUser?.username || "My Account"}</h2>
-                </div>
-
-                {logoutError && <p role="alert">{logoutError}</p>}
-                <div className={user?.canReviewMessages ? "profile-dropdown with-review" : "profile-dropdown"}>
-                    <button type="button" role="menuitem" className="menu-button" aria-label="My profile" onClick={openProfile}><UserCircle /> </button>
-                    <button type="button" role="menuitem" className="menu-button" aria-label="Settings" onClick={openSettings}><SettingsIcon /> </button>
-                    {user?.canReviewMessages && <button type="button" role="menuitem" className="menu-button"
-                        aria-label="Report review" title="Report review" onClick={() => navigate("/review")}><ShieldCheck /></button>}
-                    <button type="button" role="menuitem" className="logout-button" aria-label="Sign out" disabled={loggingOut} onClick={handleLogout}><LogOutIcon /></button>
-                </div>
-
+        <nav aria-label="Main navigation" className="nova-rail">
+            <button
+                type="button"
+                className="nav-self"
+                onClick={(e) => onOpen("profile", e.currentTarget)}
+                title="Your profile"
+            >
+                <Avatar src={user.profilePicture} name={user.username} size={40} isOnline={connected} />
+                <span>{user.username}</span>
+            </button>
+            <div className="nav-main">
+                {main.map(action)}
+                {action(["profile", "Your profile", UserCircle])}
             </div>
-
-            {profileOpen && <ProfileModal user={currentUser} onProfileUpdated={setCurrentUser} onClose={() => setProfileOpen(false)} />}
-            {settingsOpen && <SettingsModal onClose={() => setSettingsOpen(false)} />}
-        </>
+            <div className="nav-tools">
+                {action(["activity", "Activity", Bell])}
+                {action(["settings", "Settings", Settings])}
+                {user.canReviewMessages && action(["review", "Report review", ShieldCheck])}
+                {action(["logout", "Sign out", LogOut])}
+            </div>
+        </nav>
     );
 }
-
-export default ProfileMenu;

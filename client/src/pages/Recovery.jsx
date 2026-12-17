@@ -1,7 +1,7 @@
 import { useEffect, useState } from "react";
 import { Link, useLocation } from "react-router-dom";
-import { KeyRound, MailCheck } from "lucide-react";
-import "../styles/signup.css";
+import AuthShell, { AuthNav } from "../components/auth/AuthShell";
+
 
 export default function Recovery({ confirm = false }) {
     const { hash } = useLocation();
@@ -61,10 +61,8 @@ export default function Recovery({ confirm = false }) {
         description = confirm ? "Sign in with your new password to return to your chats." :
             "If " + email + " belongs to a verified account, a link will arrive shortly. It expires after 15 minutes.";
     }
-    const Icon = !confirm && done ? MailCheck : KeyRound;
-    return <main className="signup-page"><section className="signup-card" aria-labelledby="reset-title">
-        <div className="signup-brand"><img src="/favicon.jpg" width="28" height="28" alt="" />ChatNOVA</div>
-        <div className="signup-icon"><Icon aria-hidden="true" size={28} /></div>
+    return <AuthShell><section className="auth-pane" aria-labelledby="reset-title">
+        <AuthNav back="/login"/>
         <h1 id="reset-title">{title}</h1><p aria-live="polite">{description}</p>
         {!missing && !(confirm && done) && <form onSubmit={submit}>
             {!confirm && !done && <label>Email address<input type="email" autoComplete="email" required maxLength={254}
@@ -80,5 +78,5 @@ export default function Recovery({ confirm = false }) {
         {!confirm && done && <button className="signup-text" onClick={() => { setDone(false); setCooldown(0); setError(""); }}>Change email address</button>}
         {confirm && !done && <Link to="/forgot-password">Request another link</Link>}
         <Link to="/login">{confirm && done ? "Sign in with new password" : "Back to sign in"}</Link>
-    </section></main>;
+    </section></AuthShell>;
 }

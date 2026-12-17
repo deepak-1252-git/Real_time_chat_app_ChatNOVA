@@ -5,7 +5,7 @@ import ProfilePosts from "../social/ProfilePosts";
 import IntroEditor from "../social/IntroEditor";
 import Avatar from "../globalcomp/Avatar";
 
-function ProfileModal({ onClose, user: fallbackUser, onProfileUpdated }) {
+function ProfileModal({ onClose, onOpen, user: fallbackUser, onProfileUpdated }) {
     const [profile, setProfile] = useState(fallbackUser || null);
     const [loading, setLoading] = useState(true);
     const [error, setError] = useState("");
@@ -305,6 +305,10 @@ function ProfileModal({ onClose, user: fallbackUser, onProfileUpdated }) {
                         {error && <p className="profile-modal-error" role="alert">{error}</p>}
                     </>
                 )}
+            <footer className="profile-shortcuts">
+                    <button onClick={e => onOpen("settings", e.currentTarget)}>Settings</button>
+                    <button onClick={e => onOpen("logout", e.currentTarget)}>Sign out</button>
+                </footer>
             </section>
         </div>
     );
