@@ -583,7 +583,8 @@ async function start() {
     require("./services/signupMail").startSignupMailer(config);
     require("./services/recovery").startRecoveryMail(config);
     reconcileRecoveredAccounts();
-    server.listen(config.port, () => console.log(`Server listening on port ${config.port}`));
+    const host = process.env.NODE_ENV === "test" ? "127.0.0.1" : undefined;
+    server.listen(config.port, host, () => console.log(`Server listening on port ${config.port}`));
 }
 
 start().catch(() => {

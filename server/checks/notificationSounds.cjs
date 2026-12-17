@@ -107,6 +107,8 @@ async function checkSounds(db, base, origin) {
     }
 }
 
+module.exports = checkSounds;
+
 if (require.main === module) (async () => {
     const { TEST_MONGO_URI, TEST_API_URL, TEST_ORIGIN } = process.env;
     if (!TEST_MONGO_URI || !TEST_API_URL || !TEST_ORIGIN) throw new Error("Set the disposable database, API URL and web origin.");

@@ -1,4 +1,4 @@
-// Run from server/ with a disposable MongoDB listening on loopback. See STEP_02A.md.
+// npm run test:checks uses a new database on the local test MongoDB for every run.
 const { test } = require("node:test");
 const assert = require("node:assert/strict");
 const { randomBytes, randomUUID } = require("node:crypto");
@@ -6,6 +6,8 @@ const { spawn } = require("node:child_process");
 const { once } = require("node:events");
 const path = require("node:path");
 const net = require("node:net");
+const { mkdtemp, readdir, rm } = require("node:fs/promises");
+const { tmpdir } = require("node:os");
 const { setTimeout: delay } = require("node:timers/promises");
 const { MongoClient, ObjectId } = require("mongodb");
 const jwt = require("jsonwebtoken");
@@ -20,14 +22,37 @@ async function unusedPort() {
     return port;
 }
 
-test("device-session lifecycle through the HTTP API and Socket.IO", { timeout: 45000 }, async (t) => {
+test("ChatNOVA integration checks through HTTP and Socket.IO", { timeout: 180000 }, async (t) => {
     const dbPort = process.env.CHATNOVA_TEST_MONGO_PORT || "27017";
     assert.match(dbPort, /^\d{1,5}$/);
+    assert.ok(Number(dbPort) >= 1 && Number(dbPort) <= 65535, "Test MongoDB port must be 1–65535");
     const name = "chatnova_test_" + randomUUID().replaceAll("-", "");
     const uri = `mongodb://127.0.0.1:${dbPort}/${name}`;
     const client = new MongoClient(uri, { serverSelectionTimeoutMS: 3000 });
-    await client.connect();
+    try {
+        await client.connect();
+    } catch (cause) {
+        await client.close();
+        throw new Error("Start a disposable MongoDB on 127.0.0.1:" + dbPort + " or set CHATNOVA_TEST_MONGO_PORT.", { cause });
+    }
     const db = client.db(name);
+    const sockets = [];
+    let workdir, server, exited;
+    t.after(async () => {
+        try {
+            for (const socket of sockets) socket.disconnect();
+            if (server) {
+                server.kill();
+                await exited;
+            }
+        } finally {
+            try { await db.dropDatabase(); } finally {
+                await client.close();
+                if (workdir) await rm(workdir, { recursive: true, force: true });
+            }
+        }
+    });
+    workdir = await mkdtemp(path.join(tmpdir(), "chatnova-checks-"));
     const sessions = db.collection("devicesessions");
     const userAgent = "Mozilla/5.0 (Linux; Android 15)";
     const origin = "http://localhost:5173";
@@ -40,19 +65,20 @@ test("device-session lifecycle through the HTTP API and Socket.IO", { timeout: 4
         id: new ObjectId(), seed: new (require("otpauth").Secret)({ size: 20 }).base32
     }));
     const reviewerKeys = JSON.stringify(Object.fromEntries(reviewers.map(r => [String(r.id), r.seed])));
-    const server = spawn(process.execPath, ["server.js"], {
-        cwd: path.resolve(__dirname, ".."),
-        env: { ...process.env, REVIEWER_TOTP_KEYS: reviewerKeys, MAILPIT_PORT: String(inbox.port), PORT: String(port), MONGO_URI: uri, JWT_SECRET: secret, FRONTEND_URL: origin, NODE_ENV: "test" },
-        stdio: ["ignore", "ignore", "ignore"]
-    });
-    const exited = once(server, "exit");
-    const sockets = [];
-    t.after(async () => {
-        for (const socket of sockets) socket.disconnect();
-        server.kill();
-        await exited;
-        try { await db.dropDatabase(); } finally { await client.close(); }
-    });
+    function startNode(port) {
+        // An empty cwd prevents dotenv from loading a developer's deployment credentials.
+        const env = { PORT: String(port), NODE_ENV: "test", MONGO_URI: uri, JWT_SECRET: secret,
+            FRONTEND_URL: origin, MAIL_PROVIDER: "mailpit", MAILPIT_HOST: "127.0.0.1",
+            MAILPIT_PORT: String(inbox.port), REVIEWER_TOTP_KEYS: reviewerKeys };
+        for (const key of ["SystemRoot", "WINDIR", "PATH", "TEMP", "TMP", "TMPDIR"]) {
+            if (process.env[key]) env[key] = process.env[key];
+        }
+        return spawn(process.execPath, [path.resolve(__dirname, "../server.js")], {
+            cwd: workdir, env, stdio: ["ignore", "ignore", "inherit"]
+        });
+    }
+    server = startNode(port);
+    exited = once(server, "exit");
 
     async function request(route, method, body, token) {
         const headers = { Origin: origin, "User-Agent": userAgent };
@@ -92,11 +118,7 @@ test("device-session lifecycle through the HTTP API and Socket.IO", { timeout: 4
     await t.test("verified recovery revokes old sessions on two API nodes", async () => {
         const otherPort = await unusedPort();
         const url = "http://127.0.0.1:" + otherPort;
-        const other = spawn(process.execPath, ["server.js"], {
-            cwd: path.resolve(__dirname, ".."), stdio: "ignore",
-            env: { ...process.env, PORT: String(otherPort), MONGO_URI: uri, FRONTEND_URL: origin, JWT_SECRET: secret,
-                NODE_ENV: "test", MAILPIT_PORT: String(inbox.port) }
-        });
+        const other = startNode(otherPort);
         const closed = once(other, "exit");
         try {
             for (let i = 0; i < 90; i++) {
@@ -234,6 +256,20 @@ test("device-session lifecycle through the HTTP API and Socket.IO", { timeout: 4
     assert.equal((await profile(third.token)).status, 401);
     assert.equal(await connect(oldToken), null);
     assert.equal(await connect(third.token), null);
+    const featureChecks = [
+        "socialProfiles", "profilePosts", "followingFeed", "postLikes", "savedPosts",
+        "postComments", "commentMentions", "photoPostReports", "activity", "stories"
+    ];
+    for (const name of featureChecks) {
+        await t.test(name, () => require("./" + name + ".cjs")({ db, request, baseURL }));
+    }
+    await t.test("notification sounds through Socket.IO", () =>
+        require("./notificationSounds.cjs")(db, baseURL, origin));
+    await t.test("every integration module has been included", async () => {
+        const files = (await readdir(__dirname)).filter(file => file.endsWith(".cjs"));
+        const missing = files.filter(file => !require.cache[path.join(__dirname, file)]);
+        assert.deepEqual(missing, [], "Register new check modules in the test harness");
+    });
     await t.test("verification IP budget is shared across requests", async () => {
         let response;
         for (let i = 0; i < 81; i++) {
