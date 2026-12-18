@@ -1,7 +1,7 @@
-import { authFetch } from "../../auth/webSession";
+import { snapshotFetch } from "../../cache/conditional";
 
 export async function groupRequest(path, method = "GET", body, signal) {
-    const response = await authFetch(import.meta.env.VITE_API_URL + "/api/groups" + path, {
+    const response = await snapshotFetch(import.meta.env.VITE_API_URL + "/api/groups" + path, {
         method, signal, cache: "no-store", ...(body && { headers: { "Content-Type": "application/json" }, body: JSON.stringify(body) })
     });
     if (response.status === 204) return;

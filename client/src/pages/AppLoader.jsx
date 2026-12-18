@@ -1,49 +1,43 @@
 import { postLoginPath } from "../auth/postLinks";
-import { authFetch } from "../auth/webSession";
+import { useQuery } from "@tanstack/react-query";
+import { myProfile } from "../cache/profile";
+import { observeSession } from "../cache/events";
+import { clearSessionCache } from "../cache/client";
 import { useEffect, useState } from "react";
-import { Navigate, useLocation } from "react-router-dom";
+import { Navigate, Outlet, useLocation } from "react-router-dom";
 import "../styles/appLoader.css";
 
-function AppLoader({ children }) {
+function AppLoader() {
   const location = useLocation();
-  const [status, setStatus] = useState("checking");
-  const [attempt, setAttempt] = useState(0);
-
+  const [ended, setEnded] = useState(false);
+  const { data, error, isFetching, refetch } = useQuery({
+    ...myProfile, staleTime: Infinity, enabled: !ended, retryOnMount: true
+  });
+  const id = data?.id;
   useEffect(() => {
-    const controller = new AbortController();
-    const onSignedOut = () => setStatus("signed-out");
-    window.addEventListener("chatnova:signed-out", onSignedOut);
-    async function checkAuth() {
-      setStatus("checking");
-      try {
-        const response = await authFetch(`${import.meta.env.VITE_API_URL}/api/users/me`, {
-          signal: controller.signal
-        });
-        if (controller.signal.aborted) return;
-        if (response.status === 401) {
-          setStatus("signed-out");
-          return;
-        }
-        if (!response.ok) throw new Error("Profile unavailable");
-        const data = await response.json();
-        if (controller.signal.aborted) return;
-        if (!data.success || !data.user?.id) throw new Error("Profile unavailable");
-        localStorage.setItem("user", JSON.stringify(data.user));
-        setStatus("authenticated");
-      } catch {
-        if (!controller.signal.aborted) setStatus("unavailable");
+    const onSignedOut = () => setEnded(true);
+    const restore = event => {
+      if (event.persisted) {
+        clearSessionCache();
+        window.location.reload();
       }
-    }
-
-    checkAuth();
-    return () => {
-      controller.abort();
-      window.removeEventListener("chatnova:signed-out", onSignedOut);
     };
-  }, [location.pathname, attempt]);
+    window.addEventListener("chatnova:signed-out", onSignedOut);
+    window.addEventListener("pageshow", restore);
+    return () => {
+      window.removeEventListener("chatnova:signed-out", onSignedOut);
+      window.removeEventListener("pageshow", restore);
+    };
+  }, []);
+  useEffect(() => {
+    if (id && !ended) return observeSession();
+  }, [id, ended]);
+  useEffect(() => {
+    if (data && !ended) localStorage.setItem("user", JSON.stringify(data));
+  }, [data, ended]);
 
-  if (status === "authenticated") return children;
-  if (status === "signed-out") return <Navigate to={postLoginPath(location.pathname)} replace />;
+  if (ended || error?.status === 401) return <Navigate to={postLoginPath(location.pathname)} replace />;
+  if (id) return <Outlet />;
 
   return (
     <div className="app-loader">
@@ -52,7 +46,7 @@ function AppLoader({ children }) {
           <img src="/nova.svg" alt="" className="logo--img" />
         </div>
         <h2>ChatNOVA</h2>
-        {status === "checking" ? (
+        {isFetching ? (
           <>
             <div className="loader-stage" aria-hidden="true">
               <div className="center-pin"></div>
@@ -63,7 +57,7 @@ function AppLoader({ children }) {
         ) : (
           <>
             <p role="status">Couldn't check your session. Check your connection and try again.</p>
-            <button type="button" className="get-started-btn" onClick={() => setAttempt((value) => value + 1)}>
+            <button type="button" className="get-started-btn" onClick={() => refetch()}>
               Try again
             </button>
           </>

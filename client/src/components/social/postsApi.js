@@ -1,13 +1,32 @@
-import { authFetch } from "../../auth/webSession";
+import { refresh, removeContent, updatePost, generation } from "../../cache/client";
+import { snapshotFetch } from "../../cache/conditional";
 
 async function socialRequest(path, options) {
+    const session = generation();
     const base = import.meta.env.VITE_API_URL || "";
-    const response = await authFetch(base + "/api/v1/" + path, { cache: "no-store", ...options });
+    const response = await snapshotFetch(base + "/api/v1/" + path, { cache: "no-store", ...options });
     if (!response.ok) {
         const body = await response.json().catch(() => ({}));
         const error = new Error(body.message || "Could not reach posts.");
         error.status = response.status;
         throw error;
+    }
+    if (generation() === session && options?.method && options.method !== "GET") {
+        const [resource, id, action] = path.split("/");
+        const story = resource === "stories";
+        if (action === "audience" && options.method === "PUT") {
+            updatePost(id, { audience: "everyone" });
+            refresh("feed");
+            refresh("posts", "me");
+        } else if (action === "comments") {
+            refresh("comments", id);
+            refresh("activity");
+        } else if (!action && options.method === "DELETE") {
+            removeContent(story ? "story" : "post", id);
+        } else if (!action && options.method === "POST" && id !== "publish-key") {
+            if (story) refresh("stories");
+            else { refresh("posts", "me"); refresh("feed"); }
+        }
     }
     return response;
 }
@@ -29,7 +48,7 @@ async function reactionPage(path, query, signal) {
     return { ...await response.json(), readAt };
 }
 
-export function followingFeed(query, signal) {
+export function communityFeed(query, signal) {
     return reactionPage("feed", query, signal);
 }
 

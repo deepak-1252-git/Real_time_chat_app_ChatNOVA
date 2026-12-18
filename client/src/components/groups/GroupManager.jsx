@@ -1,8 +1,8 @@
-import { useCallback, useEffect, useRef, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { ChevronDown, UsersRound, X } from "lucide-react";
 import { groupRequest } from "./groupRequest";
 import GroupThread from "./GroupThread";
-import socket from "../../socket";
+import { usePrivateRead } from "../social/usePrivateRead";
 import "../../styles/groups.css";
 
 function OwnerControls({ group, contacts, busy, action }) {
@@ -79,51 +79,28 @@ export default function GroupManager({ contacts, onClose }) {
             (trigger || panel?.querySelector(".group-close"))?.focus();
         });
     }
-    const read = useRef(null);
     const write = useRef(null);
-    const [page, setPage] = useState({ groups: [], next: null });
     const [trail, setTrail] = useState([""]);
     const before = trail.at(-1);
     const [creating, setCreating] = useState(false);
     const [name, setName] = useState("");
     const [expanded, setExpanded] = useState(null);
-    const [loading, setLoading] = useState(true);
     const [busy, setBusy] = useState(false);
-    const [error, setError] = useState("");
+    const [actionError, setError] = useState("");
     const [notice, setNotice] = useState("");
 
-    const load = useCallback(async () => {
-        read.current?.abort();
-        const current = new AbortController();
-        read.current = current;
-        setLoading(true);
-        try {
-            const data = await groupRequest(before ? "?before=" + before : "", "GET", null, current.signal);
-            if (!current.signal.aborted) { setPage(data); setError(""); }
-        } catch (err) {
-            if (!current.signal.aborted) { setPage({ groups: [], next: null }); setError(err.message || "Could not load groups."); }
-        } finally { if (!current.signal.aborted) setLoading(false); }
-    }, [before]);
+    const [result, retry] = usePrivateRead(["groups", before], signal =>
+        groupRequest(before ? "?before=" + before : "", "GET", null, signal));
+    const page = result?.value || { groups: [], next: null };
+    const error = actionError || result?.message;
+    const loading = !result;
+    const load = () => { setError(""); return retry(); };
 
     useEffect(() => {
         const el = dialog.current;
         el.showModal();
         return () => { el.close(); write.current?.abort(); };
     }, []);
-    useEffect(() => {
-        load();
-        const events = ["connect", "groupsChanged", "connectionRemoved", "safetyChanged"];
-        const changed = () => { load(); };
-        const visible = () => { if (!document.hidden) load(); };
-        for (const event of events) socket.on(event, changed);
-        document.addEventListener("visibilitychange", visible);
-        return () => {
-            read.current?.abort();
-            for (const event of events) socket.off(event, changed);
-            document.removeEventListener("visibilitychange", visible);
-        };
-    }, [load]);
-
     async function action(path, method, message, body) {
         if (write.current) return;
         const current = new AbortController();

@@ -1,0 +1,125 @@
+import test, { afterEach } from "node:test";
+import assert from "node:assert/strict";
+import { QueryObserver } from "@tanstack/react-query";
+import { cache, clearSessionCache, forgetPeer, generation, removeContent, revokeSocial, trimMedia, updatePost } from "../src/cache/client.js";
+import { expireChats, markRead, mergePage, reactToMessage, receipts, recordMessage } from "../src/cache/chat.js";
+
+afterEach(clearSessionCache);
+const item = (id, offset = 0) => ({ _id: id, senderId: "A", receiverId: "me", createdAt: new Date(Date.now() + offset).toISOString() });
+const seed = peer => cache.setQueryData(["thread", peer], { messages: [], sync: "one", cursor: "older" });
+const get = (...key) => cache.getQueryData(key);
+
+test("one request per cold key, warm mounts reuse data, pages stay isolated", async () => {
+    let requests = 0;
+    const load = before => cache.fetchQuery({ queryKey: ["comments", "P", before],
+        queryFn: async () => { requests++; return { before }; } });
+    await Promise.all([load(""), load("")]);
+    assert.equal((await load("")).before, "");
+    assert.equal(requests, 1);
+    assert.equal((await load("next")).before, "next");
+    assert.equal(requests, 2);
+});
+
+test("background refresh retains the last page during a slow network and on failure", async () => {
+    const key = ["feed", "", ""];
+    cache.setQueryData(key, { items: ["cached"] });
+    let fail;
+    const pending = cache.fetchQuery({ queryKey: key, staleTime: 0,
+        queryFn: () => new Promise((_, reject) => { fail = reject; }) });
+    assert.deepEqual(get(...key).items, ["cached"]);
+    fail(new Error("offline"));
+    await assert.rejects(pending);
+    assert.deepEqual(get(...key).items, ["cached"]);
+});
+
+test("delta preserves older pages and in-flight arrivals while incorporating missed edits", () => {
+    const old = item("a", -100), latest = item("b", -50), added = item("c");
+    const start = { messages: [old, latest], cursor: "keep", sync: "one" };
+    const current = { ...start, messages: [old, latest, added] };
+    const result = mergePage(start, current, { delta: true, messages: [{ ...latest, isRead: true }], sync: "two" });
+    assert.deepEqual(result.messages.map(m => m._id), ["a", "b", "c"]);
+    assert.ok(result.messages[1].isRead);
+    assert.equal(result.cursor, "keep");
+    assert.equal(result.sync, "two");
+    const older = mergePage(result, result, { messages: [item("before", -1000)], nextCursor: null }, true);
+    assert.equal(older.sync, "two");
+    assert.equal(older.cursor, null);
+    const reset = mergePage(start, current, { messages: [latest], nextCursor: "new" });
+    assert.deepEqual(reset.messages.map(m => m._id), ["b", "c"]);
+    assert.equal(reset.cursor, "new");
+});
+
+test("socket duplicates, receipts and reactions affect only the correct peer", () => {
+    seed("A"); seed("B");
+    cache.setQueryData(["inbox"], { lastMessages: {}, unreadCounts: {} });
+    const m = item("1", -100);
+    recordMessage(m, true, "B"); recordMessage(m, true, "B");
+    assert.equal(get("inbox").unreadCounts.A, 1);
+    reactToMessage({ messageId: "1", reactions: ["ok"] });
+    assert.deepEqual(get("thread", "A").messages[0].reactions, ["ok"]);
+    assert.equal(get("thread", "B").messages.length, 0);
+    markRead("A");
+    assert.equal(get("inbox").unreadCounts.A, 0);
+    recordMessage({ ...item("2"), receiverId: "A", senderId: "me" }, false);
+    receipts("A", ["2"]); receipts("A");
+    assert.ok(get("thread", "A").messages[1].isDelivered);
+    assert.ok(get("thread", "A").messages[1].isRead);
+    assert.ok(!get("thread", "A").messages[0].isRead);
+    expireChats(Date.now() + 86400001);
+    assert.deepEqual(get("thread", "A").messages, []);
+    assert.deepEqual(get("inbox").lastMessages, {});
+});
+
+test("connection loss clears thread, preview and attachment while retaining other peers", () => {
+    seed("A"); seed("B");
+    cache.setQueryData(["inbox"], { unreadCounts: { A: 2 }, lastMessages: { A: item("1") } });
+    cache.setQueryData(["media", "chat", "A", "1"], new Blob(["test"]));
+    forgetPeer("A");
+    assert.equal(get("thread", "A"), undefined);
+    assert.equal(get("media", "chat", "A", "1"), undefined);
+    assert.deepEqual(get("inbox").unreadCounts, {});
+    assert.deepEqual(get("inbox").lastMessages, {});
+    assert.ok(get("thread", "B"));
+});
+
+test("post mutation reaches all lists and deletion evicts the linked photo and comments", () => {
+    for (const area of ["feed", "saved", "posts"]) cache.setQueryData([area], { items: [{ _id: "P" }] });
+    cache.setQueryData(["post", "P"], { post: { _id: "P" } });
+    cache.setQueryData(["media", "post", "P"], new Blob(["bytes"]));
+    cache.setQueryData(["comments", "P", ""], { items: [] });
+    updatePost("P", { saved: true });
+    assert.ok(get("feed").items[0].saved && get("post", "P").post.saved);
+    removeContent("post", "P");
+    assert.equal(cache.getQueryCache().getAll().length, 0);
+});
+
+test("access loss clears the visible result before its replacement request finishes", () => {
+    const queryKey = ["intro", "A"];
+    cache.setQueryData(queryKey, { intro: "secret" });
+    const observer = new QueryObserver(cache, { queryKey, queryFn: () => new Promise(() => {}) });
+    const unsubscribe = observer.subscribe(() => {});
+    try {
+        assert.equal(observer.getCurrentResult().data.intro, "secret");
+        revokeSocial();
+        assert.equal(observer.getCurrentResult().data, undefined);
+    } finally { unsubscribe(); }
+});
+
+test("logout clears every area and a late response cannot refill the new account", async () => {
+    const old = generation();
+    seed("A");
+    let resolve;
+    const promise = cache.fetchQuery({ queryKey: ["stories", ""], queryFn: () => new Promise(done => { resolve = done; }) });
+    clearSessionCache();
+    assert.notEqual(generation(), old);
+    resolve({ rows: ["old"] });
+    await assert.rejects(promise);
+    assert.equal(cache.getQueryCache().getAll().length, 0);
+});
+
+test("inactive media has a size budget", () => {
+    for (let n = 0; n < 4; n++) cache.setQueryData(["media", "post", n], { size: 9 * 1024 * 1024 }, { updatedAt: n + 1 });
+    trimMedia();
+    assert.equal(cache.getQueryCache().getAll().length, 2);
+    assert.ok(get("media", "post", 3));
+});

@@ -1,3 +1,5 @@
+import { useQuery } from "@tanstack/react-query";
+import { myProfile, saveProfile } from "../../cache/profile";
 import { authFetch } from "../../auth/webSession";
 import { useEffect, useState } from "react";
 import SavedPosts from "../social/SavedPosts";
@@ -5,9 +7,8 @@ import ProfilePosts from "../social/ProfilePosts";
 import IntroEditor from "../social/IntroEditor";
 import Avatar from "../globalcomp/Avatar";
 
-function ProfileModal({ onClose, onOpen, user: fallbackUser, onProfileUpdated }) {
-    const [profile, setProfile] = useState(fallbackUser || null);
-    const [loading, setLoading] = useState(true);
+function ProfileModal({ onClose, onOpen, user: fallbackUser }) {
+    const { data: profile = fallbackUser, isPending: loading } = useQuery(myProfile);
     const [error, setError] = useState("");
     const [editing, setEditing] = useState(false);
     const [username, setUsername] = useState(fallbackUser?.username || "");
@@ -21,40 +22,9 @@ function ProfileModal({ onClose, onOpen, user: fallbackUser, onProfileUpdated })
     const [uploadingAvatar, setUploadingAvatar] = useState(false);
 
     useEffect(() => {
-        const controller = new AbortController();
-
-        const loadProfile = async () => {
-            try {
-
-                const response = await authFetch(
-                    `${import.meta.env.VITE_API_URL}/api/users/me`,
-                    {
-                        signal: controller.signal
-                    }
-                );
-                const data = await response.json();
-
-                if (!response.ok || !data.success) {
-                    throw new Error(data.message || "Unable to load profile");
-                }
-
-                setProfile(data.user);
-                setUsername(data.user.username || "");
-                setBio(data.user.bio || "");
-                localStorage.setItem("user", JSON.stringify(data.user));
-                onProfileUpdated?.(data.user);
-            } catch (err) {
-                if (err.name !== "AbortError") {
-                    setError(err.message || "Unable to load profile");
-                }
-            } finally {
-                if (!controller.signal.aborted) setLoading(false);
-            }
-        };
-
-        loadProfile();
-        return () => controller.abort();
-    }, []);
+        if (!editing) setUsername(profile?.username || "");
+        if (!editingBio) setBio(profile?.bio || "");
+    }, [profile, editing, editingBio]);
 
     useEffect(() => {
         const handleKeyDown = (event) => {
@@ -87,10 +57,8 @@ function ProfileModal({ onClose, onOpen, user: fallbackUser, onProfileUpdated })
             if (!response.ok || !data.success) {
                 throw new Error(data.message || "Unable to update username");
             }
-            setProfile(data.user);
+            saveProfile(data.user);
             setUsername(data.user.username);
-            localStorage.setItem("user", JSON.stringify(data.user));
-            onProfileUpdated?.(data.user);
             setEditing(false);
         } catch (err) {
             setError(err.message || "Unable to update username");
@@ -122,10 +90,8 @@ function ProfileModal({ onClose, onOpen, user: fallbackUser, onProfileUpdated })
             if (!response.ok || !data.success) {
                 throw new Error(data.message || "Unable to update bio");
             }
-            setProfile(data.user);
+            saveProfile(data.user);
             setBio(data.user.bio || "");
-            localStorage.setItem("user", JSON.stringify(data.user));
-            onProfileUpdated?.(data.user);
             setEditingBio(false);
         } catch (err) {
             setError(err.message || "Unable to update bio");
@@ -167,9 +133,7 @@ function ProfileModal({ onClose, onOpen, user: fallbackUser, onProfileUpdated })
             });
             const data = await response.json();
             if (!response.ok || !data.success) throw new Error(data.message || "Unable to upload profile picture");
-            setProfile(data.user);
-            localStorage.setItem("user", JSON.stringify(data.user));
-            onProfileUpdated?.(data.user);
+            saveProfile(data.user);
             setAvatarFile(null);
             setAvatarPreview("");
         } catch (err) {

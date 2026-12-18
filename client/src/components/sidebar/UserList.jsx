@@ -1,4 +1,4 @@
-import { useCallback, useState } from "react";
+import { useCallback } from "react";
 import UserItem from "./UserItem";
 
 function UserList({
@@ -14,7 +14,6 @@ function UserList({
     loading,
     error
 }) {
-    const [sendingFollow, setSendingFollow] = useState(null);
     const handleScroll = useCallback((event) => {
         const el = event.currentTarget;
         if (el.scrollHeight - el.scrollTop - el.clientHeight < 80) onScrollEnd?.();
@@ -62,13 +61,6 @@ function UserList({
                         { label: "Reject", kind: "subtle", onClick: () => onAction("reject", item) }
                     ];
                     if (item.relation === "connected") actions = [{ label: "Connected", kind: "subtle", disabled: true }];
-                    const label = { pending: "Requested", approved: "Following" }[item.followStatus] || "Follow";
-                    actions.push({ label, kind: "primary", title: "Social follow request", disabled: label !== "Follow" || Boolean(sendingFollow),
-                        onClick: async () => {
-                            setSendingFollow(item.userId);
-                            try { await onAction("follow", item); } finally { setSendingFollow(null); }
-                        }
-                    });
                 }
                 return renderUser(item, actions);
             })}

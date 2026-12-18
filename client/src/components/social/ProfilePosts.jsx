@@ -4,6 +4,7 @@ import PostLinkActions from "./PostLinkActions";
 import PostComments from "./PostComments";
 import PostSaveButton from "./PostSaveButton";
 import PostLikeButton from "./PostLikeButton";
+import MakePublic from "./MakePublic";
 import PostPhoto from "./PostPhoto";
 import PostComposer from "./PostComposer";
 import { postsApi, profilePostPage } from "./postsApi";
@@ -15,7 +16,7 @@ function PostsPage({ owner, before, onOlder, onNewer }) {
     const [deleting, setDeleting] = useState(false);
     const [notice, setNotice] = useState("");
     const read = useCallback(signal => profilePostPage(owner, before, signal), [owner, before]);
-    const [result, refresh] = usePrivateRead(read);
+    const [result, refresh] = usePrivateRead(["posts", owner, before || ""], read);
     async function remove(id) {
         setDeleting(true); setNotice("");
         try { await postsApi(id, { method: "DELETE" }); setNotice("Post deleted."); }
@@ -30,8 +31,9 @@ function PostsPage({ owner, before, onOlder, onNewer }) {
         {notice && <p role="status">{notice}</p>}
         <div className="post-grid">{page?.items.map(post => <article key={post._id}>
             <PostPhoto post={post} />
-            <small>{post.audience === "self" ? "Only me" : "Approved followers"} · <time dateTime={post.createdAt}>
+            <small>{post.audience === "everyone" ? "Everyone signed in" : "Only me"} · <time dateTime={post.createdAt}>
                 {new Date(post.createdAt).toLocaleDateString()}</time></small>
+            <MakePublic post={post} owner={owner === "me"} />
             {post.caption && <p>{post.caption}</p>}
             {post.reaction && <PostLikeButton post={post} readAt={page.readAt} refresh={refresh} />}
             {typeof post.saved === "boolean" && <PostSaveButton post={post} readAt={page.readAt} refresh={refresh} />}

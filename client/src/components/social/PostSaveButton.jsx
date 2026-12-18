@@ -1,3 +1,4 @@
+import { updatePost, refresh as invalidate } from "../../cache/client";
 import { useEffect, useRef, useState } from "react";
 import { Bookmark } from "lucide-react";
 import { postActionState } from "./postsApi";
@@ -30,6 +31,8 @@ export default function PostSaveButton({ post, readAt, refresh, onRemoved }) {
                 result = await read("GET");
             }
             if (controller.signal.aborted) return;
+            updatePost(post._id, { saved: result.saved });
+            invalidate("saved");
             setConfirmed({ saved: result.saved, at: performance.now() });
             if (result.saved !== desired) setError("Change was not saved. Try again.");
             if (!result.saved && onRemoved) onRemoved();

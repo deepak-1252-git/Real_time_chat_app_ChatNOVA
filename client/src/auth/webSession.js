@@ -1,3 +1,4 @@
+import { clearSessionCache } from "../cache/client";
 import { postLoginPath } from "./postLinks";
 import { clearOutboxStorage } from "./outboxStorage";
 // Only the profile, a cross-tab change marker and pre-upgrade tokens use localStorage.
@@ -27,6 +28,7 @@ function keepAccess(data) {
 }
 
 function clearLocal() {
+    clearSessionCache();
     clearOutboxStorage();
     access = null;
     ended = true;
@@ -58,6 +60,7 @@ export function remoteSignOutHandler() {
 
 window.addEventListener("storage", (event) => {
     if (event.key === marker) {
+        clearSessionCache();
         clearOutboxStorage();
         access = null;
         // A reset can finish in another tab of the browser whose old chat was disconnected.
@@ -92,6 +95,7 @@ async function openSession(action, body) {
         const response = await webRequest(action, body);
         const data = await response.json();
         if (!response.ok) throw new Error(data.message || "Could not sign in.");
+        clearSessionCache();
         clearOutboxStorage();
         keepAccess(data);
         localStorage.removeItem("token");
@@ -139,6 +143,7 @@ export function getAccess(force = false) {
         const data = await response.json();
         if (epoch !== localStorage.getItem(marker)) throw new Error("Session changed");
         if (access && access.userId !== String(data.userId)) {
+            clearSessionCache();
             window.location.replace("/chat");
             throw new Error("Account changed");
         }
@@ -169,6 +174,7 @@ export async function authFetch(url, options = {}) {
     if (!next) return response;
     if (entry.legacy && !next.legacy) {
         // An old tab can discover a different browser session. Reopen before sending any mutation.
+        clearSessionCache();
         window.location.replace("/chat");
         return response;
     }

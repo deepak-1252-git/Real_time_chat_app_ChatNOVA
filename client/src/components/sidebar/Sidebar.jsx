@@ -48,9 +48,6 @@ function Sidebar({
                     </button>)}
             </div>
 
-            {(activeTab === "discover" || activeTab === "requests") && <div className="inbox-follow-tools">
-                <button type="button" className="inbox-groups" onClick={e => onOpen("follows", e.currentTarget)}>Manage follows</button>
-            </div>}
             {activeTab === "meet" &&
                 <UserSearch label="Search conversations"
                     searchText={inboxQuery}

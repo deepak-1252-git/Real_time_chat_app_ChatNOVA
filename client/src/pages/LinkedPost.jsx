@@ -4,6 +4,7 @@ import { postPath } from "../auth/postLinks";
 import PostComments from "../components/social/PostComments";
 import PostLikeButton from "../components/social/PostLikeButton";
 import PostLinkActions from "../components/social/PostLinkActions";
+import MakePublic from "../components/social/MakePublic";
 import PostPhoto from "../components/social/PostPhoto";
 import PostReportButton from "../components/social/PostReportButton";
 import PostSaveButton from "../components/social/PostSaveButton";
@@ -18,7 +19,7 @@ function PostContent({ id }) {
         const response = await postsApi(id + "?view=detail", { signal });
         return { post: await response.json(), readAt };
     }, [id]);
-    const [result, refresh] = usePrivateRead(read);
+    const [result, refresh] = usePrivateRead(["post", id], read);
     const { post, readAt } = result?.value || {};
     if (!post) return <>
         <p role="status">{result?.message || (navigator.onLine ? "Loading post…" : "Reconnect to view this post.")}</p>
@@ -26,10 +27,11 @@ function PostContent({ id }) {
     </>;
     return <article aria-label={"Post by " + post.username}>
         <strong>{post.username}</strong>
-        <p className="linked-post-byline">{post.audience === "self" ? "Only me" : "Approved followers"} · <time dateTime={post.createdAt}>
+        <p className="linked-post-byline">{post.audience === "everyone" ? "Everyone signed in" : "Only me"} · <time dateTime={post.createdAt}>
             {new Date(post.createdAt).toLocaleString()}</time></p>
         <PostPhoto post={post} />
         {post.caption && <p className="linked-post-caption">{post.caption}</p>}
+        <MakePublic post={post} owner={post.isOwner} />
         <PostLikeButton post={post} readAt={readAt} refresh={refresh} />
         <PostSaveButton post={post} readAt={readAt} refresh={refresh} />
         <div className="linked-post-actions"><PostComments post={post} />

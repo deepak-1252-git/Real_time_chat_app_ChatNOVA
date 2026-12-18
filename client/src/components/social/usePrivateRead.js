@@ -1,71 +1,32 @@
-import { useEffect, useState } from "react";
-import socket from "../../socket";
+import { readSnapshot } from "../../cache/conditional";
+import { useQuery } from "@tanstack/react-query";
+import { denied } from "../../cache/client";
 
-const noEvents = [];
-
-export function usePrivateRead(read, additionalEvents = noEvents) {
-    const [result, setResult] = useState(null);
-    const [attempt, setAttempt] = useState(0);
-
-    useEffect(() => {
-        let pending;
-        function clear() {
-            pending?.abort();
-            pending = null;
-            setResult(null);
-        }
-        async function load() {
-            if (document.hidden || !navigator.onLine) {
-                clear();
-                return;
-            }
-            if (pending) return;
+// Keys always include resource identity and pagination. Never show another page as a placeholder.
+export function usePrivateRead(queryKey, read) {
+    const { data, error, refetch } = useQuery({
+        queryKey,
+        queryFn: async ({ signal }) => {
             const controller = new AbortController();
-            pending = controller;
-            const deadline = window.setTimeout(() => {
-                if (controller.signal.aborted) return;
-                controller.abort();
-                setResult({ message: "Could not refresh. Try again.", retry: true });
-            }, 8000);
+            const stop = () => controller.abort();
+            signal.addEventListener("abort", stop, { once: true });
+            const timer = setTimeout(stop, 10000);
             try {
-                const value = await read(controller.signal);
-                if (!controller.signal.aborted) setResult({ value });
+                return await readSnapshot(queryKey, controller.signal, read);
             } catch (err) {
-                if (!controller.signal.aborted) setResult({ message: err.message, retry: err.status !== 404 });
+                if (denied(err)) {
+                    // Replace even a previously successful response on access loss.
+                    return { unavailable: true, reason: err.message, status: err.status };
+                }
+                if (controller.signal.aborted) throw new Error("Could not refresh. Try again.");
+                throw err;
             } finally {
-                window.clearTimeout(deadline);
-                if (pending === controller) pending = null;
+                clearTimeout(timer);
+                signal.removeEventListener("abort", stop);
             }
         }
-        function recheck() { clear(); load(); }
-        function restore(event) { if (event.persisted) recheck(); }
-        recheck();
-        for (const event of additionalEvents) socket.on(event, recheck);
-        socket.on("followsChanged", recheck);
-        socket.on("connect", recheck);
-        socket.on("disconnect", clear);
-        window.addEventListener("pagehide", clear);
-        window.addEventListener("pageshow", restore);
-        window.addEventListener("offline", clear);
-        window.addEventListener("online", recheck);
-        window.addEventListener("focus", recheck);
-        document.addEventListener("visibilitychange", recheck);
-        const timer = window.setInterval(load, 15000);
-        return () => {
-            pending?.abort();
-            window.clearInterval(timer);
-            for (const event of additionalEvents) socket.off(event, recheck);
-            socket.off("followsChanged", recheck);
-            socket.off("connect", recheck);
-            socket.off("disconnect", clear);
-            window.removeEventListener("pagehide", clear);
-            window.removeEventListener("pageshow", restore);
-            window.removeEventListener("offline", clear);
-            window.removeEventListener("online", recheck);
-            window.removeEventListener("focus", recheck);
-            document.removeEventListener("visibilitychange", recheck);
-        };
-    }, [read, attempt, additionalEvents]);
-
-    return [result, () => setAttempt(n => n + 1)];
+    });
+    const result = data?.unavailable ? { message: data.reason, status: data.status, retry: data.status !== 404 } :
+        data !== undefined ? { value: data } : error ? { message: error.message, retry: true } : null;
+    return [result, () => refetch()];
 }

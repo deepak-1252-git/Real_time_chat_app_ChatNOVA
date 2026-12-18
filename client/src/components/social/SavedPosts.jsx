@@ -4,13 +4,14 @@ import { usePrivateRead } from "./usePrivateRead";
 import PostReportButton from "./PostReportButton";
 import PostLinkActions from "./PostLinkActions";
 import PostComments from "./PostComments";
+import MakePublic from "./MakePublic";
 import PostPhoto from "./PostPhoto";
 import PostSaveButton from "./PostSaveButton";
 import "../../styles/profile-posts.css";
 
 function SavedPage({ viewer, before, older, newer, announce }) {
     const read = useCallback(signal => savedPostPage(before, signal), [before]);
-    const [result, refresh] = usePrivateRead(read);
+    const [result, refresh] = usePrivateRead(["saved", before || ""], read);
     const page = result?.value;
     function removed() {
         announce("Post removed from saved posts.");
@@ -23,8 +24,9 @@ function SavedPage({ viewer, before, older, newer, announce }) {
         <div className="post-grid">{page?.items.map(post => <article key={post._id} aria-label={"Post by " + post.username}>
             <strong>{post.username}</strong>
             <PostPhoto post={post} />
-            <small>{post.audience === "self" ? "Only me" : "Approved followers"} · <time dateTime={post.createdAt}>
+            <small>{post.audience === "everyone" ? "Everyone signed in" : "Only me"} · <time dateTime={post.createdAt}>
                 {new Date(post.createdAt).toLocaleDateString()}</time></small>
+            <MakePublic post={post} owner={viewer === post.author} />
             {post.caption && <p>{post.caption}</p>}
             <PostSaveButton post={post} readAt={page.readAt} refresh={refresh} onRemoved={removed} />
             <PostLinkActions id={post._id} />

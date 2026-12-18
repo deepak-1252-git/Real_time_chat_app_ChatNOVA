@@ -75,7 +75,7 @@ export default function ContactDrawer({
                 {photos.length ? (
                     <div className="shared-photos">
                         {photos.map((photo) => (
-                            <ChatAttachment key={photo._id} id={photo._id} />
+                            <ChatAttachment peer={peer} key={photo._id} id={photo._id} />
                         ))}
                     </div>
                 ) : (

@@ -1,3 +1,4 @@
+import { updatePost } from "../../cache/client";
 import { useEffect, useRef, useState } from "react";
 import { Heart } from "lucide-react";
 import { postActionState } from "./postsApi";
@@ -30,7 +31,10 @@ export default function PostLikeButton({ post, readAt, refresh }) {
                 confirmed = await reaction("GET");
                 if (!controller.signal.aborted && confirmed.liked !== liked) setMessage("Change was not saved. Try again.");
             }
-            if (!controller.signal.aborted) setLocal({ ...confirmed, at: performance.now() });
+            if (!controller.signal.aborted) {
+                updatePost(post._id, { reaction: confirmed });
+                setLocal({ ...confirmed, at: performance.now() });
+            }
         } catch (err) {
             if (controller.signal.aborted) return;
             if (err.status === 404 || err.status === 401) { refresh(); return; }

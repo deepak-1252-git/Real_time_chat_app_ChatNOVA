@@ -1,4 +1,4 @@
-import { useCallback, useRef, useState } from "react";
+import { useCallback, useState } from "react";
 import { Link } from "react-router-dom";
 import { Plus, RefreshCw, Search, X } from "lucide-react";
 import Avatar from "../globalcomp/Avatar";
@@ -7,13 +7,15 @@ import PostLinkActions from "./PostLinkActions";
 import PostComments from "./PostComments";
 import PostSaveButton from "./PostSaveButton";
 import PostLikeButton from "./PostLikeButton";
+import MakePublic from "./MakePublic";
 import PostPhoto from "./PostPhoto";
 import PostComposer from "./PostComposer";
-import { followingFeed, profilePostPage } from "./postsApi";
+import { communityFeed, profilePostPage } from "./postsApi";
+import { refresh } from "../../cache/client";
 import { usePrivateRead } from "./usePrivateRead";
 import { useStories } from "./useStories";
 import "../../styles/profile-posts.css";
-import "../../styles/following-feed.css";
+import "../../styles/community-feed.css";
 
 function StoryStrip() {
     const { rows, message, retry, refresh } = useStories("");
@@ -53,23 +55,20 @@ function StoryStrip() {
     );
 }
 
-function FeedPage({ mine, search, onFind }) {
-    const anchor = useRef(null);
+function FeedPage({ viewer, mine, search, onFind }) {
     const [trail, setTrail] = useState([]);
-    const before = trail.at(-1);
+    const { before, anchor } = trail.at(-1) || {};
     const read = useCallback(
         async (signal) => {
             if (mine) return profilePostPage("me", before, signal);
             const query = new URLSearchParams();
-            if (anchor.current) query.set("anchor", anchor.current);
+            if (anchor) query.set("anchor", anchor);
             if (before) query.set("before", before);
-            const page = await followingFeed(query, signal);
-            if (!signal.aborted) anchor.current = page.anchor;
-            return page;
+            return communityFeed(query, signal);
         },
-        [mine, before]
+        [mine, before, anchor]
     );
-    const [result, retry] = usePrivateRead(read);
+    const [result, retry] = usePrivateRead(mine ? ["posts", "me", before || ""] : ["feed", anchor || "", before || ""], read);
     const page = result?.value;
     const query = search.trim().toLocaleLowerCase();
     const visible = page?.items.filter((post) =>
@@ -89,9 +88,8 @@ function FeedPage({ mine, search, onFind }) {
             {page?.hasNew && (
                 <button
                     onClick={() => {
-                        anchor.current = null;
                         setTrail([]);
-                        retry();
+                        refresh("feed", "", "");
                     }}
                 >
                     Show new posts
@@ -103,8 +101,8 @@ function FeedPage({ mine, search, onFind }) {
                         {query
                             ? "No matching posts on this page."
                             : mine
-                              ? "Your photo posts will appear here."
-                              : "Posts shared by people you follow will appear here."}
+                                ? "Your photo posts will appear here."
+                                : "New posts from the community will appear here."}
                     </p>
                     {!mine && !query && <button onClick={onFind}>Find people</button>}
                 </div>
@@ -120,11 +118,12 @@ function FeedPage({ mine, search, onFind }) {
                                 <div>
                                     <strong>{post.username || "You"}</strong>
                                     <small>
-                                        {post.audience === "self" ? "Only me" : "Approved followers"} ·{" "}
+                                        {post.audience === "everyone" ? "Everyone signed in" : "Only me"} ·{" "}
                                         {new Date(post.createdAt).toLocaleDateString()}
                                     </small>
                                 </div>
                             </div>
+                            <MakePublic post={post} owner={mine} />
                             <div className="feed-reactions">
                                 {post.reaction && (
                                     <PostLikeButton post={post} readAt={page.readAt} refresh={retry} />
@@ -137,7 +136,7 @@ function FeedPage({ mine, search, onFind }) {
                             <details>
                                 <summary>Post options</summary>
                                 <PostLinkActions id={post._id} />
-                                {!mine && <PostReportButton post={post} />}
+                                {!mine && post.author !== viewer && <PostReportButton post={post} />}
                             </details>
                         </div>
                     </article>
@@ -148,14 +147,14 @@ function FeedPage({ mine, search, onFind }) {
                     <button onClick={() => setTrail((items) => items.slice(0, -1))}>Newer posts</button>
                 )}
                 {page?.next && (
-                    <button onClick={() => setTrail((items) => [...items, page.next])}>Older posts</button>
+                    <button onClick={() => setTrail((items) => [...items, { before: page.next, anchor: page.anchor }])}>Older posts</button>
                 )}
             </nav>
         </>
     );
 }
 
-export default function FollowingFeed({ onFind }) {
+export default function CommunityFeed({ viewer, onFind }) {
     const [mine, setMine] = useState(false);
     const [search, setSearch] = useState("");
     const [compose, setCompose] = useState(false);
@@ -226,7 +225,7 @@ export default function FollowingFeed({ onFind }) {
                             </button>
                         </div>
                     </div>
-                    <FeedPage key={mine + ":" + revision} mine={mine} search={search} onFind={onFind} />
+                    <FeedPage viewer={viewer} key={mine + ":" + revision} mine={mine} search={search} onFind={onFind} />
                 </section>
             </div>
         </main>

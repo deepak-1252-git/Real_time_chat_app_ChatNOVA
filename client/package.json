@@ -7,10 +7,12 @@
     "dev": "vite",
     "build": "vite build",
     "lint": "oxlint",
+    "test:cache": "node --test test/privateCache.test.mjs",
     "test:proxy": "node --test test/webSessionProxy.test.mjs",
     "preview": "vite preview"
   },
   "dependencies": {
+    "@tanstack/react-query": "^5.108.8",
     "emoji-picker-react": "^5.1.4",
     "lucide-react": "^1.73.0",
     "react": "^19.2.8",

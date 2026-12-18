@@ -4,7 +4,7 @@ import { ArrowLeft, Clock3, Moon, Sun, Users } from "lucide-react";
 import "../../styles/nova-auth.css";
 import "../../styles/nova-motion.css";
 
-export function NovaWord() {
+function NovaWord() {
     return (
         <span className="nova-word" aria-label="NOVA" role="img">
             <span className="nova-flash" />
@@ -29,7 +29,7 @@ export function NovaWord() {
     );
 }
 
-export function AuthNav({ back = "/" }) {
+export function AuthNav({ back }) {
     return (
         <div className="auth-nav">
             {back && (
@@ -55,7 +55,7 @@ export default function AuthShell({ children }) {
     return (
         <main className="nova-auth">
             <header className="auth-top">
-                <Link to="/">
+                <Link to="/login">
                     <b>N</b>ChatNOVA
                 </Link>
                 <button
@@ -89,7 +89,7 @@ export default function AuthShell({ children }) {
                             <div className="hero-feature">
                                 <Users />
                                 <div>
-                                    <strong>Private Groups &amp; Follows</strong>
+                                    <strong>Private Groups &amp; Connections</strong>
                                     <span>Approve who connects with you</span>
                                 </div>
                             </div>

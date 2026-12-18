@@ -1,3 +1,5 @@
+import { cache } from "../../cache/client";
+import { myProfile, saveProfile } from "../../cache/profile";
 import AlertSettings from "./AlertSettings";
 import MyReports from "../safety/MyReports";
 import BlockedAccounts from "../safety/BlockedAccounts";
@@ -44,13 +46,10 @@ function SettingsModal({ onClose, onOpen, canReview }) {
         const loadSettings = async () => {
             try {
 
-                const response = await authFetch(`${import.meta.env.VITE_API_URL}/api/users/me`, {
-                });
-                const data = await response.json();
-                if (!response.ok) throw new Error(data.message || "Unable to load settings");
+                const data = { user: await cache.fetchQuery(myProfile) };
                 const next = { ...DEFAULT_SETTINGS, ...(data.user?.preferences || {}) };
                 if (!active) return;
-                setAccount({ email: data.user.email, hasPassword: data.user.hasPassword });
+                setAccount({ id: data.user.id, email: data.user.email, hasPassword: data.user.hasPassword });
                 setSettings(next);
                 applyTheme(next.theme);
                 localStorage.setItem("chatnova_notification_sound", String(next.notificationSound));
@@ -121,6 +120,7 @@ function SettingsModal({ onClose, onOpen, canReview }) {
             const data = await response.json();
             if (!response.ok) throw new Error(data.message || "Unable to save setting");
 
+            if (account) saveProfile({ id: account.id, preferences: data.preferences || next });
             setSettings({ ...DEFAULT_SETTINGS, ...(data.preferences || next) });
             if (key === "theme") applyTheme(value);
             if (key === "notificationSound") localStorage.setItem("chatnova_notification_sound", String(value));

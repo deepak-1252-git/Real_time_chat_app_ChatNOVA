@@ -1,8 +1,8 @@
-import { authFetch } from "../../auth/webSession";
+import { snapshotFetch } from "../../cache/conditional";
 
 export async function socialProfile(owner, options = {}) {
     const base = import.meta.env.VITE_API_URL || "";
-    const response = await authFetch(base + "/api/social-profiles/" + encodeURIComponent(owner),
+    const response = await snapshotFetch(base + "/api/social-profiles/" + encodeURIComponent(owner),
         { ...options, cache: "no-store" });
     if (!response.ok) {
         const data = await response.json().catch(() => ({}));

@@ -1,81 +1,114 @@
+import { readJSON } from "../cache/conditional";
 import { useEffect, useRef, useState } from "react";
+import { useQuery } from "@tanstack/react-query";
 import { authFetch } from "../auth/webSession";
+import { cache, denied, generation, httpError, threadKey } from "../cache/client";
+import { expireChats, live, mergePage } from "../cache/chat";
 
-export function mergeMessages(existing, incoming) {
-    const byId = new Map(incoming.map(message => [message._id, message]));
-    // Socket events may carry a more recent read receipt or reaction than a page in flight.
-    for (const message of existing) byId.set(message._id, message);
-    const cutoff = Date.now() - 86400000;
-    return [...byId.values()].filter(message => Date.parse(message.createdAt) > cutoff)
-        .sort((a, b) => Date.parse(a.createdAt) - Date.parse(b.createdAt) || a._id.localeCompare(b._id));
+const empty = [];
+async function fetchPage(peer, query, signal) {
+    const url = (import.meta.env.VITE_API_URL || "") + "/api/messages/" + peer + query;
+    const response = await authFetch(url, { signal });
+    if (!response.ok) throw httpError(response, "History unavailable");
+    const page = await response.json();
+    if (!page.success || !Array.isArray(page.messages)) throw new Error("Invalid history");
+    return page;
 }
 
-export function useThreadHistory({ peer, activePeer, retry, setMessages, setHistoryState, onForbidden }) {
-    const [page, setPage] = useState({ cursor: null, state: "idle" });
-    const session = useRef(null);
+export function useThreadHistory(peer, onForbidden) {
+    const key = threadKey(peer);
     const forbidden = useRef(onForbidden);
     useEffect(() => { forbidden.current = onForbidden; }, [onForbidden]);
-
-    async function fetchPage(view, older) {
-        const controller = new AbortController();
-        view.request = controller;
-        const valid = () => !controller.signal.aborted && session.current === view && activePeer.current === view.peer;
-        if (older) setPage({ cursor: view.cursor, state: "loading" });
-        try {
-            const query = older ? "?before=" + encodeURIComponent(view.cursor) : "";
-            const response = await authFetch(`${import.meta.env.VITE_API_URL}/api/messages/${view.peer}${query}`, { signal: controller.signal });
-            if (!valid()) return;
-            if (response.status === 403) { forbidden.current(view.peer); return; }
-            if (!response.ok) throw new Error("History unavailable");
-            const data = await response.json();
-            if (!valid()) return;
-            if (!data.success || !Array.isArray(data.messages)) throw new Error("Invalid history");
-            if (older) {
-                view.cursor = data.nextCursor || null;
-                setMessages(previous => mergeMessages(previous, data.messages));
-            } else {
-                const overlaps = view.newest && data.messages.some(item => item._id === view.newest);
-                // After a long disconnect, restart at the latest continuous window.
-                // Preserve socket arrivals newer than this server snapshot.
-                const restart = Boolean(view.newest && !overlaps);
-                const newest = data.messages.at(-1);
-                if (!overlaps || !data.nextCursor) view.cursor = data.nextCursor || null;
-                view.newest = newest?._id;
-                setMessages(previous => {
-                    const keep = restart && newest ? previous.filter(m => m.createdAt > newest.createdAt ||
-                        (m.createdAt === newest.createdAt && m._id >= newest._id)) : previous;
-                    return mergeMessages(keep, data.messages);
-                });
-                setHistoryState("ready");
+    const { data, isError, refetch } = useQuery({
+        queryKey: key, enabled: Boolean(peer), staleTime: Infinity,
+        queryFn: async ({ signal, queryKey }) => {
+            const start = cache.getQueryData(queryKey);
+            const query = start?.sync ? "?since=" + encodeURIComponent(start.sync) : "";
+            try {
+                const page = await fetchPage(peer, query, signal);
+                return mergePage(start, cache.getQueryData(queryKey), page);
+            } catch (error) {
+                if (!signal.aborted && denied(error)) forbidden.current(peer);
+                throw error;
             }
-            setPage({ cursor: view.cursor, state: "idle" });
-        } catch {
+        }
+    });
+    const older = useRef(null);
+    const [pager, setPager] = useState("idle");
+    useEffect(() => {
+        setPager("idle");
+        return () => {
+            older.current?.abort();
+            older.current = null;
+        };
+    }, [peer]);
+
+    async function loadOlder() {
+        if (!peer || !data?.cursor || older.current) return;
+        const request = new AbortController();
+        const session = generation();
+        const valid = () => !request.signal.aborted && generation() === session;
+        older.current = request;
+        setPager("loading");
+        try {
+            const result = await fetchPage(peer, "?before=" + encodeURIComponent(data.cursor), request.signal);
             if (!valid()) return;
-            if (older) setPage({ cursor: view.cursor, state: "error" });
-            else setHistoryState("error");
+            cache.setQueryData(key, current => current?.cursor === data.cursor
+                ? mergePage(data, current, result, true) : current);
+            setPager("idle");
+        } catch (error) {
+            if (!valid()) return;
+            if (denied(error)) forbidden.current(peer);
+            else setPager("error");
         } finally {
-            if (view.request === controller) view.request = null;
+            if (older.current === request) older.current = null;
         }
     }
+    const rows = data?.messages || empty;
+    return {
+        messages: rows.length && !live(rows[0]) ? rows.filter(item => live(item)) : rows,
+        historyState: !peer ? "ready" : isError ? "error" : data ? "ready" : "loading",
+        retryHistory: () => refetch(),
+        pagination: { cursor: data?.cursor, state: pager, loadOlder }
+    };
+}
 
-    useEffect(() => {
-        if (!peer) { session.current = null; return; }
-        const view = { peer, cursor: null, newest: null, request: null };
-        session.current = view;
-        setPage({ cursor: null, state: "idle" });
-        return () => { view.request?.abort(); session.current = null; };
-    }, [peer]);
-    useEffect(() => {
-        const view = session.current;
-        if (!view) return;
-        view.request?.abort();
-        fetchPage(view, false);
-        return () => view.request?.abort();
-    }, [peer, retry]);
+export function useInbox(activePeer) {
+    const result = useQuery({
+        queryKey: ["inbox"], staleTime: Infinity,
+        queryFn: async ({ signal, queryKey }) => {
+            const start = cache.getQueryData(queryKey);
+            const body = await readJSON((import.meta.env.VITE_API_URL || "") + "/api/messages/unread", signal, start);
+            if (body === start) return cache.getQueryData(queryKey) || start;
+            const unreadCounts = body.unreadCounts || {};
+            const lastMessages = body.lastMessages || {};
+            const current = cache.getQueryData(queryKey);
+            if (current && current !== start) {
+                for (const [id, item] of Object.entries(current.lastMessages)) {
+                    if (item !== start?.lastMessages[id] && (!lastMessages[id] || item.createdAt >= lastMessages[id].createdAt)) {
+                        lastMessages[id] = item;
+                        unreadCounts[id] = current.unreadCounts[id] || 0;
+                    }
+                }
+            }
+            if (activePeer.current) delete unreadCounts[activePeer.current];
+            return { lastMessages, unreadCounts, etag: current === start ? body.etag : null };
+        }
+    });
+    return {
+        lastMessages: result.data?.lastMessages || {}, unreadCounts: result.data?.unreadCounts || {},
+        inboxReady: Boolean(result.data) && !result.isError && !result.isFetching,
+        summaryError: result.isError ? "Could not refresh the inbox." : "",
+        retryInbox: () => result.refetch()
+    };
+}
 
-    function loadOlder() {
-        const view = session.current;
-        if (view?.peer === peer && activePeer.current === peer && view.cursor && !view.request) fetchPage(view, true);
-    }
-    return { ...page, loadOlder };
+export function useMessageExpiry(messages, previews) {
+    useEffect(() => {
+        const dates = [...messages, ...Object.values(previews)].map(item => Date.parse(item.createdAt));
+        if (!dates.length) return;
+        const expiry = dates.reduce((a, b) => Math.min(a, b)) + 86400000;
+        const timer = setTimeout(() => expireChats(), Math.max(0, expiry - Date.now()) + 5);
+        return () => clearTimeout(timer);
+    }, [messages, previews]);
 }

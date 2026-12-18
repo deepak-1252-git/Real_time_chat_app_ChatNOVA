@@ -51,7 +51,7 @@ function MessageBubble({ message, isMine, currentUserId, onReact }) {
 
             <div className={`message-bubble ${isMine ? "mine" : "theirs"}`}>
 
-                {(message.photo || message.voiceMs) ? <ChatAttachment id={message._id} voiceMs={message.voiceMs} /> : <div className="message-text">
+                {(message.photo || message.voiceMs) ? <ChatAttachment peer={isMine ? message.receiverId : message.senderId} id={message._id} voiceMs={message.voiceMs} /> : <div className="message-text">
                     {message.message}
                 </div>}
 

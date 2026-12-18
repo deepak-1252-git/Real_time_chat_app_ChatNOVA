@@ -23,28 +23,12 @@ function App() {
         <Route path="/verify-email" element={<Register key="confirm" confirm />} />
 
         {/* Protected Chat Route */}
-        <Route
-          path="/chat"
-          element={
-            <AppLoader>
-              <Chat />
-            </AppLoader>
-          }
-        />
-
-        <Route path="/stories/:id?" element={
-          <AppLoader><Suspense fallback={<p role="status">Loading stories…</p>}><Stories /></Suspense></AppLoader>
-        } />
-        <Route path="/posts/:id" element={
-          <AppLoader>
-            <Suspense fallback={<p role="status">Loading post…</p>}><LinkedPost /></Suspense>
-          </AppLoader>
-        } />
-        <Route path="/review" element={
-          <AppLoader>
-            <Suspense fallback={<p role="status">Loading report review…</p>}><Review /></Suspense>
-          </AppLoader>
-        } />
+        <Route element={<AppLoader />}>
+          <Route path="/chat" element={<Chat />} />
+          <Route path="/stories/:id?" element={<Suspense fallback={null}><Stories /></Suspense>} />
+          <Route path="/posts/:id" element={<Suspense fallback={null}><LinkedPost /></Suspense>} />
+          <Route path="/review" element={<Suspense fallback={null}><Review /></Suspense>} />
+        </Route>
 
         {/* Default Redirect */}
         <Route path="*" element={<Navigate to="/chat" replace />} />

@@ -5,7 +5,7 @@ import "../../styles/social-intro.css";
 
 export default function SharedIntro({ owner }) {
     const read = useCallback(signal => socialProfile(owner, { signal }), [owner]);
-    const [result, refresh] = usePrivateRead(read);
+    const [result, refresh] = usePrivateRead(["intro", owner], read);
 
     return <div className="social-shared-intro">
         {result?.value?.intro ? <p>{result.value.intro}</p> : <p role="status">{result?.message ||

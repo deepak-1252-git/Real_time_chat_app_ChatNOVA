@@ -1,4 +1,5 @@
 import { useEffect, useRef, useState } from "react";
+import "../../styles/audience.css";
 import { postsApi, storiesApi } from "./postsApi";
 
 export default function PostComposer({ onPublished, onClose, story = false }) {
@@ -6,7 +7,7 @@ export default function PostComposer({ onPublished, onClose, story = false }) {
     const [preview, setPreview] = useState("");
     const [alt, setAlt] = useState("");
     const [caption, setCaption] = useState("");
-    const [audience, setAudience] = useState("");
+    const audience = story ? "connections" : "everyone";
     const [commentsEnabled, setCommentsEnabled] = useState(true);
     const [error, setError] = useState("");
     const [busy, setBusy] = useState(false);
@@ -36,7 +37,7 @@ export default function PostComposer({ onPublished, onClose, story = false }) {
     }
     async function publish(event) {
         event.preventDefault();
-        if (!file || !audience || !alt.trim() || pending.current) return;
+        if (!file || !alt.trim() || pending.current) return;
         const ctrl = new AbortController();
         pending.current = ctrl;
         setBusy(true); setError("");
@@ -70,15 +71,15 @@ export default function PostComposer({ onPublished, onClose, story = false }) {
             {preview && <img className="post-preview" src={preview} alt={alt || "Selected photo preview"} />}
             <label>Photo description<input type="text" value={alt} required maxLength={160} onChange={e => setAlt(e.target.value)} /></label>
             <label>Caption (optional)<textarea rows="2" maxLength={500} value={caption} onChange={e => setCaption(e.target.value)} /></label>
-            <label>{story ? "Story audience" : "Post audience"}<select required value={audience} onChange={e => setAudience(e.target.value)}>
-                <option value="">Choose audience</option><option value="self">Only me</option><option value="followers">Approved followers</option>
-            </select></label>
+            <p className="audience-note">{story
+                ? "Only you and your accepted connections can see this story for 24 hours."
+                : "Everyone signed in to ChatNOVA can see this post, except blocked accounts."}</p>
             {!story && <label>Comments<select value={String(commentsEnabled)} onChange={e => setCommentsEnabled(e.target.value === "true")}>
                 <option value="true">Allow comments</option><option value="false">Turn off comments</option>
             </select></label>}
         </fieldset>
         {error && <p role="alert">{error}</p>}
-        <div className="post-actions"><button type="submit" disabled={busy || !file || !audience || !alt.trim()}>
+        <div className="post-actions"><button type="submit" disabled={busy || !file || !alt.trim()}>
             {busy ? "Publishing…" : uncertain ? "Retry publish" : story ? "Publish story" : "Publish post"}</button>
             <button type="button" disabled={busy} onClick={onClose}>Discard draft</button></div>
     </form>;

@@ -2,15 +2,27 @@ import { useEffect, useLayoutEffect, useRef, useState } from "react";
 import { ArrowLeft, Flag, Send } from "lucide-react";
 import { groupRequest } from "./groupRequest";
 import MessageReportDialog from "../safety/MessageReportDialog";
-import socket from "../../socket";
+import { usePrivateRead } from "../social/usePrivateRead";
 
 const clock = new Intl.DateTimeFormat(undefined, { hour: "numeric", minute: "2-digit" });
 
 export default function GroupThread({ thread, onBack }) {
     const [trail, setTrail] = useState([""]);
     const before = trail.at(-1);
-    const [page, setPage] = useState(null);
-    const [readError, setReadError] = useState("");
+    const url = "/" + thread.id + "/messages";
+    const [result, refresh] = usePrivateRead(["group", thread.id, thread.membership, before], async signal => {
+        const started = performance.now();
+        const data = await groupRequest(url + (before ? "?before=" + encodeURIComponent(before) : ""), "GET", null, signal);
+        if (data.membership !== thread.membership) throw Object.assign(new Error("Membership changed."), { status: 404 });
+        return { ...data, messages: data.messages.map(row => ({
+            ...row, until: started + Date.parse(row.expiresAt) - data.serverTime
+        })) };
+    });
+    const readError = result?.message;
+    const [, tick] = useState(0);
+    const data = result?.value;
+    const page = data && { ...data, messages: data.messages.filter(item => item.until > performance.now()) };
+    const deadline = page?.messages[0]?.until;
     const [revoked, setRevoked] = useState(false);
     const [draft, setDraft] = useState("");
     const [sending, setSending] = useState(false);
@@ -19,12 +31,10 @@ export default function GroupThread({ thread, onBack }) {
     const trigger = useRef(null);
     const reportMessage = !revoked && page?.messages.find(m => m.id === reportId && !m.mine);
     const key = useRef(null);
-    const refresh = useRef(null);
     const upload = useRef(null);
     const list = useRef(null);
     const atEnd = useRef(true);
     const back = useRef(null);
-    const url = "/" + thread.id + "/messages";
 
     useEffect(() => {
         back.current?.focus();
@@ -32,70 +42,23 @@ export default function GroupThread({ thread, onBack }) {
     }, []);
 
     useEffect(() => {
-        if (revoked) {
+        if (revoked || [401, 403, 404].includes(result?.status)) {
             upload.current?.abort();
-            setDraft(""); setSendError(""); setPage(null);
-            return;
+            setRevoked(true);
+            setDraft("");
+            setSendError("");
         }
-        let closed = false, reading = null, queued = false, expiry, notification;
-        setPage(null); setReadError(""); atEnd.current = true;
-        async function load() {
-            if (closed) return;
-            if (reading) { queued = true; return; }
-            const controller = new AbortController();
-            reading = controller;
-            try {
-                const data = await groupRequest(url + (before ? "?before=" + encodeURIComponent(before) : ""), "GET", null, controller.signal);
-                if (controller.signal.aborted || closed) return;
-                if (data.membership !== thread.membership) { setRevoked(true); return; }
-                setPage(data); setReadError("");
-                clearTimeout(expiry);
-                if (data.messages.length) {
-                    const delay = Date.parse(data.messages[0].expiresAt) - data.serverTime;
-                    expiry = setTimeout(() => invalidate(), Math.max(1, delay + 1));
-                }
-            } catch (err) {
-                if (closed || controller.signal.aborted) return;
-                setPage(null);
-                if (err.status === 404) setRevoked(true);
-                else setReadError(err.message || "Could not load group messages.");
-            } finally {
-                if (reading === controller) {
-                    reading = null;
-                    if (queued && !closed) { queued = false; void load(); }
-                }
-            }
-        }
-        function invalidate() {
-            setPage(null);
-            reading?.abort(); reading = null; queued = false;
-            void load();
-        }
-        function signal(groupId) {
-            if (groupId !== thread.id || document.hidden || notification) return;
-            notification = setTimeout(() => { notification = null; void load(); }, 80);
-        }
-        const visible = () => { if (!document.hidden) invalidate(); };
-        const accessEvents = ["connect", "groupsChanged", "connectionRemoved", "directoryChanged", "safetyChanged"];
-        for (const event of accessEvents) socket.on(event, invalidate);
-        socket.on("groupHistoryChanged", signal);
-        document.addEventListener("visibilitychange", visible);
-        const poll = setInterval(() => { if (!document.hidden) void load(); }, 20000);
-        refresh.current = load;
-        void load();
-        return () => {
-            closed = true; reading?.abort();
-            clearTimeout(expiry); clearTimeout(notification); clearInterval(poll);
-            refresh.current = null;
-            for (const event of accessEvents) socket.off(event, invalidate);
-            socket.off("groupHistoryChanged", signal);
-            document.removeEventListener("visibilitychange", visible);
-        };
-    }, [before, url, thread.id, thread.membership, revoked]);
+    }, [revoked, result?.status]);
+    useEffect(() => {
+        if (deadline == null) return;
+        const timer = setTimeout(() => tick(n => n + 1), Math.max(1, deadline - performance.now() + 1));
+        return () => clearTimeout(timer);
+    }, [deadline]);
+    useEffect(() => { atEnd.current = true; }, [before]);
 
     useLayoutEffect(() => {
-        if (page && list.current && atEnd.current) list.current.scrollTop = list.current.scrollHeight;
-    }, [page]);
+        if (data && list.current && atEnd.current) list.current.scrollTop = list.current.scrollHeight;
+    }, [data]);
 
     function closeReport() {
         setReportId(null);
@@ -120,7 +83,7 @@ export default function GroupThread({ thread, onBack }) {
             if (controller.signal.aborted) return;
             setDraft(""); key.current = null; atEnd.current = true;
             if (before) setTrail([""]);
-            else refresh.current?.();
+            else refresh();
         } catch (err) {
             if (err.status === 404) setRevoked(true);
             else setSendError(controller.signal.aborted ? "Confirmation timed out. Retry the same message." : err.message || "Could not confirm send. Retry.");
@@ -135,7 +98,7 @@ export default function GroupThread({ thread, onBack }) {
                 {page?.next && <button type="button" onClick={() => setTrail(t => [...t, page.next])}>Older messages</button>}
                 {before && <button type="button" onClick={() => setTrail(t => t.slice(0, -1))}>Newer messages</button>}
             </nav>}
-            {readError && <p role="alert">{readError} <button type="button" onClick={() => refresh.current?.()}>Retry history</button></p>}
+            {readError && <p role="alert">{readError} <button type="button" onClick={() => refresh()}>Retry history</button></p>}
             {!page && !readError && <p role="status">Loading messages…</p>}
             {page && !page.messages.length && <p>{before ? "No older messages on this page." : "No messages to show yet."}</p>}
             {page && page.messages.length > 0 && <ol className="group-messages" aria-label="Group messages" tabIndex={0} ref={list}

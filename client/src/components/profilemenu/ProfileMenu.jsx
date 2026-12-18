@@ -6,7 +6,6 @@ import {
     Settings,
     ShieldCheck,
     UserCircle,
-    UserPlus,
     Users
 } from "lucide-react";
 import Avatar from "../globalcomp/Avatar";
@@ -14,8 +13,7 @@ import Avatar from "../globalcomp/Avatar";
 const main = [
     ["inbox", "Inbox", MessageSquare],
     ["feed", "Social feed", Compass],
-    ["groups", "Private groups", Users],
-    ["follows", "Follows and requests", UserPlus]
+    ["groups", "Private groups", Users]
 ];
 
 export default function ProfileMenu({ user, onOpen, active, unread, connected }) {

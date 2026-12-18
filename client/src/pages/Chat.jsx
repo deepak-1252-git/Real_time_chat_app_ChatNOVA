@@ -2,11 +2,14 @@ import { useNavigate, useSearchParams } from "react-router-dom";
 import ProfileModal from "../components/profilemenu/ProfileModal";
 import SettingsModal from "../components/profilemenu/SettingsModal";
 import SignOutDialog from "../components/profilemenu/SignOutDialog";
-import { followRequest } from "../components/follows/api";
 import useSendOutbox from "../hooks/useSendOutbox";
 import { authFetch } from "../auth/webSession";
 import socket from "../socket";
-import { mergeMessages, useThreadHistory } from "../hooks/useThreadHistory";
+import { useQuery } from "@tanstack/react-query";
+import { myProfile } from "../cache/profile";
+import { forgetPeer as evictThread } from "../cache/client";
+import { markRead, recordMessage } from "../cache/chat";
+import { useThreadHistory, useInbox, useMessageExpiry } from "../hooks/useThreadHistory";
 import { fetchCallIce } from "../hooks/callIce";
 import useCallChannel from "../hooks/useCallChannel";
 import useChatSocket from "../hooks/useChatSocket";
@@ -38,8 +41,7 @@ import { lazy, Suspense, useCallback, useEffect, useRef, useState } from "react"
 
 const GroupManager = lazy(() => import("../components/groups/GroupManager"));
 
-const FollowingFeed = lazy(() => import("../components/social/FollowingFeed"));
-const FollowCenter = lazy(() => import("../components/follows/FollowCenter"));
+const CommunityFeed = lazy(() => import("../components/social/CommunityFeed"));
 const ActivityInbox = lazy(() => import("../components/activity/ActivityInbox"));
 
 function Chat() {
@@ -75,12 +77,19 @@ function Chat() {
     const [actionError, setActionError] = useState("");
     const [drafts, setDrafts] = useState({});
     const [inboxQuery, setInboxQuery] = useState("");
-    const [summaryError, setSummaryError] = useState("");
-    const [summaryRetry, setSummaryRetry] = useState(0);
-    const [historyState, setHistoryState] = useState("ready");
-    const [historyRetry, setHistoryRetry] = useState(0);
     const activePeer = useRef(null);
-    const inboxRevision = useRef(0);
+    const { data: user } = useQuery({ ...myProfile, staleTime: Infinity });
+    const { lastMessages, unreadCounts, inboxReady, summaryError, retryInbox } = useInbox(activePeer);
+    const { messages, historyState, retryHistory, pagination } = useThreadHistory(selectedUser, peer => {
+        if (activePeer.current !== peer) return;
+        forgetPeer(peer);
+        activePeer.current = null;
+        setActiveChat(null);
+        setSelectedUser(null);
+        setShowChat(false);
+        setActionError("This conversation is no longer available.");
+    });
+    useMessageExpiry(messages, lastMessages);
     const message = drafts[selectedUser] || "";
     const setMessage = text => setDrafts(previous => ({ ...previous, [selectedUser]: text }));
     const forgetPeer = id => {
@@ -90,14 +99,9 @@ function Chat() {
             delete next[id];
             return next;
         };
-        inboxRevision.current++;
+        evictThread(id);
         setDrafts(omit);
-        setLastMessages(omit);
-        setUnreadCounts(omit);
     };
-    const [messages, setMessages] = useState([]);
-    const [lastMessages, setLastMessages] = useState({});
-    const [unreadCounts, setUnreadCounts] = useState({});
     const [showChat, setShowChat] = useState(false);
     const [typingUsers, setTypingUsers] = useState({});
     const [presenceByUser, setPresenceByUser] = useState({});
@@ -116,7 +120,7 @@ function Chat() {
     const remoteVideoRef = useRef(null);
 
     // ---------------------------------------------------------
-    const [user, setUser] = useState(() => JSON.parse(localStorage.getItem("user")));
+
     useEffect(() => {
         const onTone = ({ kind, actor, tone }) => {
             if (kind === "message" && actor === String(activePeer.current) && !document.hidden) return;
@@ -142,44 +146,7 @@ function Chat() {
     // -----------------------------------------------------
     //      useChatsocket
     // -----------------------------------------------------
-    const handleReceiveMessage = useCallback(
-        (newMessage) => {
-
-            inboxRevision.current++;
-
-            const senderId = String(newMessage.senderId);
-
-            setLastMessages((prev) => ({
-                ...prev,
-                [senderId]: newMessage
-            }));
-
-            if (senderId === String(activePeer.current)) {
-
-                setMessages(previous => mergeMessages(previous, [newMessage]));
-
-                return;
-            }
-
-            setUnreadCounts((prev) => ({
-                ...prev,
-                [senderId]: (prev[senderId] || 0) + 1
-            }));
-
-        },
-        [selectedUser]
-    );
-
-    const handleMessageSent = useCallback(saved => {
-        inboxRevision.current++;
-        const peer = String(saved.receiverId);
-        if (peer === String(activePeer.current)) setMessages(previous => mergeMessages(previous, [saved]));
-        setLastMessages(previous => {
-            const last = previous[peer];
-            if (last && (last.createdAt > saved.createdAt || (last.createdAt === saved.createdAt && last._id > saved._id))) return previous;
-            return { ...previous, [peer]: saved };
-        });
-    }, []);
+    const handleMessageSent = useCallback(saved => recordMessage(saved, false), []);
     const outbox = useSendOutbox(user?.id, handleMessageSent, messages);
     const [sendError, setSendError] = useState("");
     useEffect(() => setSendError(""), [selectedUser, message]);
@@ -196,46 +163,6 @@ function Chat() {
             ...prev,
             [String(senderId)]: false
         }));
-    }, []);
-
-    const handleMessagesRead = useCallback(({ readerId }) => {
-        if (selectedUser && String(readerId) === String(selectedUser)) {
-            setMessages((prevMessages) =>
-                prevMessages.map((msg) => ({
-                    ...msg,
-                    isRead: true
-                }))
-            );
-        }
-    }, [selectedUser]);
-
-    const handleMessageDelivered = useCallback(({ messageId, receiverId }) => {
-        if (selectedUser && String(receiverId) === String(selectedUser)) {
-            setMessages((prev) => prev.map((msg) =>
-                String(msg._id) === String(messageId)
-                    ? { ...msg, isDelivered: true }
-                    : msg
-            ));
-        }
-    }, [selectedUser]);
-
-    const handleMessagesDelivered = useCallback(({ messageIds = [], receiverId }) => {
-        if (selectedUser && String(receiverId) === String(selectedUser)) {
-            const deliveredIds = new Set(messageIds.map(String));
-            setMessages((prev) => prev.map((msg) =>
-                deliveredIds.has(String(msg._id))
-                    ? { ...msg, isDelivered: true }
-                    : msg
-            ));
-        }
-    }, [selectedUser]);
-
-    const handleMessageReactionUpdated = useCallback(({ messageId, reactions }) => {
-        setMessages((prevMessages) => prevMessages.map((msg) =>
-            String(msg._id) === String(messageId)
-                ? { ...msg, reactions }
-                : msg
-        ));
     }, []);
 
     const handlePresenceUpdated = useCallback((presence) => {
@@ -259,17 +186,9 @@ function Chat() {
     } = useChatSocket(
         user?.id,
         {
-            onReceiveMessage: handleReceiveMessage,
-            onMessageSent: handleMessageSent,
-
             onTyping: handleTyping,
             onStopTyping: handleStopTyping,
-            onMessagesRead: handleMessagesRead,
-            onMessageDelivered: handleMessageDelivered,
-            onMessagesDelivered: handleMessagesDelivered,
-            onMessageReactionUpdated: handleMessageReactionUpdated,
             onPresenceUpdated: handlePresenceUpdated
-
         }
     );
 
@@ -374,7 +293,6 @@ function Chat() {
             activePeer.current = null;
             setActiveChat(null);
             setSelectedUser(null);
-            setMessages([]);
             setShowChat(false);
         }
     }, [caller, callPeer, cleanupCall]);
@@ -388,11 +306,11 @@ function Chat() {
     useEffect(() => {
         if (activeTab !== "discover") return;
         const refresh = () => { if (!document.hidden) refreshDiscover(); };
-        socket.on("followsChanged", refresh);
+        socket.on("directoryChanged", refresh);
         socket.on("connect", refresh);
         document.addEventListener("visibilitychange", refresh);
         return () => {
-            socket.off("followsChanged", refresh); socket.off("connect", refresh);
+            socket.off("directoryChanged", refresh); socket.off("connect", refresh);
             document.removeEventListener("visibilitychange", refresh);
         };
     }, [activeTab, refreshDiscover]);
@@ -481,76 +399,6 @@ function Chat() {
         if (error) { setSendError(error); return; }
         setMessage("");
     };
-
-    const pagination = useThreadHistory({
-        peer: selectedUser, activePeer, retry: historyRetry, setMessages, setHistoryState,
-        onForbidden: peer => {
-            forgetPeer(peer);
-            setMessages([]);
-            activePeer.current = null;
-            setActiveChat(null);
-            setSelectedUser(null);
-            setShowChat(false);
-            setActionError("This conversation is no longer available.");
-        }
-    });
-
-    useEffect(() => {
-        let stopped = false;
-        let controller;
-        let timer;
-        async function hydrate() {
-            controller?.abort();
-            clearTimeout(timer);
-            const request = new AbortController();
-            controller = request;
-            const revision = inboxRevision.current;
-            try {
-                const res = await authFetch(`${import.meta.env.VITE_API_URL}/api/messages/unread`, { signal: request.signal });
-                const data = await res.json();
-                if (stopped || request.signal.aborted) return;
-                if (!res.ok || !data.success) throw new Error("Inbox unavailable");
-                if (revision !== inboxRevision.current) {
-                    timer = setTimeout(hydrate, 250);
-                    return;
-                }
-                const counts = data.unreadCounts || {};
-                if (activePeer.current) delete counts[activePeer.current];
-                setUnreadCounts(counts);
-                setLastMessages(data.lastMessages || {});
-                setSummaryError("");
-            } catch {
-                if (!stopped && !request.signal.aborted) setSummaryError("Could not refresh the inbox.");
-            }
-        }
-        function reconnect() {
-            hydrate();
-            if (activePeer.current) setHistoryRetry(value => value + 1);
-        }
-        hydrate();
-        socket.on("connect", reconnect);
-        return () => { stopped = true; clearTimeout(timer); controller?.abort(); socket.off("connect", reconnect); };
-    }, [summaryRetry]);
-
-    useEffect(() => {
-        const lifetime = 86400000;
-        const expiries = [...messages, ...Object.values(lastMessages)].map(item => Date.parse(item.createdAt) + lifetime);
-        if (!expiries.length) return;
-        const expire = () => {
-            const cutoff = Date.now() - lifetime;
-            const expiredPeers = Object.keys(lastMessages).filter(id => Date.parse(lastMessages[id].createdAt) <= cutoff);
-            setMessages(current => current.filter(item => Date.parse(item.createdAt) > cutoff));
-            if (expiredPeers.length) {
-                setLastMessages(current => Object.fromEntries(Object.entries(current).filter(([, item]) => Date.parse(item.createdAt) > cutoff)));
-                setSummaryRetry(value => value + 1);
-            }
-        };
-        const first = expiries.reduce((min, value) => Math.min(min, value), Infinity);
-        const timer = setTimeout(expire, Math.max(0, first - Date.now()) + 5);
-        function onVisible() { if (!document.hidden && Date.now() >= first) expire(); }
-        document.addEventListener("visibilitychange", onVisible);
-        return () => { clearTimeout(timer); document.removeEventListener("visibilitychange", onVisible); };
-    }, [messages, lastMessages]);
 
     useEffect(() => {
         socket.on("disconnect", cleanupCall);
@@ -750,10 +598,7 @@ function Chat() {
         const connectionId = item.connectionId || incoming.find((entry) => String(entry.userId) === userId)?.connectionId;
         const previousRelation = item.relation;
         try {
-            if (action === "follow") {
-                try { await followRequest("/to/" + userId, "PUT"); }
-                finally { await refreshDiscover(); }
-            } else if (action === "request") {
+            if (action === "request") {
                 updateRelation(userId, "request_sent");
                 try { await sendConnectionRequest(userId); }
                 catch (error) { updateRelation(userId, previousRelation || "none"); throw error; }
@@ -772,7 +617,6 @@ function Chat() {
                     activePeer.current = null;
                     setActiveChat(null);
                     setSelectedUser(null);
-                    setMessages([]);
                     setShowChat(false);
                 }
                 refreshDiscover();
@@ -787,24 +631,21 @@ function Chat() {
         if (activePeer.current === userId) return;
         if (activePeer.current) emitStopTyping?.(activePeer.current);
         activePeer.current = userId;
-        inboxRevision.current++;
-        setHistoryState("loading");
         setSelectedUser(userId);
         setActiveChat(userId);
-        setMessages([]);
         setShowChat(true);
-        setUnreadCounts(prev => ({ ...prev, [userId]: 0 }));
+        if (inboxReady && !unreadCounts[userId]) return;
+        markRead(userId);
         markMessagesRead?.(userId);
         try {
             const res = await authFetch(`${import.meta.env.VITE_API_URL}/api/messages/read/${userId}`, { method: "PUT" });
             if (!res.ok) throw new Error("Read update failed");
-        } catch { setSummaryRetry(value => value + 1); }
+        } catch { retryInbox(); }
     };
 
     const handleBackToSidebar = () => {
         const previous = activePeer.current;
         activePeer.current = null;
-        setMessages([]);
         requestAnimationFrame(() => document.querySelector(`.inbox-row[data-peer="${previous}"]`)?.focus());
         if (selectedUser && emitStopTyping) {
             emitStopTyping(selectedUser);
@@ -822,14 +663,13 @@ function Chat() {
                 unread={Object.values(unreadCounts).reduce((total, count) => total + count, 0)} />
             <Suspense fallback={<p className="call-result" role="status">Opening…</p>}>
                 {panel === "groups" && <GroupManager contacts={enrichedConnections} onClose={closePanel}/>}
-                {panel === "follows" && <FollowCenter onClose={closePanel}/>}
                 {panel === "activity" && <ActivityInbox onClose={closePanel}/>}
             </Suspense>
-            {panel === "profile" && <ProfileModal user={user} onProfileUpdated={setUser} onOpen={open} onClose={closePanel}/>}
+            {panel === "profile" && <ProfileModal user={user} onOpen={open} onClose={closePanel}/>}
             {panel === "settings" && <SettingsModal onClose={closePanel} onOpen={open} canReview={user.canReviewMessages}/>}
             {panel === "logout" && <SignOutDialog onClose={closePanel}/>}
             {view === "feed" ? <Suspense fallback={<p role="status">Loading feed…</p>}>
-                <FollowingFeed onFind={findPeople}/>
+                <CommunityFeed viewer={user.id} onFind={findPeople}/>
             </Suspense> : <>
             <Sidebar onOpen={open} user={user} activeTab={activeTab}
                 setActiveTab={(tab) => { setActiveTab(tab); setActionError(""); }}
@@ -846,7 +686,7 @@ function Chat() {
                 loading={activeTab === "discover" ? discoverLoading : connectionsLoading}
                 error={actionError || (activeTab === "discover" ? discoverError : connectionsError) || (activeTab === "meet" ? summaryError : "")}
                 pendingSends={outbox.items} drafts={drafts} inboxQuery={inboxQuery} setInboxQuery={setInboxQuery}
-                onRetry={() => { refreshConnections(); setSummaryRetry(value => value + 1); }}
+                onRetry={() => { refreshConnections(); retryInbox(); }}
                 pendingCount={pendingCount}
             />
 
@@ -855,7 +695,7 @@ function Chat() {
                 selectedUser={selectedUser}
                 headerUsername={selectedUsername}
                 profilePicture={selectedUserPicture}
-                outbox={outbox} sendError={sendError} pagination={pagination} connected={connected} historyState={historyState} retryHistory={() => { setHistoryState("loading"); setHistoryRetry(n => n + 1); }}
+                outbox={outbox} sendError={sendError} pagination={pagination} connected={connected} historyState={historyState} retryHistory={retryHistory}
                 onRemove={() => {
                     const peer = connections.find(item => String(item.userId) === String(selectedUser));
                     if (peer && window.confirm("Remove your connection with " + peer.username + "?")) handleConnectionAction("remove", peer);

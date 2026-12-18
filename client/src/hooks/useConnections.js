@@ -1,66 +1,54 @@
+import { readJSON } from "../cache/conditional";
 import { authFetch } from "../auth/webSession";
-import { useCallback, useEffect, useRef, useState } from "react";
+import { useEffect, useRef } from "react";
+import { useQuery } from "@tanstack/react-query";
+import { cache, forgetPeer, refresh as invalidate } from "../cache/client";
 import socket from "../socket";
 
 const API = import.meta.env.VITE_API_URL;
 
-export default function useConnections({ onConnectionRemoved } = {}) {
-    const [connections, setConnections] = useState([]);
-    const [incoming, setIncoming] = useState([]);
-    const [outgoing, setOutgoing] = useState([]);
-    const [loading, setLoading] = useState(false);
-    const [error, setError] = useState("");
-
-    const version = useRef(0);
-    const refresh = useCallback(async () => {
-        const current = ++version.current;
-        setLoading(true);
-        setError("");
-        try {
-            const [connectionResponse, requestResponse] = await Promise.all([
-                authFetch(`${API}/api/connections`),
-                authFetch(`${API}/api/connections/requests`)
-            ]);
-            const connectionData = await connectionResponse.json();
-            const requestData = await requestResponse.json();
-            if (!connectionResponse.ok || !connectionData.success) throw new Error(connectionData.message || "Could not load connections");
-            if (!requestResponse.ok || !requestData.success) throw new Error(requestData.message || "Could not load requests");
-            if (current !== version.current) return;
-            setConnections(connectionData.connections || []);
-            setIncoming(requestData.incoming || []);
-            setOutgoing(requestData.outgoing || []);
-        } catch (err) {
-            if (current === version.current) setError(err.message || "Could not load connections");
-        } finally {
-            if (current === version.current) setLoading(false);
+const empty = [];
+async function load({ signal }) {
+    const previous = cache.getQueryData(["connections"]);
+    const [a, r] = await Promise.all([
+        readJSON(API + "/api/connections", signal, previous?.accepted),
+        readJSON(API + "/api/connections/requests", signal, previous?.requests)
+    ]);
+    const connections = a.connections || [];
+    const allowed = new Set(connections.map(row => String(row.userId)));
+    if (!signal.aborted) {
+        for (const query of cache.getQueryCache().findAll({ queryKey: ["thread"] })) {
+            if (query.queryKey[1] !== "null" && !allowed.has(query.queryKey[1])) forgetPeer(query.queryKey[1]);
         }
-    }, []);
+    }
+    return { accepted: a, requests: r };
+}
+const refresh = () => invalidate("connections");
 
+export default function useConnections({ onConnectionRemoved } = {}) {
+    const { data, error, isPending } = useQuery({ queryKey: ["connections"], queryFn: load });
+    const connections = data?.accepted.connections || empty;
+    const { incoming = empty, outgoing = empty } = data?.requests || {};
+    const previous = useRef(connections);
+    const callback = useRef(onConnectionRemoved);
+    useEffect(() => { callback.current = onConnectionRemoved; }, [onConnectionRemoved]);
     useEffect(() => {
-        refresh();
-        const onAccepted = () => refresh();
-        const onRemoved = (payload) => { onConnectionRemoved?.(payload); refresh(); };
-        const onSafety = event => {
-            if (event.detail) onConnectionRemoved?.({ userId: event.detail });
-            refresh();
-        };
+        const ids = new Set(connections.map(item => String(item.userId)));
+        for (const row of previous.current) {
+            if (!ids.has(String(row.userId))) callback.current?.(row);
+        }
+        previous.current = connections;
+    }, [connections]);
+    useEffect(() => {
+        const onRemoved = payload => callback.current?.(payload);
+        const onSafety = event => { if (event.detail) onRemoved({ userId: event.detail }); };
         window.addEventListener("chatnova-safety", onSafety);
-        socket.on("connect", refresh);
-        socket.on("safetyChanged", refresh);
-        socket.on("directoryChanged", refresh);
-        socket.on("connectionRequestReceived", refresh);
-        socket.on("connectionAccepted", onAccepted);
         socket.on("connectionRemoved", onRemoved);
         return () => {
             window.removeEventListener("chatnova-safety", onSafety);
-            socket.off("connect", refresh);
-            socket.off("safetyChanged", refresh);
-            socket.off("directoryChanged", refresh);
-            socket.off("connectionRequestReceived", refresh);
-            socket.off("connectionAccepted", onAccepted);
             socket.off("connectionRemoved", onRemoved);
         };
-    }, [refresh, onConnectionRemoved]);
+    }, []);
 
     const request = async (userId) => {
         const response = await authFetch(`${API}/api/connections/request/${userId}`, { method: "POST" });
@@ -88,5 +76,5 @@ export default function useConnections({ onConnectionRemoved } = {}) {
         await refresh();
     };
 
-    return { connections, incoming, outgoing, pendingCount: incoming.length, loading, error, refresh, request, accept, reject, remove };
+    return { connections, incoming, outgoing, pendingCount: incoming.length, loading: isPending, error: error?.message || "", refresh, request, accept, reject, remove };
 }

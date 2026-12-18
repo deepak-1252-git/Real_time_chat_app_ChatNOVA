@@ -1,3 +1,4 @@
+import { useMedia } from "../../cache/useMedia";
 import PhotoViewer from "../globalcomp/PhotoViewer";
 import { useEffect, useRef, useState } from "react";
 import { Mic, ImagePlus, Image as PhotoIcon } from "lucide-react";
@@ -69,28 +70,12 @@ export function PhotoComposer({ peer, connected, onSent }) {
     </>;
 }
 
-export function ChatAttachment({ id, voiceMs }) {
+export function ChatAttachment({ id, peer, voiceMs }) {
     const resource = voiceMs ? import.meta.env.VITE_API_URL + "/api/messages/voice/" : endpoint;
     const openLabel = voiceMs ? "Load voice note · " + voiceTime(Math.ceil(voiceMs / 1000)) : "View photo";
     const Icon = voiceMs ? Mic : PhotoIcon;
-    const [url, setUrl] = useState("");
-    const [error, setError] = useState("");
-    const [busy, setBusy] = useState(false);
-    const request = useRef(null);
-    useEffect(() => () => request.current?.abort(), []);
-    useEffect(() => () => { if (url) URL.revokeObjectURL(url); }, [url]);
-    async function open() {
-        if (request.current) return;
-        const abort = new AbortController();
-        request.current = abort; setBusy(true); setError("");
-        try {
-            const res = await authFetch(resource + id, { signal: abort.signal, cache: "no-store" });
-            if (!res.ok) throw new Error(await readError(res, "Attachment unavailable."));
-            const blob = await res.blob();
-            if (!abort.signal.aborted) setUrl(URL.createObjectURL(blob));
-        } catch (err) { if (!abort.signal.aborted) setError(err.message || "Could not open attachment."); }
-        finally { request.current = null; setBusy(false); }
-    }
+    const { url, busy, error, open } = useMedia(["media", "chat", String(peer), id],
+        signal => authFetch(resource + id, { signal, cache: "no-store" }), false);
     return <div className="chat-photo">
         {url && (voiceMs ? <audio controls src={url} aria-label="Shared voice note" /> : <PhotoViewer src={url} alt="Shared chat photo" />)}
         {!url && <button type="button" disabled={busy} onClick={open}>

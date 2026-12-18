@@ -20,7 +20,7 @@ export function useStories(path) {
         },
         [path]
     );
-    const [result, refresh] = usePrivateRead(read);
+    const [result, refresh] = usePrivateRead(["stories", path], read);
     const [, tick] = useState(0);
     const rows = result?.value?.rows.filter((item) => item.until > performance.now());
     const deadline = rows?.length ? Math.min(...rows.map((item) => item.until)) : null;

@@ -70,7 +70,7 @@ function Viewer({ id, ids, playing, setPlaying, navigate, before }) {
         {error && <p role="alert">{error}</p>}
         {item && <article aria-label={"Story by " + item.username}>
             <strong>{item.username}</strong>
-            <p>{item.audience === "self" ? "Only me" : "Approved followers"} · Expires <time dateTime={item.expiresAt}>{new Date(item.expiresAt).toLocaleString()}</time></p>
+            <p>{item.audience === "connections" ? "Connections" : "Only me"} · Expires <time dateTime={item.expiresAt}>{new Date(item.expiresAt).toLocaleString()}</time></p>
             <PostPhoto key={id} post={item} story />
             {item.caption && <p className="linked-post-caption">{item.caption}</p>}
             {item.mine ? (confirm ? <div className="story-nav">

@@ -3,7 +3,7 @@ import { createPortal } from "react-dom";
 import MessageReportDialog from "../safety/MessageReportDialog";
 import { postsApi } from "./postsApi";
 import { usePrivateRead } from "./usePrivateRead";
-import "../../styles/follows.css";
+import "../../styles/social-dialog.css";
 import "../../styles/post-comments.css";
 
 function CommentsDialog({ post, onClose }) {
@@ -17,7 +17,7 @@ function CommentsDialog({ post, onClose }) {
         const query = before ? "?" + new URLSearchParams({ before }) : "";
         return (await postsApi(path + query, { signal })).json();
     }, [path, before]);
-    const [result, refresh] = usePrivateRead(read);
+    const [result, refresh] = usePrivateRead(["comments", post._id, before || ""], read);
     const page = result?.value;
     const [draft, setDraft] = useState("");
     const [notice, setNotice] = useState("");
@@ -84,7 +84,7 @@ function CommentsDialog({ post, onClose }) {
         return response.json();
     }
 
-    return createPortal(<dialog className="follow-center post-comments" ref={dialog} aria-labelledby={heading}
+    return createPortal(<dialog className="social-center post-comments" ref={dialog} aria-labelledby={heading}
         onCancel={event => { event.preventDefault(); event.stopPropagation(); onClose(); }}>
         <header><h2 id={heading} tabIndex={-1}>Comments</h2>
             <button type="button" onClick={onClose}>Close comments</button></header>
@@ -97,7 +97,7 @@ function CommentsDialog({ post, onClose }) {
                 <label>Write a comment<textarea aria-describedby={mentionHint} rows={2} maxLength={500} value={draft} disabled={busy}
                     onChange={event => setDraft(event.target.value)} /></label>
                 <small id={mentionHint}>To mention someone who can see this post, type @ followed by their exact username, including capitals.</small>
-                <button className="follow-primary" type="submit" disabled={busy || !draft.trim()}>Post comment</button>
+                <button className="social-primary" type="submit" disabled={busy || !draft.trim()}>Post comment</button>
             </form> : <p>Comments are turned off for this post.</p>}
             {page.isOwner && <button type="button" disabled={busy} onClick={turnComments}>
                 {page.enabled ? "Turn off comments" : "Turn on comments"}</button>}
