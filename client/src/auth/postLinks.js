@@ -5,6 +5,7 @@ export function postPath(id) {
 }
 
 export function profilePath(id) {
+    if (id === "me") return "/chat?view=profile";
     return typeof id === "string" && postIdPattern.test(id) ? "/chat?user=" + id.toLowerCase() : null;
 }
 
@@ -24,8 +25,9 @@ export function postLoginPath(pathname, expired = false, search = "") {
     const query = new URLSearchParams();
     if (expired) query.set("reason", "session-ended");
     const input = new URLSearchParams(search);
-    const person = input.get("user"), group = input.get("group");
-    if (pathname === "/chat" && profilePath(person)) query.set("user", person.toLowerCase());
+    const person = input.get("user"), group = input.get("group"), view = input.get("view");
+    if (pathname === "/chat" && view === "profile") query.set("user", "me");
+    else if (pathname === "/chat" && profilePath(person)) query.set("user", person.toLowerCase());
     else if (pathname === "/chat" && groupPath(group)) query.set("group", group.toLowerCase());
     if (story) query.set("story", story[1]?.toLowerCase() || "all");
     if (id) query.set("post", id.toLowerCase());

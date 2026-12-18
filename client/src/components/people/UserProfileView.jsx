@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from "react";
-import { ArrowLeft, Ban, Bell, Check, Clock3, Ellipsis, Flag, MessageCircle, UserMinus, UserPlus, Users, X } from "lucide-react";
+import { ArrowLeft, Ban, Bell, Check, Clock3, Ellipsis, Flag, LogOut, MessageCircle, Pencil, Settings, UserMinus, UserPlus, Users, X } from "lucide-react";
 import { snapshotFetch } from "../../cache/conditional";
 import { httpError } from "../../cache/client";
 import { usePrivateRead } from "../social/usePrivateRead";
@@ -7,15 +7,52 @@ import Avatar from "../globalcomp/Avatar";
 import formatLastSeen from "../globalcomp/LastSeen";
 import MuteAlerts from "../profilemenu/MuteAlerts";
 import ProfileSafety from "../safety/ProfileSafety";
+import EditProfileDialog from "./EditProfileDialog";
 import ProfileGrid from "./ProfileGrid";
 import "../../styles/people-profile.css";
 
 async function readProfile(id, signal) {
-    if (!/^[a-f0-9]{24}$/.test(id)) throw Object.assign(new Error("Profile unavailable."), { status: 404 });
+    if (id !== "me" && !/^[a-f0-9]{24}$/.test(id)) throw Object.assign(new Error("Profile unavailable."), { status: 404 });
     const base = import.meta.env.VITE_API_URL || "";
     const response = await snapshotFetch(base + "/api/users/" + id + "/profile", { signal, cache: "no-store" });
     if (!response.ok) throw httpError(response, response.status === 404 ? "Profile unavailable." : "Could not load this profile.");
     return response.json();
+}
+
+function OwnerOptions({ onOpen }) {
+    const [open, setOpen] = useState(false);
+    const root = useRef(null);
+    const trigger = useRef(null);
+
+    useEffect(() => {
+        if (!open) return;
+        function outside(event) { if (!root.current?.contains(event.target)) setOpen(false); }
+        function escape(event) {
+            if (event.key === "Escape") { setOpen(false); trigger.current?.focus(); }
+        }
+        document.addEventListener("pointerdown", outside);
+        document.addEventListener("focusin", outside);
+        document.addEventListener("keydown", escape);
+        return () => {
+            document.removeEventListener("pointerdown", outside);
+            document.removeEventListener("focusin", outside);
+            document.removeEventListener("keydown", escape);
+        };
+    }, [open]);
+
+    function choose(target) {
+        setOpen(false);
+        onOpen?.(target, trigger.current);
+    }
+
+    return <div className="person-options" ref={root}>
+        <button type="button" aria-label="Profile options" aria-expanded={open} ref={trigger}
+            onClick={() => setOpen(!open)}><Ellipsis size={22}/></button>
+        {open && <div className="person-menu" role="group" aria-label="Account actions">
+            <button type="button" onClick={() => choose("settings")}><Settings size={17}/> Settings</button>
+            <button type="button" className="person-danger" onClick={() => choose("logout")}><LogOut size={17}/> Sign out</button>
+        </div>}
+    </div>;
 }
 
 function ProfileOptions({ person, onRemove, onBlocked, busy }) {
@@ -88,15 +125,32 @@ function Mutual({ mutual }) {
     </div>;
 }
 
-export default function UserProfileView({ id, onBack, onAction, onMessage, onBlocked }) {
-    const [result, retry] = usePrivateRead(["profile", id], signal => readProfile(id, signal));
+function OwnerStats({ connections = 0, posts = 0 }) {
+    return <dl className="person-stats" aria-label="Profile statistics">
+        <div>
+            <dd>{connections}</dd>
+            <dt>{connections === 1 ? "Connection" : "Connections"}</dt>
+        </div>
+        <div>
+            <dd>{posts}</dd>
+            <dt>{posts === 1 ? "Post" : "Posts"}</dt>
+        </div>
+    </dl>;
+}
+
+export default function UserProfileView({ id, isOwner = false, connected, onBack, onAction, onMessage, onBlocked, onOpen }) {
+    const owner = isOwner || id === "me";
+    const profileKey = owner ? "me" : id;
+    const [result, retry] = usePrivateRead(["profile", profileKey], signal => readProfile(profileKey, signal));
     const [busy, setBusy] = useState(false);
     const [error, setError] = useState("");
+    const [editing, setEditing] = useState(false);
     const back = useRef(null);
+    const editTrigger = useRef(null);
     const person = result?.value;
     useEffect(() => { back.current?.focus({ preventScroll: true }); }, []);
     async function change(action) {
-        if (!person || busy) return;
+        if (!person || busy || owner) return;
         setBusy(true);
         setError("");
         try {
@@ -108,48 +162,63 @@ export default function UserProfileView({ id, onBack, onAction, onMessage, onBlo
             setBusy(false);
         }
     }
-    const online = person?.status === "online";
+    const online = owner ? (connected ?? person?.status === "online") : person?.status === "online";
     const presence = online ? "Online" : person?.lastSeen ? formatLastSeen(person.lastSeen) : person?.status ? "Offline" : "";
-    return <main className="person-view" aria-label="User profile">
+    return <main className="person-view" aria-label={owner ? "Your profile" : "User profile"}>
         <header className="person-bar">
             <button type="button" aria-label="Back from profile" ref={back} onClick={onBack}><ArrowLeft size={20}/></button>
-            <strong>Profile</strong>
-            {person && <ProfileOptions person={person} onRemove={() => change("remove")} busy={busy} onBlocked={onBlocked}/>}
+            <strong>{owner ? "Your profile" : "Profile"}</strong>
+            {person && (owner ? <OwnerOptions onOpen={onOpen}/>
+                : <ProfileOptions person={person} onRemove={() => change("remove")} busy={busy} onBlocked={onBlocked}/>)}
         </header>
         {!person ? <div className="person-empty" role="status">
             <strong>{result?.message || "Loading profile…"}</strong>
             {result?.retry && <button type="button" onClick={retry}>Try again</button>}
         </div> : <div className="person-content">
             <section className="person-card" aria-label="About">
-                <div className="person-identity">
-                    <div className="person-avatar">
-                        <Avatar name={person.username} src={person.profilePicture} size={92} isOnline={online}/>
+                <div className="person-cover" aria-hidden="true"/>
+                <div className="person-body">
+                    <div className="person-identity">
+                        <div className="person-avatar">
+                            <Avatar name={person.username} src={person.profilePicture} size={92} isOnline={online}/>
+                        </div>
+                        <div className="person-name">
+                            <h1>{person.username}</h1>
+                            {presence && <span className={online ? "person-online" : ""}>{presence}</span>}
+                        </div>
+                        <div className="person-actions" aria-live="polite" aria-busy={busy}>
+                            {owner ? <button type="button" className="person-primary" ref={editTrigger} onClick={() => setEditing(true)}>
+                                <Pencil size={16}/> Edit profile</button> : <>
+                                {person.relation === "none" && <button type="button" className="person-primary" disabled={busy} onClick={() => change("request")}>
+                                    <UserPlus size={17}/> Connect</button>}
+                                {person.relation === "request_sent" && <>
+                                    <span><Clock3 size={16}/> Requested</span>
+                                    <button type="button" disabled={busy} onClick={() => change("cancel")}>Cancel</button>
+                                </>}
+                                {person.relation === "request_received" && <>
+                                    <button type="button" disabled={busy} className="person-primary" onClick={() => change("accept")}><Check size={17}/> Accept</button>
+                                    <button type="button" disabled={busy} onClick={() => change("reject")}>Reject</button>
+                                </>}
+                                {person.relation === "connected" && <button type="button" disabled={busy} className="person-primary"
+                                    onClick={() => onMessage(person.userId)}><MessageCircle size={17}/> Message</button>}
+                            </>}
+                        </div>
                     </div>
-                    <div className="person-name">
-                        <h1>{person.username}</h1>
-                        {presence && <span className={online ? "person-online" : ""}>{presence}</span>}
-                    </div>
-                    <div className="person-actions" aria-live="polite" aria-busy={busy}>
-                        {person.relation === "none" && <button type="button" className="person-primary" disabled={busy} onClick={() => change("request")}>
-                            <UserPlus size={17}/> Connect</button>}
-                        {person.relation === "request_sent" && <>
-                            <span><Clock3 size={16}/> Requested</span>
-                            <button type="button" disabled={busy} onClick={() => change("cancel")}>Cancel</button>
-                        </>}
-                        {person.relation === "request_received" && <>
-                            <button type="button" disabled={busy} className="person-primary" onClick={() => change("accept")}><Check size={17}/> Accept</button>
-                            <button type="button" disabled={busy} onClick={() => change("reject")}>Reject</button>
-                        </>}
-                        {person.relation === "connected" && <button type="button" disabled={busy} className="person-primary"
-                            onClick={() => onMessage(person.userId)}><MessageCircle size={17}/> Message</button>}
-                    </div>
+                    {error && <p role="alert">{error}</p>}
+                    {person.bio ? <p className="person-bio">{person.bio}</p>
+                        : owner && <p className="person-bio person-bio-empty">Add a short bio so people know who you are.</p>}
+                    {person.intro && <div className="person-intro">
+                        <strong>Intro{owner && person.introAudience !== "everyone" ? " · Only me" : ""}</strong>
+                        <p>{person.intro}</p>
+                    </div>}
+                    {owner ? <OwnerStats connections={person.connectionCount} posts={person.postCount}/>
+                        : <Mutual mutual={person.mutual}/>}
                 </div>
-                {error && <p role="alert">{error}</p>}
-                {person.bio && <p className="person-bio">{person.bio}</p>}
-                {person.intro && <div className="person-intro"><strong>Intro</strong><p>{person.intro}</p></div>}
-                <Mutual mutual={person.mutual}/>
             </section>
-            <ProfileGrid owner={person.userId} count={person.postCount}/>
+            <ProfileGrid owner={owner ? "me" : person.userId} count={person.postCount}
+                isOwner={owner} viewerId={person.userId} onChanged={retry}/>
+            {owner && editing && <EditProfileDialog profile={person}
+                onClose={() => { setEditing(false); editTrigger.current?.focus(); }} onSaved={retry}/>}
         </div>}
     </main>;
 }

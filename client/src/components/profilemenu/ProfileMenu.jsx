@@ -16,20 +16,22 @@ const main = [
     ["groups", "Private groups", Users]
 ];
 
-export default function ProfileMenu({ user, onOpen, active, unread, connected }) {
+export default function ProfileMenu({ user, onOpen, active, unread, activityUnread = 0, connected }) {
     function action([name, label, Icon]) {
+        const hasDot = name === "activity" && activityUnread > 0;
         return (
             <button
                 type="button"
                 key={name}
                 className={"nav-action nav-" + name}
-                aria-label={label}
+                aria-label={hasDot ? `${label} (${activityUnread} unread)` : label}
                 aria-current={active === name ? "page" : undefined}
                 title={label}
                 onClick={(e) => onOpen(name, e.currentTarget)}
             >
                 <Icon size={21} />
                 {name === "inbox" && unread > 0 && <span className="nav-count">{Math.min(99, unread)}</span>}
+                {hasDot && <span className="nav-dot" aria-hidden="true" />}
             </button>
         );
     }

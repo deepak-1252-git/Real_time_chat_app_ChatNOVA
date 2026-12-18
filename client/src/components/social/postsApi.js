@@ -23,9 +23,10 @@ async function socialRequest(path, options) {
             refresh("activity");
         } else if (!action && options.method === "DELETE") {
             removeContent(story ? "story" : "post", id);
+            if (!story) refresh("profile", "me");
         } else if (!action && options.method === "POST" && id !== "publish-key") {
             if (story) refresh("stories");
-            else { refresh("posts", "me"); refresh("feed"); }
+            else { refresh("posts", "me"); refresh("feed"); refresh("profile", "me"); }
         }
     }
     return response;

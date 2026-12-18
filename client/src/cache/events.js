@@ -58,6 +58,8 @@ export function observeSession() {
         if (!mine && ["intro", "post", "profile"].includes(kind)) {
             if (kind === "intro" && deleted) discard({ queryKey: ["profile", owner] });
             else refresh("profile", owner);
+        } else if (mine && ["intro", "post", "profile"].includes(kind)) {
+            refresh("profile", "me");
         }
         if (kind === "intro") {
             if (deleted && !mine) discard({ queryKey: ["intro", owner] });

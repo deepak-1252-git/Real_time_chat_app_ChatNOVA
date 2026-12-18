@@ -16,4 +16,10 @@ export function saveProfile(user) {
     if (!current || current.id !== user.id) return;
     cache.cancelQueries({ queryKey: myProfile.queryKey });
     cache.setQueryData(myProfile.queryKey, { ...current, ...user });
+    cache.setQueryData(["profile", "me"], prev => prev ? {
+        ...prev,
+        username: user.username ?? prev.username,
+        profilePicture: user.profilePicture ?? prev.profilePicture,
+        bio: user.bio ?? prev.bio
+    } : prev);
 }

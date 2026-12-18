@@ -32,6 +32,11 @@ export default function IntroEditor() {
             if (generation() !== session) return;
             cache.cancelQueries({ queryKey: ["intro", "me"] });
             cache.setQueryData(["intro", "me"], data);
+            cache.setQueryData(["profile", "me"], prev => prev ? {
+                ...prev,
+                intro: data.intro || "",
+                introAudience: data.audience || "self"
+            } : prev);
             setDraft(null);
             setNotice("Social intro saved.");
         } catch (err) {
