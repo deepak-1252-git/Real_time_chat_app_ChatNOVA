@@ -12,9 +12,9 @@ function withSessionLock(action) {
     return navigator.locks ? navigator.locks.request("chatnova-web-session", action) : action();
 }
 
-function webRequest(action, body) {
+function webRequest(action, body, signal) {
     return fetch(`${sessionApi}/api/auth/web/${action}`, {
-        method: "POST", credentials: "include", cache: "no-store",
+        method: "POST", credentials: "include", cache: "no-store", signal,
         headers: { "X-ChatNOVA-Web": "1", "Content-Type": "application/json" },
         body: JSON.stringify(body || {})
     });
@@ -71,9 +71,20 @@ export const signIn = (email, password, rememberMe) => openSession("login", { em
 export const signInWithGoogle = (credential, rememberMe) => openSession("google", { credential, rememberMe });
 
 export async function beginGoogle() {
-    const response = await webRequest("google/begin");
-    if (!response.ok) throw new Error("Google sign-in is unavailable. Use email and password.");
-    return response.json();
+    // Serialize the first browser cookie across tabs without blocking email login indefinitely.
+    return withSessionLock(async () => {
+        const request = new AbortController();
+        const timer = window.setTimeout(() => request.abort(), 12000);
+        try {
+            const response = await webRequest("google/begin", {}, request.signal);
+            if (response.ok) return await response.json();
+        } catch {
+            // Keep network failures separate from the email form.
+        } finally {
+            clearTimeout(timer);
+        }
+        throw new Error("Google sign-in is unavailable. Try again or use email.");
+    });
 }
 
 async function openSession(action, body) {

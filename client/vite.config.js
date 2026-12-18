@@ -6,7 +6,7 @@ export default defineConfig(({ mode }) => {
     const target = env.DEV_API_TARGET || "http://127.0.0.1:5000";
     return {
         plugins: [react()],
-        define: { "import.meta.env.VITE_API_URL": JSON.stringify(env.VITE_API_URL || "") },
+        define: { "import.meta.env.VITE_API_URL": JSON.stringify((env.VITE_API_URL || "").replace(/\/$/, "")) },
         server: { proxy: { "/api": target, "/socket.io": { target, ws: true } } }
     };
 });

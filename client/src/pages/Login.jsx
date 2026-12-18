@@ -99,13 +99,13 @@ function Login() {
                             checked={rememberMe}
                             onChange={(e) => setRememberMe(e.target.checked)}
                         />
-                        Keep me signed in on this device
+                        Keep me signed in for 30 days on this device
                     </label>
                     {error && <div role="alert">{error}</div>}
                     <button disabled={loading}>{loading ? "Signing in…" : "Sign in"}</button>
                 </form>
                 {import.meta.env.VITE_GOOGLE_SIGN_IN === "true" && (
-                    <GoogleSignIn onCredential={authenticate} />
+                    <GoogleSignIn disabled={loading} onCredential={authenticate} />
                 )}
                 <p className="auth-foot">
                     New to ChatNOVA? <Link to="/register">Create an account</Link>

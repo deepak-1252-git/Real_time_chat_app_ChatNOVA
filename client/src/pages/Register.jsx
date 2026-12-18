@@ -1,6 +1,8 @@
 import { useEffect, useState } from "react";
-import { Link, useLocation } from "react-router-dom";
+import { Link, useLocation, useNavigate } from "react-router-dom";
 import { Eye, EyeOff } from "lucide-react";
+import GoogleSignIn from "../components/auth/GoogleSignIn";
+import { signInWithGoogle } from "../auth/webSession";
 import AuthShell, { AuthNav } from "../components/auth/AuthShell";
 
 
@@ -13,6 +15,7 @@ async function signup(action, body) {
 }
 
 export default function Register({ confirm = false }) {
+    const navigate = useNavigate();
     const { hash } = useLocation();
     const [link] = useState(() => new URLSearchParams(hash.slice(1)));
     const [email, setEmail] = useState(confirm ? link.get("email") || "" : "");
@@ -33,6 +36,20 @@ export default function Register({ confirm = false }) {
         const timer = window.setTimeout(() => setRemaining(value => value - 1), 1000);
         return () => clearTimeout(timer);
     }, [remaining]);
+
+    async function continueWithGoogle(credential) {
+        if (busy) return;
+        setBusy(true);
+        setError("");
+        try {
+            await signInWithGoogle(credential, false);
+            navigate("/chat", { replace: true });
+        } catch (err) {
+            setError(err.message || "Could not sign in. Please try again.");
+        } finally {
+            setBusy(false);
+        }
+    }
 
     async function submit(event) {
         event.preventDefault();
@@ -91,6 +108,8 @@ export default function Register({ confirm = false }) {
                     <button disabled={busy || remaining > 0}>{busy ? "Please wait…" : confirm ? "Verify and create account" :
                         sent ? remaining ? "Resend in " + remaining + "s" : "Resend email" : "Send verification link"}</button>
                 </form>}
+            {!confirm && !sent && import.meta.env.VITE_GOOGLE_SIGN_IN === "true" &&
+                <GoogleSignIn disabled={busy} onCredential={continueWithGoogle} />}
             {sent && <button className="signup-text" onClick={() => { setError(""); setSent(false); setRemaining(0); }}>Change email address</button>}
             {confirm && !complete && <Link to="/register">Request a new link</Link>}
             <Link to="/login">{complete ? "Continue to sign in" : "Back to sign in"}</Link>

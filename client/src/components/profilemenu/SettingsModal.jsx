@@ -29,6 +29,9 @@ function SettingsModal({ onClose, onOpen, canReview }) {
     const [savingKey, setSavingKey] = useState("");
     const [error, setError] = useState("");
     const [notice, setNotice] = useState("");
+    const [account, setAccount] = useState(null);
+    const [linkStatus, setLinkStatus] = useState("idle");
+    const googleOnly = account?.hasPassword === false;
     const [showPasswordModal, setShowPasswordModal] = useState(false);
     const reportsButton = useRef(null);
     const [showReports, setShowReports] = useState(false);
@@ -47,6 +50,7 @@ function SettingsModal({ onClose, onOpen, canReview }) {
                 if (!response.ok) throw new Error(data.message || "Unable to load settings");
                 const next = { ...DEFAULT_SETTINGS, ...(data.user?.preferences || {}) };
                 if (!active) return;
+                setAccount({ email: data.user.email, hasPassword: data.user.hasPassword });
                 setSettings(next);
                 applyTheme(next.theme);
                 localStorage.setItem("chatnova_notification_sound", String(next.notificationSound));
@@ -74,11 +78,28 @@ function SettingsModal({ onClose, onOpen, canReview }) {
 
     useEffect(() => {
         const onKeyDown = (event) => {
-            if (event.key === "Escape" && !savingKey && !showDevices && !showReports) onClose();
+            if (event.key === "Escape" && !savingKey && !showDevices && !showReports && !showDeleteModal && !showPasswordModal) onClose();
         };
         document.addEventListener("keydown", onKeyDown);
         return () => document.removeEventListener("keydown", onKeyDown);
-    }, [onClose, savingKey, showDevices, showReports]);
+    }, [onClose, savingKey, showDevices, showReports, showDeleteModal, showPasswordModal]);
+
+    async function requestPasswordLink() {
+        setError("");
+        setNotice("");
+        setLinkStatus("sending");
+        try {
+            const response = await fetch(`${import.meta.env.VITE_API_URL}/api/auth/recovery/start`, {
+                method: "POST", headers: { "Content-Type": "application/json" },
+                body: JSON.stringify({ email: account.email })
+            });
+            if (!response.ok) throw new Error("Couldn’t request a password link. Please try again later.");
+            setLinkStatus("sent");
+        } catch (err) {
+            setLinkStatus("idle");
+            setError(err.message || "Couldn’t request a password link.");
+        }
+    }
 
     const updateSetting = async (key, value) => {
         setError("");
@@ -235,15 +256,26 @@ function SettingsModal({ onClose, onOpen, canReview }) {
                             </div>
                             <div className="settings-password-card">
                                 <div className="settings-password-card-copy">
-                                    <strong>Change password</strong>
+                                    <strong>{googleOnly ? "Set a password" : "Change password"}</strong>
+                                    {googleOnly && <span role="status">{linkStatus === "sent"
+                                        ? "Check your inbox and spam folder. The link expires in 15 minutes."
+                                        : "Use a link sent to your verified email. Setting a password signs you out on all devices."}</span>}
                                 </div>
-                                <button type="button" className="settings-password-open" onClick={() => setShowPasswordModal(true)} disabled={loading || Boolean(savingKey)}>Change password</button>
+                                {googleOnly ? (
+                                    <button type="button" className="settings-password-open" onClick={requestPasswordLink}
+                                        disabled={linkStatus !== "idle" || Boolean(savingKey)}>
+                                        {linkStatus === "sending" ? "Requesting…" : linkStatus === "sent" ? "Link requested" : "Email me a link"}
+                                    </button>
+                                ) : (
+                                    <button type="button" className="settings-password-open" onClick={() => setShowPasswordModal(true)}
+                                        disabled={!account || Boolean(savingKey)}>Change password</button>
+                                )}
                             </div>
                             <div className="settings-password-card">
                                 <div className="settings-password-card-copy">
                                     <strong>Delete account</strong>
                                 </div>
-                                <button type="button" className="settings-delete-open" onClick={() => setShowDeleteModal(true)} disabled={loading || Boolean(savingKey)}>Delete account</button>
+                                <button type="button" className="settings-delete-open" onClick={() => setShowDeleteModal(true)} disabled={!account || Boolean(savingKey)}>Delete account</button>
                             </div>
                         </section>
                     </div>
@@ -261,7 +293,7 @@ function SettingsModal({ onClose, onOpen, canReview }) {
                 requestAnimationFrame(() => devicesButton.current?.focus());
             }} />}
             {showPasswordModal && <ChangePasswordModal onClose={() => setShowPasswordModal(false)} />}
-            {showDeleteModal && <DeleteAccountModal onClose={() => setShowDeleteModal(false)} />}
+            {showDeleteModal && <DeleteAccountModal googleOnly={googleOnly} onClose={() => setShowDeleteModal(false)} />}
         </div>
     );
 }
