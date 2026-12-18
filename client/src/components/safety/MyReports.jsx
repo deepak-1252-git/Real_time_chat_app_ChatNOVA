@@ -1,6 +1,6 @@
 import { contentReportReasons, reportSourceLabel } from "./reportSource";
 import { useCallback, useEffect, useRef, useState } from "react";
-import { RefreshCw, X } from "lucide-react";
+import { ArrowLeft, Flag, RefreshCw } from "lucide-react";
 import { safetyRequest } from "./safetyApi";
 import "../../styles/my-reports.css";
 
@@ -58,13 +58,13 @@ function AppealForm({ row, onSubmitted }) {
     </div>;
 }
 
-export default function MyReports({ onClose }) {
-    const dialog = useRef(null);
-    const heading = useRef(null);
+export default function MyReports({ onBack, onClose }) {
+    const back = useRef(null);
     const pending = useRef(null);
     const [snapshot, setSnapshot] = useState(null);
     const [loading, setLoading] = useState(true);
     const [error, setError] = useState("");
+    const leave = onBack || onClose;
 
     const load = useCallback(async () => {
         if (document.hidden || pending.current) return;
@@ -91,9 +91,7 @@ export default function MyReports({ onClose }) {
     }, []);
 
     useEffect(() => {
-        const panel = dialog.current;
-        panel.showModal();
-        heading.current.focus();
+        back.current?.focus({ preventScroll: true });
         load();
         function cancel() {
             pending.current?.abort();
@@ -111,7 +109,6 @@ export default function MyReports({ onClose }) {
         return () => {
             document.removeEventListener("visibilitychange", visibility);
             cancel();
-            panel.close();
         };
     }, [load]);
 
@@ -125,33 +122,40 @@ export default function MyReports({ onClose }) {
         return () => clearTimeout(timer);
     }, [snapshot]);
 
-    return <dialog ref={dialog} className="my-reports" aria-labelledby="my-reports-title"
-        onCancel={event => { event.preventDefault(); onClose(); }}>
-        <header className="my-reports-header">
-            <h2 id="my-reports-title" tabIndex={-1} ref={heading}>My reports</h2>
-            <button type="button" aria-label="Close my reports" onClick={onClose}><X size={19} aria-hidden="true" /></button>
+    return <main className="my-reports-view" aria-label="My reports">
+        <header className="my-reports-bar">
+            <button type="button" ref={back} aria-label="Back from my reports" onClick={leave}><ArrowLeft size={20} /></button>
+            <strong>My reports</strong>
+            <button type="button" className="my-reports-refresh" disabled={loading} onClick={load}>
+                <RefreshCw size={15} aria-hidden="true" /> Refresh
+            </button>
         </header>
-        <p className="my-reports-intro">Your reports from the past seven days.</p>
-        <div className="my-reports-tools">
-            <span role="status">{loading ? "Checking reports…" : snapshot && <>Updated <Time value={snapshot.asOf} /></>}</span>
-            <button type="button" disabled={loading} onClick={load}><RefreshCw size={15} aria-hidden="true" />Refresh</button>
+        <div className="my-reports-content">
+            <div className="my-reports-tools">
+                <p className="my-reports-intro">Your reports from the past seven days.</p>
+                <span role="status">{loading ? "Checking reports…" : snapshot && <>Updated <Time value={snapshot.asOf} /></>}</span>
+            </div>
+            {error && <p className="my-reports-error" role="alert">{error}</p>}
+            {snapshot?.items.length === 0 && <div className="my-reports-empty">
+                <Flag size={26} aria-hidden="true" />
+                <strong>No recent reports.</strong>
+                <span>Reports you submit appear here for seven days with their review status.</span>
+            </div>}
+            {Boolean(snapshot?.items.length) && <ul className="my-reports-list" aria-label="Your reports">
+                {snapshot.items.map(row => <li key={row.receipt}>
+                    <div className="my-report-heading">
+                        <h3 tabIndex={-1}>{reportSourceLabel(row.source)}</h3>
+                        <span className="my-report-status" data-status={row.appeal?.status || row.status}>{row.appeal ? appealStatuses[row.appeal.status] : statuses[row.status]}</span>
+                    </div>
+                    <p>{contentReportReasons[row.reason] || "Other"} · <Time value={row.submittedAt} /></p>
+                    {row.appeal && <p>Original decision · {outcomes[row.appeal.originalOutcome]}</p>}
+                    {row.status === "reviewed" && (!row.appeal || row.appeal.status === "reviewed") && row.outcome && <p className="my-report-result">
+                        {row.appeal && "Appeal decision · "}{outcomes[row.outcome]}{row.reviewedAt && <> · <Time value={row.reviewedAt} /></>}
+                    </p>}
+                    <p className="my-report-id">Reference <code>{row.receipt}</code></p>
+                    {row.status === "reviewed" && row.outcome && !row.appeal && <AppealForm row={row} onSubmitted={load} />}
+                </li>)}
+            </ul>}
         </div>
-        {error && <p className="my-reports-error" role="alert">{error}</p>}
-        {snapshot?.items.length === 0 && <p className="my-reports-empty">No recent reports.</p>}
-        {Boolean(snapshot?.items.length) && <ul aria-label="Your reports">
-            {snapshot.items.map(row => <li key={row.receipt}>
-                <div className="my-report-heading">
-                    <h3 tabIndex={-1}>{reportSourceLabel(row.source)}</h3>
-                    <span className="my-report-status" data-status={row.appeal?.status || row.status}>{row.appeal ? appealStatuses[row.appeal.status] : statuses[row.status]}</span>
-                </div>
-                <p>{contentReportReasons[row.reason] || "Other"} · <Time value={row.submittedAt} /></p>
-                {row.appeal && <p>Original decision · {outcomes[row.appeal.originalOutcome]}</p>}
-                {row.status === "reviewed" && (!row.appeal || row.appeal.status === "reviewed") && row.outcome && <p className="my-report-result">
-                    {row.appeal && "Appeal decision · "}{outcomes[row.outcome]}{row.reviewedAt && <> · <Time value={row.reviewedAt} /></>}
-                </p>}
-                <p className="my-report-id">Reference <code>{row.receipt}</code></p>
-                {row.status === "reviewed" && row.outcome && !row.appeal && <AppealForm row={row} onSubmitted={load} />}
-            </li>)}
-        </ul>}
-    </dialog>;
+    </main>;
 }

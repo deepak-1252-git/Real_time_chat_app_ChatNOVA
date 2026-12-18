@@ -8,7 +8,6 @@ import AppLoader from "./pages/AppLoader";
 
 const Stories = lazy(() => import("./pages/Stories"));
 const LinkedPost = lazy(() => import("./pages/LinkedPost"));
-const Review = lazy(() => import("./pages/Review"));
 
 function App() {
   return (
@@ -27,7 +26,7 @@ function App() {
           <Route path="/chat" element={<Chat />} />
           <Route path="/stories/:id?" element={<Suspense fallback={null}><Stories /></Suspense>} />
           <Route path="/posts/:id" element={<Suspense fallback={null}><LinkedPost /></Suspense>} />
-          <Route path="/review" element={<Suspense fallback={null}><Review /></Suspense>} />
+          <Route path="/review" element={<Navigate to="/chat?view=review" replace />} />
         </Route>
 
         {/* Default Redirect */}

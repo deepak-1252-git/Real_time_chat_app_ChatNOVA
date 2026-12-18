@@ -69,7 +69,7 @@ function TypeIcon({ type }) {
         security: ShieldAlert
     };
     const Icon = map[type] || Bell;
-    return <span className={"activity-badge activity-type-" + type} aria-hidden="true"><Icon size={14} /></span>;
+    return <span className={"activity-badge activity-type-" + type} aria-hidden="true"><Icon size={14}/></span>;
 }
 
 function NotificationCopy({ item }) {
@@ -117,28 +117,28 @@ function NotificationFeed({ filter, before, older, newer, onOpenItem, onUnreadSy
         if (typeof page?.unreadCount === "number") onUnreadSync(page.unreadCount);
     }, [page?.unreadCount, onUnreadSync]);
 
-    if (!page) return <ReadStatus result={result} retry={refresh} />;
+    if (!page) return <ReadStatus result={result} retry={refresh}/>;
 
     return <>
         {page.items.length === 0 ? <div className="activity-empty">
-            <Bell size={28} aria-hidden="true" />
+            <Bell size={28} aria-hidden="true"/>
             <strong>{filter === "unread" ? "You’re all caught up." : "No activity yet."}</strong>
             <span>Connection requests, likes, comments, mentions, group invites, missed calls and security alerts appear here.</span>
         </div> : <ul className="activity-list">
             {page.items.map(item => <li key={item._id} className={item.read ? "" : "is-unread"}>
                 <button type="button" className="activity-row" onClick={() => onOpenItem(item)}>
                     <div className="activity-visual">
-                        {item.actor ? <Avatar name={item.username || "User"} src={item.profilePicture} size={42} /> :
+                        {item.actor ? <Avatar name={item.username || "User"} src={item.profilePicture} size={42}/> :
                             <span className="activity-system-avatar" aria-hidden="true">
-                                {item.type === "security" ? <ShieldAlert size={20} /> : <Flag size={20} />}
+                                {item.type === "security" ? <ShieldAlert size={20}/> : <Flag size={20}/>}
                             </span>}
-                        <TypeIcon type={item.type} />
+                        <TypeIcon type={item.type}/>
                     </div>
                     <div className="activity-copy">
-                        <p><NotificationCopy item={item} /></p>
+                        <p><NotificationCopy item={item}/></p>
                         <time dateTime={item.createdAt}>{formatTime.format(new Date(item.createdAt))}</time>
                     </div>
-                    {!item.read && <span className="activity-unread-dot" aria-label="Unread" />}
+                    {!item.read && <span className="activity-unread-dot" aria-label="Unread"/>}
                 </button>
             </li>)}
         </ul>}
@@ -152,11 +152,11 @@ function NotificationFeed({ filter, before, older, newer, onOpenItem, onUnreadSy
 function LegacyActivityPage({ view, before, open, older, newer }) {
     const [result, refresh] = useActivity(view + (before ? "?" + new URLSearchParams({ before }) : ""));
     const page = result?.value;
-    if (!page) return <ReadStatus result={result} retry={refresh} />;
+    if (!page) return <ReadStatus result={result} retry={refresh}/>;
     const requests = view === "requests";
     return <>
         {page.items.length === 0 ? <div className="activity-empty">
-            <Bell size={28} aria-hidden="true" />
+            <Bell size={28} aria-hidden="true"/>
             <strong>{legacyCategories[view].empty}</strong>
         </div> : <ul className="activity-list activity-legacy-list">{page.items.map(item => <li key={item._id}>
             <div className="activity-legacy-row">
@@ -204,10 +204,10 @@ function ActivityDetail({ view, id, back, before, newer, older }) {
 
     return <div className="activity-detail">
         <button type="button" className="activity-back-inline" onClick={() => back("")}>
-            <ArrowLeft size={16} /> Back to {view}
+            <ArrowLeft size={16}/> Back to {view}
         </button>
         {notice && <p className="activity-notice" role="status">{notice}</p>}
-        {!detail ? <ReadStatus result={result} retry={refresh} /> : view === "requests" ? <>
+        {!detail ? <ReadStatus result={result} retry={refresh}/> : view === "requests" ? <>
             <h3>{detail.username}</h3>
             <ul className="activity-list activity-legacy-list">{detail.requests.map(entry => <li key={entry.kind}>
                 <div className="activity-legacy-row">
@@ -280,7 +280,7 @@ export default function ActivityInbox({ onBack, onProfile, onGroup, onOpen }) {
         if (!item.read) {
             request("v1/activity/read/" + item._id, undefined, "PUT")
                 .then(() => refreshCache("activity"))
-                .catch(() => { });
+                .catch(() => {});
         }
         if (["connection_request", "connection_accept", "missed_call"].includes(item.type) && item.actor) {
             onProfile?.(item.actor);
@@ -288,7 +288,9 @@ export default function ActivityInbox({ onBack, onProfile, onGroup, onOpen }) {
             navigate(postPath(item.target));
         } else if (item.type === "group_add" && item.target) {
             onGroup?.(item.target);
-        } else if (item.type === "report_update" || item.type === "security") {
+        } else if (item.type === "report_update") {
+            onOpen?.("reports");
+        } else if (item.type === "security") {
             onOpen?.("settings");
         }
     }
@@ -297,15 +299,15 @@ export default function ActivityInbox({ onBack, onProfile, onGroup, onOpen }) {
 
     return <main className="activity-view" aria-label="Activity">
         <header className="activity-bar">
-            <button type="button" aria-label="Back from activity" ref={back} onClick={onBack}><ArrowLeft size={20} /></button>
+            <button type="button" aria-label="Back from activity" ref={back} onClick={onBack}><ArrowLeft size={20}/></button>
             <strong>Activity</strong>
             {unreadCount > 0 && <span className="activity-count" aria-label={`${unreadCount} unread`}>{unreadCount}</span>}
             <div className="activity-bar-tools">
                 <button type="button" className="activity-mark-all" disabled={marking || unreadCount === 0} onClick={markAllRead}>
-                    <CheckCheck size={16} aria-hidden="true" /> {marking ? "Marking…" : "Mark all read"}
+                    <CheckCheck size={16} aria-hidden="true"/> {marking ? "Marking…" : "Mark all read"}
                 </button>
                 <button type="button" aria-label="Refresh activity" onClick={() => refreshCache("activity")}>
-                    <RefreshCw size={17} />
+                    <RefreshCw size={17}/>
                 </button>
             </div>
         </header>
@@ -319,15 +321,15 @@ export default function ActivityInbox({ onBack, onProfile, onGroup, onOpen }) {
             {id ? <ActivityDetail key={id + detailBefore} view={view} id={id} before={detailBefore}
                 older={cursor => setDetailPages(prev => [...prev, cursor])}
                 newer={() => setDetailPages(prev => prev.slice(0, -1))}
-                back={message => { setNotice(message); setId(null); }} />
+                back={message => { setNotice(message); setId(null); }}/>
                 : unified ? <NotificationFeed key={view + before} filter={view} before={before}
                     older={cursor => setPages(prev => [...prev, cursor])}
                     newer={() => setPages(prev => prev.slice(0, -1))}
-                    onOpenItem={handleOpenItem} onUnreadSync={setUnreadCount} />
-                    : <LegacyActivityPage key={view + before} view={view} before={before}
-                        open={selected => { setNotice(""); setDetailPages([]); setId(selected); }}
-                        older={cursor => setPages(prev => [...prev, cursor])}
-                        newer={() => setPages(prev => prev.slice(0, -1))} />}
+                    onOpenItem={handleOpenItem} onUnreadSync={setUnreadCount}/>
+                : <LegacyActivityPage key={view + before} view={view} before={before}
+                    open={selected => { setNotice(""); setDetailPages([]); setId(selected); }}
+                    older={cursor => setPages(prev => [...prev, cursor])}
+                    newer={() => setPages(prev => prev.slice(0, -1))}/>}
         </div>
     </main>;
 }

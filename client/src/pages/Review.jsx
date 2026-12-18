@@ -26,7 +26,7 @@ async function request(path, { key, body, signal } = {}) {
     return data;
 }
 
-export default function Review() {
+export default function Review({ embedded = false, onBack } = {}) {
     const [phase, setPhase] = useState("checking");
     const [attempt, setAttempt] = useState(0);
     const [code, setCode] = useState("");
@@ -161,13 +161,18 @@ export default function Review() {
         locked: "Verify your identity", ready: "Ready to review", empty: "Queue is clear",
         claimed: "Assigned report", open: "Review evidence", recorded: "Decision recorded"
     };
-    return <main className="review-page">
+    return <main className={`review-page ${embedded ? "review-embedded" : ""}`} aria-label="Report review">
+        {embedded && <header className="review-bar">
+            <button type="button" aria-label="Back from report review" onClick={onBack}><ArrowLeft size={20} /></button>
+            <strong>Report review</strong>
+            {grant.current && <button type="button" className="review-lock-btn" onClick={() => lock()}><LockKeyhole size={16} /> Lock review</button>}
+        </header>}
         <div className="review-shell">
-            <header className="review-header">
+            {!embedded && <header className="review-header">
                 <Link to="/chat"><ArrowLeft size={18} /> Back to chat</Link>
                 {grant.current && <button type="button" onClick={() => lock()}><LockKeyhole size={16} /> Lock review</button>}
-            </header>
-            <div className="review-title"><ShieldCheck aria-hidden="true" /><h1>Report review</h1></div>
+            </header>}
+            {!embedded && <div className="review-title"><ShieldCheck aria-hidden="true" /><h1>Report review</h1></div>}
             <section className="review-card" aria-labelledby="review-heading">
                 <h2 id="review-heading" tabIndex={-1} ref={heading}>{titles[phase]}</h2>
                 {error && <p className="review-error" role="alert">{error}</p>}

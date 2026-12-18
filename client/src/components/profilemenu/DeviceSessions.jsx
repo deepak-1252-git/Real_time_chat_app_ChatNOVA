@@ -3,7 +3,7 @@ import { Laptop, Smartphone, X } from "lucide-react";
 import { authFetch } from "../../auth/webSession";
 import "../../styles/devices.css";
 
-const endpoint = `${import.meta.env.VITE_API_URL}/api/auth/sessions`;
+const endpoint = `${import.meta.env.VITE_API_URL || ""}/api/auth/sessions`;
 const dateFormat = new Intl.DateTimeFormat(undefined, { dateStyle: "medium", timeStyle: "medium" });
 
 function DeviceRow({ session, current = false, children }) {
@@ -24,8 +24,8 @@ function DeviceRow({ session, current = false, children }) {
     );
 }
 
-export default function DeviceSessions({ onClose }) {
-    const dialog = useRef(null);
+export default function DeviceSessions({ onClose, inline = false }) {
+    const root = useRef(null);
     const request = useRef(null);
     const listHeading = useRef(null);
     const cancelButton = useRef(null);
@@ -61,16 +61,19 @@ export default function DeviceSessions({ onClose }) {
     }, []);
 
     useEffect(() => {
-        const panel = dialog.current;
-        panel.showModal();
+        const panel = root.current;
+        if (!inline) panel?.showModal();
         load(null);
-        return () => { request.current?.abort(); panel.close(); };
-    }, [load]);
+        return () => {
+            request.current?.abort();
+            if (!inline) panel?.close();
+        };
+    }, [load, inline]);
 
     useEffect(() => { if (confirmId) cancelButton.current?.focus(); }, [confirmId]);
 
     function cancel() {
-        const target = dialog.current.querySelector(`[data-device-id="${confirmId}"]`);
+        const target = root.current?.querySelector(`[data-device-id="${confirmId}"]`);
         setConfirmId(null);
         setError("");
         requestAnimationFrame(() => target?.focus());
@@ -97,42 +100,50 @@ export default function DeviceSessions({ onClose }) {
         } finally { setRemoving(false); }
     }
 
+    const content = <>
+        <p className="devices-intro">Each sign-in appears separately, even on the same device.</p>
+        {current && <>
+            <ul className="device-list"><DeviceRow session={current} current /></ul>
+            <h3 ref={listHeading} tabIndex={-1}>Other sessions</h3>
+            {devices.length === 0 && !cursor && <p className="devices-muted">You’re signed in only here.</p>}
+            <ul className="device-list">
+                {devices.map(session => (
+                    <DeviceRow session={session} key={session.id}>
+                        <button type="button" className="device-action" data-device-id={session.id}
+                            hidden={confirmId === session.id} disabled={loading || removing}
+                            onClick={() => { setConfirmId(session.id); setError(""); setNotice(""); }}>Sign out</button>
+                        {confirmId === session.id && <div className="device-confirm">
+                            <p>Sign out this session? Its open chats will disconnect.</p>
+                            <div><button type="button" ref={cancelButton} disabled={removing} onClick={cancel}>Cancel</button>
+                            <button type="button" className="device-commit" disabled={removing} onClick={revoke}>
+                                {removing ? "Signing out…" : "Confirm sign-out"}
+                            </button></div>
+                        </div>}
+                    </DeviceRow>
+                ))}
+            </ul>
+        </>}
+        {loading && <p role="status" className="devices-muted">Loading devices…</p>}
+        {error && <p role="alert" className="device-error">{error}</p>}
+        {notice && <p role="status" className="device-success">{notice}</p>}
+        {!loading && !current && error && <button type="button" className="device-action" onClick={() => load(null)}>Retry</button>}
+        {cursor && <button type="button" className="device-action" disabled={loading || Boolean(confirmId)} onClick={() => load(cursor)}>Show more devices</button>}
+    </>;
+
+    if (inline) {
+        return <section className="devices-inline" ref={root} aria-label="Signed-in devices">{content}</section>;
+    }
+
     return (
-        <dialog className="devices-dialog" ref={dialog} aria-labelledby="devices-title"
-            onCancel={event => { event.preventDefault(); if (removing) return; if (confirmId) cancel(); else onClose(); }}>
+        <dialog className="devices-dialog" ref={root} aria-labelledby="devices-title"
+            onCancel={event => { event.preventDefault(); if (removing) return; if (confirmId) cancel(); else onClose?.(); }}>
             <header className="devices-heading">
                 <h2 id="devices-title">Signed-in devices</h2>
                 <button type="button" className="devices-close" aria-label="Close devices" onClick={onClose} disabled={removing}>
                     <X size={20} aria-hidden="true" />
                 </button>
             </header>
-            <p className="devices-intro">Each sign-in appears separately, even on the same device.</p>
-            {current && <>
-                <ul className="device-list"><DeviceRow session={current} current /></ul>
-                <h3 ref={listHeading} tabIndex={-1}>Other sessions</h3>
-                {devices.length === 0 && !cursor && <p className="devices-muted">You're signed in only here.</p>}
-                <ul className="device-list">
-                    {devices.map(session => (
-                        <DeviceRow session={session} key={session.id}>
-                            <button type="button" className="device-action" data-device-id={session.id}
-                                hidden={confirmId === session.id} disabled={loading || removing}
-                                onClick={() => { setConfirmId(session.id); setError(""); setNotice(""); }}>Sign out</button>
-                            {confirmId === session.id && <div className="device-confirm">
-                                <p>Sign out this session? Its open chats will disconnect.</p>
-                                <div><button type="button" ref={cancelButton} disabled={removing} onClick={cancel}>Cancel</button>
-                                <button type="button" className="device-commit" disabled={removing} onClick={revoke}>
-                                    {removing ? "Signing out…" : "Confirm sign-out"}
-                                </button></div>
-                            </div>}
-                        </DeviceRow>
-                    ))}
-                </ul>
-            </>}
-            {loading && <p role="status" className="devices-muted">Loading devices…</p>}
-            {error && <p role="alert" className="device-error">{error}</p>}
-            {notice && <p role="status" className="device-success">{notice}</p>}
-            {!loading && !current && error && <button type="button" className="device-action" onClick={() => load(null)}>Retry</button>}
-            {cursor && <button type="button" className="device-action" disabled={loading || Boolean(confirmId)} onClick={() => load(cursor)}>Show more devices</button>}
+            {content}
         </dialog>
     );
 }

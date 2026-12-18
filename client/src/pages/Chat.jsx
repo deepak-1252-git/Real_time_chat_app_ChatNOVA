@@ -1,5 +1,4 @@
 import { useLocation, useNavigate, useSearchParams } from "react-router-dom";
-import SettingsModal from "../components/profilemenu/SettingsModal";
 import SignOutDialog from "../components/profilemenu/SignOutDialog";
 import { useGroupInbox } from "../components/groups/useGroupInbox";
 import useSendOutbox from "../hooks/useSendOutbox";
@@ -47,6 +46,9 @@ const GroupManager = lazy(() => import("../components/groups/GroupManager"));
 const UserProfileView = lazy(() => import("../components/people/UserProfileView"));
 const CommunityFeed = lazy(() => import("../components/social/CommunityFeed"));
 const ActivityInbox = lazy(() => import("../components/activity/ActivityInbox"));
+const SettingsView = lazy(() => import("../components/profilemenu/SettingsView"));
+const MyReports = lazy(() => import("../components/safety/MyReports"));
+const Review = lazy(() => import("./Review"));
 
 function Chat() {
     const [selectedUser, setSelectedUser] = useState(null);
@@ -58,10 +60,14 @@ function Chat() {
     const isOwnProfile = ownProfileView || profileId === "me" || (Boolean(profileId) && profileId === user?.id);
     const showingProfile = isOwnProfile || Boolean(profileId);
     const isActivityView = !showingProfile && viewParams.get("view") === "activity";
-    const groupId = !showingProfile && !isActivityView && viewParams.has("group") ? viewParams.get("group").toLowerCase() || "invalid" : null;
+    const isSettingsView = !showingProfile && viewParams.get("view") === "settings";
+    const isReportsView = !showingProfile && viewParams.get("view") === "reports";
+    const isReviewView = !showingProfile && viewParams.get("view") === "review";
+    const hasSubView = showingProfile || isActivityView || isSettingsView || isReportsView || isReviewView;
+    const groupId = !hasSubView && viewParams.has("group") ? viewParams.get("group").toLowerCase() || "invalid" : null;
     const groupInbox = useGroupInbox();
     const [manageId, setManageId] = useState(null);
-    const view = !groupId && !showingProfile && !isActivityView && viewParams.get("view") === "feed" ? "feed" : "inbox";
+    const view = !groupId && !hasSubView && viewParams.get("view") === "feed" ? "feed" : "inbox";
     const [activityUnreadRead] = usePrivateRead(["activity", "unread"], async signal => {
         const res = await snapshotFetch((import.meta.env.VITE_API_URL || "") + "/api/v1/activity/unread", { signal, cache: "no-store" });
         return res.ok ? res.json() : { count: 0, hasUnread: false };
@@ -77,15 +83,12 @@ function Chat() {
     }
     function open(name, button) {
         if (name === "groups") setManageId(null);
-        if (name === "review") { navigate("/review"); return; }
-        if (name === "profile") {
+        if (["profile", "activity", "settings", "reports", "review"].includes(name)) {
             setPanel(null);
-            if (!isOwnProfile) setViewParams({ view: "profile" }, { state: { fromApp: true } });
-            return;
-        }
-        if (name === "activity") {
-            setPanel(null);
-            if (!isActivityView) setViewParams({ view: "activity" }, { state: { fromApp: true } });
+            const already = (name === "profile" && isOwnProfile) || (name === "activity" && isActivityView)
+                || (name === "settings" && isSettingsView) || (name === "reports" && isReportsView)
+                || (name === "review" && isReviewView);
+            if (!already) setViewParams({ view: name }, { state: { fromApp: true } });
             return;
         }
         if (name === "inbox" || name === "feed") {
@@ -108,7 +111,7 @@ function Chat() {
         setInboxQuery("");
         if (groupId !== id) setViewParams({ group: id }, {
             replace: Boolean(groupId),
-            state: { fromInbox: groupId ? Boolean(location.state?.fromInbox) : view === "inbox" && !showingProfile && !isActivityView && !selectedUser }
+            state: { fromInbox: groupId ? Boolean(location.state?.fromInbox) : view === "inbox" && !hasSubView && !selectedUser }
         });
     }
     function backFromGroup() {
@@ -677,7 +680,7 @@ function Chat() {
         else setView("inbox");
     }
     function selectUser(userId) {
-        setViewParams({}, { replace: !showingProfile && !isActivityView, state: { chatPeer: String(userId) } });
+        setViewParams({}, { replace: !hasSubView, state: { chatPeer: String(userId) } });
     }
     const activate = useEffectEvent(async userId => {
         if (activePeer.current === userId) return;
@@ -702,7 +705,7 @@ function Chat() {
         setSelectedUser(null);
         setShowChat(false);
     });
-    const chatPeer = view === "inbox" && !groupId && !showingProfile && !isActivityView ? location.state?.chatPeer : null;
+    const chatPeer = view === "inbox" && !groupId && !hasSubView ? location.state?.chatPeer : null;
     const canOpen = Boolean(chatPeer && connections.some(person => person.userId === chatPeer));
     const previousProfile = useRef(null);
     useEffect(() => {
@@ -723,16 +726,15 @@ function Chat() {
     };
 
     return (
-        <div className={`chat-page ${showChat || showingProfile || isActivityView || groupId ? "mobile-chat-open" : "mobile-sidebar-open"}`}>
+        <div className={`chat-page ${showChat || hasSubView || groupId ? "mobile-chat-open" : "mobile-sidebar-open"}`}>
 
             
-            <ProfileMenu user={user} onOpen={open} active={panel || (isOwnProfile ? "profile" : isActivityView ? "activity" : view)} connected={connected}
+            <ProfileMenu user={user} onOpen={open} active={panel || (isOwnProfile ? "profile" : isActivityView ? "activity" : (isSettingsView || isReportsView) ? "settings" : isReviewView ? "review" : view)} connected={connected}
                 unread={groupInbox.total + Object.values(unreadCounts).reduce((total, count) => total + count, 0)}
                 activityUnread={activityUnread} />
             <Suspense fallback={<p className="call-result" role="status">Opening…</p>}>
                 {panel === "groups" && <GroupManager target={manageId} onSelect={selectGroup} contacts={enrichedConnections} onClose={closePanel}/>}
             </Suspense>
-            {panel === "settings" && <SettingsModal onClose={closePanel} onOpen={open} canReview={user.canReviewMessages}/>}
             {panel === "logout" && <SignOutDialog onClose={closePanel}/>}
             {view === "feed" ? <Suspense fallback={<p role="status">Loading feed…</p>}>
                 <CommunityFeed viewer={user.id} onFind={findPeople} onProfile={openProfile}/>
@@ -765,6 +767,12 @@ function Chat() {
                     onBlocked={() => { setView("inbox"); revokeDiscover(); }}/>
             </Suspense> : isActivityView ? <Suspense fallback={<main className="activity-view" role="status">Opening activity…</main>}>
                 <ActivityInbox onBack={backFromProfile} onProfile={openProfile} onGroup={selectGroup} onOpen={open}/>
+            </Suspense> : isSettingsView ? <Suspense fallback={<main className="settings-view" role="status">Opening settings…</main>}>
+                <SettingsView onBack={backFromProfile} onOpen={open} canReview={user.canReviewMessages}/>
+            </Suspense> : isReportsView ? <Suspense fallback={<main className="my-reports-view" role="status">Opening reports…</main>}>
+                <MyReports onBack={backFromProfile}/>
+            </Suspense> : isReviewView ? <Suspense fallback={<main className="review-page review-embedded" role="status">Opening review…</main>}>
+                <Review embedded onBack={backFromProfile}/>
             </Suspense> : groupId ? <Suspense fallback={<main className="group-thread" role="status">Opening group…</main>}>
                 <GroupPane key={groupId} id={groupId} onBack={backFromGroup} onManage={manageGroup} covered={Boolean(panel)}
                     connected={connected} />
