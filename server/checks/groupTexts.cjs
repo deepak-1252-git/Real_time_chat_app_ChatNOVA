@@ -3,7 +3,7 @@ const { randomUUID, randomBytes } = require("node:crypto");
 const { ObjectId } = require("mongodb");
 const bcrypt = require("bcryptjs");
 
-module.exports = async function checkGroupTexts({ db, request }) {
+module.exports = async function checkGroupTexts({ db, request, connect }) {
     const users = db.collection("users"), groups = db.collection("privategroups");
     const links = db.collection("connections"), texts = db.collection("grouptexts");
     const password = randomBytes(20).toString("hex");
@@ -26,6 +26,19 @@ module.exports = async function checkGroupTexts({ db, request }) {
         return res.json();
     };
     const content = async n => (await page(n)).messages.map(r => r.text);
+    const read = (n, messageId, membership = seats[n]) => api(n, thread() + "/messages/read", "PUT", { messageId, membership });
+    async function summary(n) {
+        const res = await api(n, "/inbox");
+        assert.equal(res.status, 200);
+        assert.match(res.headers.get("cache-control"), /no-store/);
+        return (await res.json()).groups.find(item => item.id === group);
+    }
+    function nextEvent(socket, name) {
+        return new Promise((resolve, reject) => {
+            const timer = setTimeout(() => reject(new Error("Missing " + name)), 3000);
+            socket.once(name, (...args) => { clearTimeout(timer); resolve(args); });
+        });
+    }
     async function invite(n) {
         assert.equal((await api(0, thread() + "/invitations/" + ids[n], "PUT")).status, 204);
         seats[n] = (await (await api(n, thread())).json()).seatId;
@@ -44,17 +57,36 @@ module.exports = async function checkGroupTexts({ db, request }) {
         assert.equal((await history(99)).status, 401);
         assert.equal((await history(3)).status, 404);
         assert.equal((await send(3, "no", key(), group)).status, 404);
+        assert.equal((await api(99, "/inbox")).status, 401);
+        assert.equal((await api(0, "/inbox?before=bad")).status, 400);
+        assert.equal(await summary(3), undefined);
+        assert.equal((await api(0, "/inbox?ids=bad")).status, 400);
+        assert.equal((await api(0, "/inbox?ids=" + Array(21).fill(group).join(","))).status, 400);
+        const targeted = "/inbox?ids=" + group + "," + new ObjectId();
+        assert.deepEqual((await (await api(3, targeted)).json()).groups, []);
+        assert.equal((await (await api(0, targeted)).json()).groups[0].id, group);
         await invite(1);
         assert.equal((await history(1)).status, 404);
         assert.equal((await send(1, "before joining")).status, 404);
         assert.equal((await send(0, "before membership")).status, 201);
+        assert.equal((await summary(1)).last, null);
+        assert.equal((await summary(1)).role, "invited");
+        const early = (await page(0)).messages[0].id;
+        assert.equal((await read(1, early)).status, 404);
         assert.equal((await join(1)).status, 204);
+        assert.equal((await summary(1)).unread, 0);
+        assert.equal((await read(1, early)).status, 409);
         assert.deepEqual(await content(1), []);
         await invite(2); await join(2);
         assert.equal((await send(1, " ")).status, 400);
         assert.equal((await send(1, "x".repeat(4001))).status, 400);
         assert.equal((await send(1, "text", "old")).status, 400);
         const id = key();
+        const reader = await connect(tokens[2]), owner = await connect(tokens[0]);
+        assert.ok(reader && owner);
+        const hints = [];
+        owner.on("groupReadChanged", event => hints.push(event));
+        const changed = nextEvent(reader, "groupHistoryChanged");
         const parallel = await Promise.all([send(1, "नमस्ते", id), send(1, "नमस्ते", id)]);
         assert.deepEqual(parallel.map(r => r.status).sort(), [200, 201]);
         const acknowledgements = await Promise.all(parallel.map(r => r.json()));
@@ -64,27 +96,60 @@ module.exports = async function checkGroupTexts({ db, request }) {
         assert.equal(row.author, "TextReader"); assert.equal(row.mine, false);
         assert.equal(row.audience, undefined); assert.equal(row.sender, undefined);
         assert.equal(Date.parse(row.expiresAt) - Date.parse(row.createdAt), 86400000);
+        assert.deepEqual(await changed, [group]);
+        const inbox = await summary(2);
+        assert.equal(inbox.unread, 1);
+        assert.equal(inbox.last.text, row.text);
+        assert.equal(inbox.last.author, "TextReader");
+        assert.ok(inbox.unreadUntil > Date.now());
+        assert.equal(inbox.seats, undefined);
+        assert.equal(inbox.last.sender, undefined);
+        assert.equal((await summary(1)).unread, 0);
+        assert.equal((await summary(0)).unread, 1);
+        assert.equal((await read(2, row.id, seats[1])).status, 404);
+        assert.equal((await read(2, { $ne: null })).status, 400);
+        const marked = nextEvent(reader, "groupReadChanged");
+        assert.equal((await read(2, row.id)).status, 204);
+        assert.deepEqual(await marked, [group]);
+        assert.equal((await summary(2)).unread, 0);
+        assert.equal((await summary(0)).unread, 1);
+        assert.deepEqual(hints, []);
+        assert.equal((await read(0, row.id)).status, 204);
+        assert.equal((await summary(0)).unread, 0);
+        reader.disconnect(); owner.disconnect();
         const blockURL = "/api/safety/blocks/" + ids[2];
         assert.equal((await request(blockURL, "PUT", null, tokens[1])).status, 204);
         assert.deepEqual(await content(2), []);
+        assert.equal((await summary(2)).last, null);
+        assert.equal((await read(2, row.id)).status, 409);
         assert.equal((await send(2, "while blocked")).status, 201);
         assert.ok(!(await content(1)).includes("while blocked"));
         assert.ok((await content(0)).includes("while blocked"));
         assert.equal((await request(blockURL, "DELETE", null, tokens[1])).status, 204);
         assert.ok(!(await content(1)).includes("while blocked"));
         assert.ok((await content(2)).includes("नमस्ते"));
+        assert.equal((await summary(1)).last.text, "नमस्ते");
 
         // Identical timestamps exercise the ID tie-breaker. The expired fixture survives until TTL cleanup.
         const groupId = new ObjectId(group);
         const now = new Date(Date.now() - 1000);
         const fixture = { group: groupId, owner: ids[0], sender: ids[0], senderSeat: groupId,
             audience: seats.map(s => new ObjectId(s)), createdAt: now };
-        await texts.insertMany(Array.from({ length: 36 }, (_, i) => ({ ...fixture,
+        const seeded = await texts.insertMany(Array.from({ length: 36 }, (_, i) => ({ ...fixture,
             clientMessageId: key(), text: "row " + i, ...(i === 35 && { createdAt: new Date(Date.now() - 86401000), text: "expired" }) })));
+        assert.equal((await summary(1)).unread, 35);
+        const mark = i => read(1, String(seeded.insertedIds[i]));
+        assert.equal((await mark(35)).status, 409);
+        await Promise.all([mark(20), mark(27)]);
+        assert.equal((await mark(17)).status, 204);
+        assert.equal((await summary(1)).unread, 7, "same-ms IDs are ordered, stale tabs cannot regress the marker");
         const first = await page(1);
         assert.equal(first.messages.length, 30); assert.ok(first.next);
         assert.equal((await history(2, first.next)).status, 400);
         assert.equal((await send(0, "newest")).status, 201);
+        assert.equal((await mark(34)).status, 204);
+        assert.equal((await summary(1)).unread, 1, "a later arrival stays unread");
+        assert.equal((await summary(1)).last.text, "newest");
         const older = await page(1, first.next);
         const all = [...older.messages, ...first.messages];
         assert.equal(new Set(all.map(r => r.id)).size, all.length);
@@ -94,7 +159,12 @@ module.exports = async function checkGroupTexts({ db, request }) {
         assert.equal((await api(1, thread() + "/seats/" + oldSeat, "DELETE")).status, 204);
         assert.equal((await history(1)).status, 404);
         assert.equal((await send(1, "after leave")).status, 404);
+        assert.equal(await summary(1), undefined);
+        assert.equal((await mark(34)).status, 404);
         await invite(1); await join(1);
+        assert.equal((await summary(1)).last, null);
+        assert.equal((await summary(1)).unread, 0);
+        assert.equal((await read(1, row.id, oldSeat)).status, 404);
         assert.deepEqual(await content(1), []);
         assert.equal((await history(1, first.next)).status, 400);
         assert.equal((await send(1, "old draft", key(), oldSeat)).status, 404);
@@ -119,6 +189,7 @@ module.exports = async function checkGroupTexts({ db, request }) {
         assert.equal((await request("/api/safety/blocks/" + ids[0], "PUT", null, tokens[2])).status, 204);
         assert.equal((await history(2)).status, 404);
         assert.equal((await send(2, "on blocked connection")).status, 404);
+        assert.equal(await summary(2), undefined);
         assert.equal((await api(0, thread(), "DELETE")).status, 204);
         assert.equal(await texts.countDocuments({ group: groupId }), 0);
         assert.equal((await history(0)).status, 404);

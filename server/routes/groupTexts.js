@@ -9,7 +9,8 @@ const { validKey } = require("../services/chatSend");
 const { encodeCursor, decodeCursor } = require("../services/historyCursor");
 
 const router = express.Router({ mergeParams: true });
-const day = 86400000, pageSize = 30;
+const { day, hiddenSenders } = require("../services/groupInbox");
+const pageSize = 30;
 const unavailable = res => res.status(404).json({ message: "Group conversation unavailable." });
 
 // A rejoin has a new seat ID. A message's audience is fixed at send time, including the owner's group-ID seat.
@@ -41,7 +42,7 @@ async function recipients(group, sender) {
 async function visibleTexts(id, viewer) {
     const access = await membership(id, viewer);
     if (!access) return null;
-    const hidden = (await Connection.hiddenUserIds(viewer)).filter(user => String(user) !== viewer);
+    const hidden = await hiddenSenders(viewer);
     const filter = { group: access.group._id, audience: access.seat, sender: { $nin: hidden },
         createdAt: { $gt: new Date(Date.now() - day) } };
     return { access, filter };
@@ -76,6 +77,33 @@ router.get("/", async (req, res) => {
         .map(r => ({ id: r._id, text: r.text, mine: String(r.sender) === viewer, author: names.get(String(r.sender)),
             createdAt: r.createdAt, expiresAt: new Date(+r.createdAt + day) }));
     res.json({ messages, next, membership: access.seat, serverTime: Date.now() });
+});
+
+// Acknowledge exactly the visible message, never a client clock or the newest row at write time.
+router.put("/read", async (req, res) => {
+    const viewer = String(req.user.userId);
+    const id = req.body?.messageId;
+    if (typeof id !== "string" || !/^[a-f0-9]{24}$/i.test(id)) {
+        return res.status(400).json({ message: "A valid message ID is required." });
+    }
+    const scope = await visibleTexts(req.params.id, viewer);
+    if (!scope || req.body?.membership !== String(scope.access.seat)) return unavailable(res);
+    const row = await Text.findOne({ ...scope.filter, _id: id }).select("createdAt sender").lean();
+    if (!row || !await User.exists({ _id: row.sender })) {
+        return res.status(409).json({ message: "Refresh the conversation and try again." });
+    }
+    const { group, seat } = scope.access;
+    const owner = String(group.owner) === viewer;
+    const advance = { $or: [{ lastReadAt: null }, { lastReadAt: { $lt: row.createdAt } },
+        { lastReadAt: row.createdAt, lastReadId: { $lt: row._id } }] };
+    const access = owner ? { owner: viewer, ...advance } :
+        { seats: { $elemMatch: { _id: seat, user: viewer, joinedAt: { $type: "date" }, ...advance } } };
+    const prefix = owner ? "" : "seats.$.";
+    const write = await Group.updateOne({ _id: group._id, ...access }, { $set: {
+        [prefix + "lastReadAt"]: row.createdAt, [prefix + "lastReadId"]: row._id
+    } }, { timestamps: false });
+    if (write.modifiedCount) req.app.locals.io?.to("user:" + viewer).emit("groupReadChanged", String(group._id));
+    res.sendStatus(204);
 });
 
 router.post("/", async (req, res) => {
@@ -119,7 +147,10 @@ router.post("/", async (req, res) => {
         await Text.deleteOne({ _id: row._id });
         return unavailable(res);
     }
-    for (const person of audience) req.app.locals.io?.to("user:" + person.user).emit("groupHistoryChanged", String(group._id));
+    const seats = new Set([String(group._id), ...latest.group.seats.filter(s => s.joinedAt).map(s => String(s._id))]);
+    for (const person of audience) {
+        if (seats.has(String(person.seat))) req.app.locals.io?.to("user:" + person.user).emit("groupHistoryChanged", String(group._id));
+    }
     return res.status(201).json({ id: row._id });
 });
 module.exports = router;

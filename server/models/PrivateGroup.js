@@ -1,14 +1,21 @@
 const mongoose = require("mongoose");
 const oid = mongoose.Schema.Types.ObjectId;
+// Read position follows the current seat. Pulling the seat also removes its marker.
+const readPosition = {
+    lastReadAt: Date,
+    lastReadId: oid
+};
 const seat = new mongoose.Schema({
     user: { type: oid, required: true },
     connection: { type: oid, required: true },
+    ...readPosition,
     joinedAt: { type: Date, default: null }
 });
 const schema = new mongoose.Schema({
     name: { type: String, required: true },
     owner: { type: oid, required: true },
     slot: { type: Number, required: true },
+    ...readPosition, // owner
     seats: [seat]
 }, { timestamps: true });
 schema.index({ owner: 1, slot: 1 }, { unique: true });

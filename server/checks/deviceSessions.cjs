@@ -157,8 +157,8 @@ test("ChatNOVA integration checks through HTTP and Socket.IO", { timeout: 180000
         require("./messageReview.cjs")({ baseURL, origin, db, reviewers, request }));
     await t.test("private groups, invitation consent, capacity and membership revocation", () =>
         require("./privateGroups.cjs")({ request, db }));
-    await t.test("group text audience, paging, retries, expiry, blocks and deletion", () =>
-        require("./groupTexts.cjs")({ request, db }));
+    await t.test("group inbox, live reads, audience, paging, retries, expiry, blocks and deletion", () =>
+        require("./groupTexts.cjs")({ request, db, connect }));
     await t.test("private group report receipts, visibility, mixed quota and evidence cleanup", () =>
         require("./groupMessageReports.cjs")({ request, db }));
     await t.test("private photo and voice delivery, replay, validation, expiry and block", () =>

@@ -2,6 +2,7 @@ const express = require("express");
 const Group = require("../models/PrivateGroup");
 const Connection = require("../models/Connection");
 const User = require("../models/userModel");
+const { inboxRows } = require("../services/groupInbox");
 const protect = require("../middleware/authMiddleware");
 
 const router = express.Router();
@@ -10,8 +11,8 @@ const validId = value => typeof value === "string" && /^[a-f\d]{24}$/i.test(valu
 const same = (a, b) => String(a) === String(b);
 const unavailable = res => res.status(404).json({ message: "Group or invitation unavailable." });
 const visibleTo = user => ({ $or: [{ owner: user }, { "seats.user": user }] });
-function changed(req, ...users) {
-    for (const id of new Set(users.map(String))) req.app.locals.io?.to("user:" + id).emit("groupsChanged");
+function changed(req, groupId, ...users) {
+    for (const id of new Set(users.map(String))) req.app.locals.io?.to("user:" + id).emit("groupsChanged", String(groupId));
 }
 
 // Guests see the owner and their own membership. Only the owner can inspect invitees or the roster.
@@ -48,16 +49,30 @@ for (const param of ["id", "peer", "seat"]) {
 
 router.use("/:id/messages", require("./groupTexts"));
 
-router.get("/", async (req, res) => {
+async function list(req, res, inbox) {
     const filter = visibleTo(req.user.userId);
+    if (inbox && req.query.ids !== undefined) {
+        const ids = typeof req.query.ids === "string" ? req.query.ids.split(",") : [];
+        if (!ids.length || ids.length > pageSize || !ids.every(validId) || req.query.before !== undefined) {
+            return res.status(400).json({ message: "Invalid group selection." });
+        }
+        filter._id = { $in: ids };
+    }
     if (req.query.before !== undefined) {
         if (!validId(req.query.before)) return res.status(400).json({ message: "Invalid group page." });
         filter._id = { $lt: req.query.before };
     }
     const rows = await Group.find(filter).sort({ _id: -1 }).limit(pageSize + 1).lean();
     const page = rows.slice(0, pageSize);
-    res.json({ groups: await present(page, req.user.userId), next: rows.length > pageSize ? page.at(-1)._id : null });
-});
+    const groups = await present(page, req.user.userId);
+    const next = rows.length > pageSize ? page.at(-1)._id : null;
+    if (!inbox) return res.json({ groups, next });
+    const summaries = await inboxRows(page, groups, req.user.userId);
+    res.json({ groups: summaries, next, serverTime: Date.now() });
+}
+
+router.get("/", (req, res) => list(req, res, false));
+router.get("/inbox", (req, res) => list(req, res, true));
 
 router.get("/:id", async (req, res) => {
     const row = await Group.findOne({ _id: req.params.id, ...visibleTo(req.user.userId) }).lean();
@@ -79,7 +94,7 @@ router.post("/", async (req, res) => {
         try {
             const group = await Group.create({ owner, name, slot });
             if (!await User.exists({ _id: owner })) { await Group.deleteOne({ _id: group._id }); return unavailable(res); }
-            changed(req, owner);
+            changed(req, group._id, owner);
             return res.status(201).json({ id: group._id });
         } catch (err) {
             if (err.code !== 11000) throw err;
@@ -114,7 +129,7 @@ router.put("/:id/invitations/:peer", async (req, res) => {
         await Group.forgetConnection(link._id);
         return unavailable(res);
     }
-    if (updated.modifiedCount) changed(req, owner, peer);
+    if (updated.modifiedCount) changed(req, req.params.id.toLowerCase(), owner, peer);
     else {
         const current = await Group.findOne(group).select("seats").lean();
         if (!current) return unavailable(res);
@@ -135,7 +150,7 @@ router.put("/:id/seats/:seat/join", async (req, res) => {
     const joined = await Group.updateOne({ _id: group._id, seats: { $elemMatch: { ...seat, joinedAt: null } } },
         { $currentDate: { "seats.$.joinedAt": true } });
     if (!joined.modifiedCount && !await Group.exists(filter)) return unavailable(res);
-    if (joined.modifiedCount) changed(req, group.owner, member);
+    if (joined.modifiedCount) changed(req, group._id, group.owner, member);
     res.sendStatus(204);
 });
 
@@ -145,7 +160,7 @@ router.delete("/:id/seats/:seat", async (req, res) => {
         $or: [{ owner: viewer }, { seats: { $elemMatch: { _id: seat, user: viewer } } }] },
         { $pull: { seats: { _id: seat } } }, { returnDocument: "before" }).select("owner seats").lean();
     if (!group) return unavailable(res);
-    changed(req, group.owner, group.seats.find(s => same(s._id, seat.toLowerCase())).user);
+    changed(req, group._id, group.owner, group.seats.find(s => same(s._id, seat.toLowerCase())).user);
     res.sendStatus(204);
 });
 
@@ -153,7 +168,7 @@ router.delete("/:id", async (req, res) => {
     const group = await Group.findOneAndDelete({ _id: req.params.id, owner: req.user.userId }).select("owner seats").lean();
     if (!group) return unavailable(res);
     await require("../models/GroupText").deleteMany({ group: group._id });
-    changed(req, group.owner, ...group.seats.map(s => s.user));
+    changed(req, group._id, group.owner, ...group.seats.map(s => s.user));
     res.sendStatus(204);
 });
 router.use((error, _req, res, next) => {
