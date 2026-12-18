@@ -5,7 +5,7 @@ const schema = new mongoose.Schema({
     author: { type: mongoose.Schema.Types.ObjectId, required: true },
     requestId: { type: String, required: true },
     digest: String,
-    audience: { type: String, enum: ["self", "followers"] },
+    audience: { type: String, enum: ["self", "followers", "connections"] },
     caption: String, alt: String, photo: { type: Buffer, select: false },
     hour: { type: Number, required: true }, slot: { type: Number, required: true },
     deleted: { type: Boolean, default: false },

@@ -51,7 +51,7 @@ app.use((req, res, next) => {
     next();
 });
 app.use("/api/auth/web", cors({ ...corsOptions, credentials: true }));
-app.use(cors({ ...corsOptions, exposedHeaders: ["WWW-Authenticate"] }));
+app.use(cors({ ...corsOptions, exposedHeaders: ["WWW-Authenticate", "ETag"] }));
 app.use(express.json());
 
 app.get("/health/live", (_req, res) => res.set("Cache-Control", "no-store").json({ status: "live" }));
@@ -71,6 +71,13 @@ app.get("/api/test", (req, res) => {
     });
 });
 
+// The browser never stores protected lists. Express validates If-None-Match
+// against each authorized response before sending its body.
+app.use(["/api/connections", "/api/messages/unread", "/api/groups", "/api/v1", "/api/social-profiles"],
+    (req, res, next) => {
+        if (req.method === "GET") res.set("Cache-Control", "no-store");
+        next();
+    });
 app.use("/api/users", userRoutes);
 app.use("/api/auth", authRoutes);
 app.use("/api/messages", messageRoutes);
@@ -83,7 +90,6 @@ app.use("/api/v1/stories", require("./routes/stories"));
 app.use("/api/v1/feed", require("./routes/feed"));
 app.use("/api/v1/posts", require("./routes/posts"));
 app.use("/api/social-profiles", require("./routes/socialProfiles"));
-app.use("/api/follows", require("./routes/followRoutes"));
 app.use("/api/groups", require("./routes/groupRoutes"));
 
 const onlineUsers = new Map();
@@ -579,7 +585,7 @@ async function start() {
     await Promise.all([User.createIndexes(), require("./models/GoogleChallenge").createIndexes()]);
     await Promise.all([require("./models/NotificationMute").createIndexes(), require("./models/Post").createIndexes(), require("./models/PostLike").createIndexes(),
         require("./models/PostComment").createIndexes(), require("./models/PostSave").createIndexes(), require("./models/Story").createIndexes()]);
-    await Promise.all([require("./models/PrivateGroup").createIndexes(), require("./models/Follow").createIndexes()]);
+    await require("./models/PrivateGroup").createIndexes();
     await Promise.all([require("./models/GroupText").createIndexes(), require("./models/GroupTextWindow").createIndexes()]);
     require("./services/signupMail").startSignupMailer(config);
     require("./services/recovery").startRecoveryMail(config);

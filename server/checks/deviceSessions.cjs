@@ -149,8 +149,8 @@ test("ChatNOVA integration checks through HTTP and Socket.IO", { timeout: 180000
                     remoteConnect: token => connect(token, "websocket", url) }));
         } finally { other.kill(); await closed; }
     });
-    await t.test("private follows, approval ownership, block precedence, paging, request budget and cleanup", () =>
-        require("./follows.cjs")({ db, request }));
+    await t.test("retired follows, stranger chat denial, discovery and two-way blocks", () =>
+        require("./follows.cjs")({ db, request, connect }));
     await t.test("reporter receipt history, isolation, active leases, outcomes and retention", () =>
         require("./reportReceipts.cjs")({ db, request }));
     await t.test("staff authenticator, atomic claims, evidence gates and decisions", () =>

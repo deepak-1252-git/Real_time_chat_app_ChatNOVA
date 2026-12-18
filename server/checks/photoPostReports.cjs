@@ -16,7 +16,7 @@ async function checkPhotoPostReports({ db, request }) {
     const photo = await sharp({ create: { width: 22, height: 13, channels: 3, background: "#5c9678" } }).jpeg().toBuffer();
     const at = new Date(Date.now() - 10 * 86400000);
     const rows = Array.from({length: 9}, (_,i) => ({ _id: new ObjectId(), author: owner, requestId: randomUUID(),
-        createdAt: at, deleted: false, hour: 0, slot: i, audience: i === 8 ? "self" : "followers",
+        createdAt: at, deleted: false, hour: 0, slot: i, audience: i === 8 ? "self" : "everyone",
         caption: i === 0 ? "" : "A green garden", alt: "Green leaves in the garden", photo }));
     const post = rows[0]._id;
     await users.insertMany(accounts);
@@ -35,7 +35,7 @@ async function checkPhotoPostReports({ db, request }) {
         await posts.insertMany(rows); await follows.insertMany([edge(reader),edge(other)]);
         await connections.insertOne({ requester: owner, recipient: friend, pairKey: pair(owner,friend), status: "accepted" });
         assert.equal((await report(-1)).status,401);
-        for (const [who,id] of [[0,post],[3,post],[1,rows[8]._id],[1,new ObjectId()],[1,"invalid"]]) {
+        for (const [who,id] of [[0,post],[1,rows[8]._id],[1,new ObjectId()],[1,"invalid"]]) {
             const r = await report(who,id);
             assert.equal(r.status,404); assert.deepEqual(await r.json(), { message: "This post is unavailable." });
         }
@@ -67,7 +67,7 @@ async function checkPhotoPostReports({ db, request }) {
         assert.equal(limited.filter(r=>r.status===201).length,4);
         assert.equal(limited.filter(r=>r.status===429).length,1);
         assert.deepEqual(await (await report(1)).json(),{receipt:id});
-        await follows.deleteOne({ follower:reader,target:owner });
+        await connections.insertOne({ requester: reader, recipient: owner, pairKey: pair(reader,owner), status:"blocked", blockedBy:[owner] });
         assert.equal((await report(1)).status,404);
         assert.ok((await receipts(1)).some(r=>r.receipt===id));
         assert.equal((await api(0,"/api/v1/posts/" + post,"DELETE")).status,204);

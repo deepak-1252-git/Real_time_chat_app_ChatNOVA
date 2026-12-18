@@ -72,6 +72,8 @@ messageSchema.index(
 
 messageSchema.index({ sender: 1, receiver: 1, createdAt: -1, _id: -1 });
 
+messageSchema.index({ sender: 1, receiver: 1, updatedAt: 1 });
+
 const sendIndexes = [
     [{ sender: 1, clientMessageId: 1 }, { name: "unique_sender_send", unique: true,
         partialFilterExpression: { clientMessageId: { $type: "string" } } }],

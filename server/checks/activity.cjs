@@ -32,9 +32,8 @@ async function checkActivity({ db, request }) {
         assert.equal((await get("comments/nope")).status, 404);
         assert.equal((await get("unknown")).status, 404);
         assert.deepEqual((await page("requests")).items, []);
-        const send = await api(1, "/api/follows/to/" + owner, "PUT");
-        assert.equal(send.status, 201);
-        const follow = (await send.json()).id;
+        await follows.insertOne({ follower: actor, target: owner, pairKey: pair(actor), status: "pending" });
+        assert.deepEqual((await page("requests")).items, []);
         const ask = await api(1, "/api/connections/request/" + owner, "POST");
         assert.equal(ask.status, 201);
         const connection = (await ask.json()).connection.id;
@@ -42,18 +41,16 @@ async function checkActivity({ db, request }) {
         const summary = (await page("requests")).items;
         assert.equal(summary.length, 1);
         assert.equal(summary[0].username, accounts[1].username);
-        assert.deepEqual(new Set(summary[0].requests.map(r => r.kind)), new Set(["follow", "connection"]));
+        assert.deepEqual(new Set(summary[0].requests.map(r => r.kind)), new Set(["connection"]));
         assert.equal((await get("requests/" + actor, 2)).status, 404);
         assert.equal((await api(0, "/api/v1/notification-mutes/" + actor, "PUT")).status, 200);
         assert.deepEqual((await page("requests")).items, []);
         assert.equal((await get("requests/" + actor)).status, 404);
         assert.equal((await api(0, "/api/v1/notification-mutes/" + actor, "DELETE")).status, 200);
         assert.equal((await api(0, "/api/connections/" + connection + "/reject", "PUT")).status, 200);
-        assert.deepEqual((await page("requests/" + actor)).requests, [{ kind: "follow", id: follow }]);
-        assert.equal((await api(0, "/api/follows/" + follow + "/approve", "PUT")).status, 204);
         assert.equal((await get("requests/" + actor)).status, 404);
-        // Legacy follow edges have only an ObjectId as a creation timestamp.
-        await follows.insertMany(ids.slice(2).map(peer => ({ follower: peer, target: owner, pairKey: pair(peer), status: "pending" })));
+        // Old connections without timestamps still use the ObjectId creation time.
+        await links.insertMany(ids.slice(2).map(peer => ({ requester: peer, recipient: owner, pairKey: pair(peer), status: "pending" })));
         const first = await page("requests"), next = await page("requests?before=" + first.next);
         assert.equal(first.items.length, 12); assert.equal(next.items.length, 3); assert.equal(next.next, null);
         assert.equal(new Set([...first.items, ...next.items].map(r => r._id)).size, 15);
@@ -61,7 +58,7 @@ async function checkActivity({ db, request }) {
         assert.equal((await get("requests?before=" + first.next, 2)).status, 400);
         assert.equal((await get("requests?before=invalid")).status, 400);
         const postIds = Array.from({ length: 14 }, () => new ObjectId());
-        await posts.insertMany(postIds.map((_id, slot) => ({ _id, author: owner, deleted: false, audience: "followers",
+        await posts.insertMany(postIds.map((_id, slot) => ({ _id, author: owner, deleted: false, audience: "everyone",
             hour: 0, slot, requestId: randomUUID(), createdAt: at(-60000) })));
         const slotBySender = new Map();
         function makeComment(post, sender, text, age, deleted = false) {

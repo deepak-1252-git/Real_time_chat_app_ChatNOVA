@@ -37,10 +37,14 @@ connectionSchema.index({ requester: 1, status: 1 });
 
 connectionSchema.index({ blockedBy: 1, _id: 1 }, { partialFilterExpression: { status: "blocked" } });
 
-connectionSchema.statics.hiddenUserIds = async function (owner) {
-    const rows = await this.find({ status: "blocked", $or: [{ requester: owner }, { recipient: owner }] })
+connectionSchema.statics.peersWithStatus = async function (owner, status) {
+    const rows = await this.find({ status, $or: [{ requester: owner }, { recipient: owner }] })
         .select("requester recipient").lean();
-    return [owner, ...rows.map(row => String(row.requester) === String(owner) ? row.recipient : row.requester)];
+    return rows.map(row => String(row.requester) === String(owner) ? row.recipient : row.requester);
+};
+
+connectionSchema.statics.hiddenUserIds = async function (owner) {
+    return [owner, ...await this.peersWithStatus(owner, "blocked")];
 };
 
 connectionSchema.statics.makePairKey = function (userA, userB) {

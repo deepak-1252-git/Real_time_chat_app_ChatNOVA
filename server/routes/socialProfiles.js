@@ -2,8 +2,7 @@ const express = require("express");
 const { Types } = require("mongoose");
 const protect = require("../middleware/authMiddleware");
 const User = require("../models/userModel");
-const Follow = require("../models/Follow");
-const Connection = require("../models/Connection");
+const { visibleTo, PUBLIC } = require("../services/postAccess");
 
 const router = express.Router();
 const privateDefault = { intro: "", audience: "self", revision: 0 };
@@ -21,23 +20,31 @@ function ownerProfile(id) {
 router.get("/me", async (req, res) => {
     const user = await ownerProfile(req.user.userId);
     if (!user) return unavailable(res);
-    res.json(user.socialProfile ?? privateDefault);
+    const profile = user.socialProfile ?? privateDefault;
+    res.json({ ...profile, audience: profile.audience === PUBLIC ? PUBLIC : "self" });
 });
 
 router.put("/me", async (req, res) => {
     const { intro, audience, revision } = req.body ?? {};
-    if (typeof intro !== "string" || intro.length > 240 || !["self", "followers"].includes(audience) ||
+    if (typeof intro !== "string" || intro.length > 240 || !["self", PUBLIC].includes(audience) ||
         !Number.isSafeInteger(revision) || revision < 0 || revision >= Number.MAX_SAFE_INTEGER) {
         return res.status(400).json({ message: "Choose an audience and enter up to 240 characters." });
     }
 
     // Saving text and audience together prevents an older tab from republishing a private edit.
     const profile = { intro: intro.trim(), audience, revision: revision + 1 };
-    const result = await User.updateOne({
+    const result = await User.findOneAndUpdate({
         _id: req.user.userId,
         "socialProfile.revision": revision === 0 ? { $exists: false } : revision
-    }, { $set: { socialProfile: profile } }, { runValidators: true });
-    if (result.matchedCount) return res.json(profile);
+    }, { $set: { socialProfile: profile } }, { runValidators: true, returnDocument: "before" }).select("socialProfile").lean();
+    if (result) {
+        // An audience change must also revoke the old readers' cached intro.
+        const shared = result.socialProfile?.audience === PUBLIC || audience === PUBLIC;
+        require("../services/contentChanged").changed(req, {
+            author: req.user.userId, audience: shared ? PUBLIC : "self"
+        }, "intro", audience === "self");
+        return res.json(profile);
+    }
 
     const user = await ownerProfile(req.user.userId);
     if (!user) return unavailable(res);
@@ -49,24 +56,11 @@ router.put("/me", async (req, res) => {
 router.get("/:owner", async (req, res) => {
     if (!/^[0-9a-f]{24}$/i.test(req.params.owner)) return unavailable(res);
     const target = new Types.ObjectId(req.params.owner);
-    const follower = new Types.ObjectId(req.user.userId);
-    const pairKey = Connection.makePairKey(follower, target);
-    const [profile] = await Follow.aggregate([
-        { $match: { follower, target, pairKey, status: "approved" } },
-        { $lookup: {
-            from: Connection.collection.name, localField: "pairKey", foreignField: "pairKey",
-            pipeline: [{ $match: { status: "blocked" } }, { $project: { _id: 1 } }], as: "blocks"
-        } },
-        { $match: { "blocks.0": { $exists: false } } },
-        { $lookup: {
-            from: User.collection.name, localField: "target", foreignField: "_id",
-            pipeline: [
-                { $match: { "socialProfile.audience": "followers", "socialProfile.intro": { $type: "string", $ne: "" } } },
-                { $project: { _id: 0, intro: "$socialProfile.intro" } }
-            ], as: "profile"
-        } },
-        { $unwind: "$profile" }, { $replaceWith: "$profile" }
-    ]);
+    if (!await visibleTo(req.user.userId, target)) return unavailable(res);
+    require("../services/contentChanged").watch(req, "intro:" + target);
+    const user = await User.findOne({ _id: target, "socialProfile.audience": PUBLIC })
+        .select("socialProfile").lean();
+    const profile = user?.socialProfile?.intro ? { intro: user.socialProfile.intro } : null;
     if (!profile) return unavailable(res);
     res.json(profile);
 });

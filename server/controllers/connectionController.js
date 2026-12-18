@@ -1,7 +1,6 @@
 const { emitAlertTone } = require("../services/notificationSounds");
 const mongoose = require("mongoose");
 const User = require("../models/userModel");
-const Follow = require("../models/Follow");
 const Connection = require("../models/Connection");
 
 const isValidId = (id) => mongoose.Types.ObjectId.isValid(id);
@@ -39,12 +38,9 @@ const discoverUsers = async (req, res) => {
         ]);
 
         const ids = users.map((user) => user._id);
-        const [connections, follows] = await Promise.all([Connection.find({
+        const connections = await Connection.find({
             pairKey: { $in: ids.map((id) => Connection.makePairKey(currentUserId, id)) }
-        }).select("requester recipient status pairKey").lean(),
-            Follow.find({ follower: currentUserId, target: { $in: ids } }).select("target status").lean()
-        ]);
-        const outgoingFollows = new Map(follows.map(edge => [String(edge.target), edge.status]));
+        }).select("requester recipient status pairKey").lean();
         const byPair = new Map(connections.map((connection) => [connection.pairKey, connection]));
 
         return res.json({
@@ -56,7 +52,7 @@ const discoverUsers = async (req, res) => {
                 else if (connection?.status === "pending") {
                     relation = String(connection.requester) === currentUserId ? "request_sent" : "request_received";
                 }
-                return { ...formatUser(user, relation), followStatus: outgoingFollows.get(String(user._id)) || "none" };
+                return formatUser(user, relation);
             }),
             pagination: { page, limit, total, hasMore: page * limit < total }
         });

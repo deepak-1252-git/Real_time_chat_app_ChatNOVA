@@ -1,14 +1,13 @@
 const express = require("express");
 const { Types } = require("mongoose");
 const protect = require("../middleware/authMiddleware");
-const Follow = require("../models/Follow");
+const { isId, postAudience } = require("../services/postAccess");
 const Connection = require("../models/Connection");
 const Mute = require("../models/NotificationMute");
 const Comment = require("../models/PostComment");
 const Post = require("../models/Post");
 const User = require("../models/userModel");
 const { encodeCursor, decodeCursor } = require("../services/historyCursor");
-const { isId } = require("../services/postAccess");
 
 const router = express.Router();
 const pageSize = 12;
@@ -28,12 +27,8 @@ function person(field) {
 function incoming(owner, hidden, peer, until) {
     const actor = peer || { $nin: hidden };
     return [
-        { $match: { target: owner, follower: actor, status: "pending" } },
-        { $project: { actor: "$follower", kind: { $literal: "follow" }, createdAt: { $ifNull: ["$createdAt", { $toDate: "$_id" }] } } },
-        { $unionWith: { coll: Connection.collection.name, pipeline: [
-            { $match: { recipient: owner, requester: actor, status: "pending" } },
-            { $project: { actor: "$requester", kind: { $literal: "connection" }, createdAt: { $ifNull: ["$createdAt", { $toDate: "$_id" }] } } }
-        ] } },
+        { $match: { recipient: owner, requester: actor, status: "pending" } },
+        { $project: { actor: "$requester", kind: { $literal: "connection" }, createdAt: { $ifNull: ["$createdAt", { $toDate: "$_id" }] } } },
         { $match: { createdAt: { $lte: until } } },
         { $group: { _id: "$actor", createdAt: { $max: "$createdAt" }, requests: { $push: { kind: "$kind", id: "$_id" } } } },
         ...person("_id"),
@@ -55,9 +50,8 @@ function visibleMentionSources(viewer, hidden) {
         { $lookup: { from: User.collection.name, localField: "postOwner", foreignField: "_id",
             pipeline: [{ $project: { _id: 1 } }], as: "author" } },
         { $match: { "author.0": { $exists: true } } },
-        { $lookup: { from: Follow.collection.name, localField: "postOwner", foreignField: "target",
-            pipeline: [{ $match: { follower: viewer, status: "approved" } }, { $project: { _id: 1 } }], as: "follows" } },
-        { $match: { $or: [{ postOwner: viewer }, { "source.audience": "followers", "follows.0": { $exists: true } }] } },
+        { $match: postAudience(viewer, "postOwner", "source.audience") },
+        { $match: { $or: [{ postOwner: viewer }, { publicThread: true }] } },
         { $set: { pair: { $cond: [{ $lt: [sender, author] }, { $concat: [sender, "_", author] },
             { $concat: [author, "_", sender] }] } } },
         { $lookup: { from: Connection.collection.name, localField: "pair", foreignField: "pairKey",
@@ -111,7 +105,7 @@ router.get(["/:view", "/:view/:id"], async (req, res) => {
     const requests = view === "requests";
     if (requests && selected && hidden.some(actor => actor.equals(selected))) return unavailable(res);
     const pipeline = requests ? incoming(owner, hidden, selected, until) : commentActivity(owner, hidden, selected, until, view === "mentions", selected && cursor);
-    const model = requests ? Follow : Comment;
+    const model = requests ? Connection : Comment;
     if (!selected) {
         if (cursor) pipeline.push({ $match: olderThan(cursor) });
         pipeline.push({ $sort: byTime }, { $limit: pageSize + 1 });

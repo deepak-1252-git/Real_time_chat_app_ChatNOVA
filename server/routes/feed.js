@@ -1,7 +1,7 @@
 const express = require("express");
 const { Types } = require("mongoose");
 const protect = require("../middleware/authMiddleware");
-const Follow = require("../models/Follow");
+const { PUBLIC } = require("../services/postAccess");
 const Connection = require("../models/Connection");
 const PostSave = require("../models/PostSave");
 const PostLike = require("../models/PostLike");
@@ -11,8 +11,8 @@ const { encodeCursor, decodeCursor } = require("../services/historyCursor");
 
 const router = express.Router();
 const pageSize = 6;
-const anchorScope = "following-feed/head";
-const pageScope = "following-feed/page";
+const anchorScope = "community-feed/head";
+const pageScope = "community-feed/page";
 
 function timeBoundary(cursor, direction, inclusive = false) {
     if (!cursor) return {};
@@ -23,36 +23,17 @@ function timeBoundary(cursor, direction, inclusive = false) {
     ] };
 }
 
-function visiblePosts(viewer, boundary, probe = false) {
-    // Read at most one page per approved author using the existing author/time index.
-    // A persisted block still takes precedence during follow cleanup.
-    const limit = probe ? 1 : pageSize + 1;
-    const pipeline = [
-        { $match: { follower: viewer, status: "approved", target: { $ne: viewer } } },
+function visiblePosts(blocked, boundary, probe = false) {
+    return Post.aggregate([
+        { $match: { deleted: false, audience: PUBLIC, author: { $nin: blocked }, ...boundary } },
+        { $sort: { createdAt: -1, _id: -1 } },
+        { $project: probe ? { author: 1 } : { author: 1, caption: 1, alt: 1, audience: 1, createdAt: 1 } },
         { $lookup: {
-            from: Connection.collection.name, localField: "pairKey", foreignField: "pairKey",
-            pipeline: [{ $match: { status: "blocked" } }, { $project: { _id: 1 } }], as: "block"
-        } },
-        { $match: { "block.0": { $exists: false } } },
-        { $lookup: {
-            from: User.collection.name, localField: "target", foreignField: "_id",
+            from: User.collection.name, localField: "author", foreignField: "_id",
             pipeline: [{ $project: { username: 1 } }], as: "person"
         } },
-        { $unwind: "$person" },
-        { $lookup: {
-            from: Post.collection.name, localField: "target", foreignField: "author",
-            pipeline: [
-                { $match: { audience: "followers", deleted: false, ...boundary } },
-                { $sort: { createdAt: -1, _id: -1 } }, { $limit: limit },
-                { $project: probe ? { _id: 1 } : { author: 1, caption: 1, alt: 1, audience: 1, createdAt: 1 } }
-            ], as: "post"
-        } },
-        { $unwind: "$post" }
-    ];
-    if (probe) return Follow.aggregate([...pipeline, { $limit: 1 }, { $project: { _id: 1 } }]);
-    return Follow.aggregate([...pipeline,
-        { $replaceWith: { $mergeObjects: ["$post", { username: "$person.username" }] } },
-        { $sort: { createdAt: -1, _id: -1 } }, { $limit: limit }
+        { $unwind: "$person" }, { $limit: probe ? 1 : pageSize + 1 },
+        { $set: { username: "$person.username" } }, { $unset: "person" }
     ]);
 }
 
@@ -69,9 +50,11 @@ router.get("/", async (req, res) => {
     const filters = [];
     if (anchor) filters.push(timeBoundary(anchor, "$lt", true));
     if (before) filters.push(timeBoundary(before, "$lt"));
+    require("../services/contentChanged").watch(req, "feed");
+    const blocked = await Connection.peersWithStatus(viewer, "blocked");
     const [rows, newer] = await Promise.all([
-        visiblePosts(viewer, filters.length ? { $and: filters } : {}),
-        anchor ? visiblePosts(viewer, timeBoundary(anchor, "$gt"), true) : []
+        visiblePosts(blocked, filters.length ? { $and: filters } : {}),
+        anchor ? visiblePosts(blocked, timeBoundary(anchor, "$gt"), true) : []
     ]);
     const items = rows.slice(0, pageSize);
     let page = req.query.include === "likes" ? await PostLike.summaries(items, viewer) : items;
@@ -85,6 +68,6 @@ router.get("/", async (req, res) => {
 
 router.use((err, _req, res, next) => {
     if (res.headersSent) return next(err);
-    res.status(500).json({ message: "Could not load the following feed. Try again." });
+    res.status(500).json({ message: "Could not load the feed. Try again." });
 });
 module.exports = router;

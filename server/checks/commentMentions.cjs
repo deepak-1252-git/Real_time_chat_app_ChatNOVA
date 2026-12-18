@@ -43,7 +43,7 @@ async function checkMentions({ db, request }) {
         }
         await follows.insertMany([approved(sender), approved(target)]);
         await posts.insertMany([post, privatePost].map((_id, slot) => ({
-            _id, author, hour: 1, slot, deleted: false, requestId: randomUUID(), audience: slot ? "self" : "followers"
+            _id, author, hour: 1, slot, deleted: false, requestId: randomUUID(), audience: slot ? "self" : "everyone"
         })));
         assert.equal((await activity("", -1)).status, 401);
         const handles = accounts.map(a => "@" + a.username);
@@ -55,17 +55,17 @@ async function checkMentions({ db, request }) {
         const group = (await (await activity()).json()).items[0];
         assert.deepEqual(Object.keys(group).sort(), ["_id", "count", "createdAt"]); assert.equal(group.count, 1);
         assert.equal((await detail()).comments[0].text, body); assert.equal((await activity("/" + post, 0)).status, 200);
-        await absent(1); await absent(3);
-        // Gaining access later cannot turn old text into a mention.
-        await follows.insertOne(approved(guest)); await absent(3);
+        await absent(1);
+        assert.equal((await activity("/" + post, 3)).status, 200);
+        // The recipient was named at creation. A subsequent rename cannot transfer the mention.
         await send(0, name, privatePost); assert.equal((await activity("/" + privatePost)).status, 404);
         await send(1, ["test" + name + ".com", "https://example.test/" + name, "@" + name, name.toLowerCase(),
             "word" + name, name + "x", name + "_longusername123456789"].join(" "));
         assert.equal((await detail()).comments.length, 1);
 
         // Threads retain their access rules after mention creation.
-        await follows.deleteOne(approved(target)); await absent();
-        await follows.insertOne(approved(target)); assert.equal((await detail()).comments.length, 1);
+        await follows.deleteOne(approved(target));
+        assert.equal((await detail()).comments.length, 1);
         for (const [a, b] of [[sender, target], [author, target], [sender, author]]) {
             const block = { requester: a, recipient: b, pairKey: pair(a,b), status: "blocked", blockedBy: [a] };
             await blocks.insertOne(block); await absent(); await blocks.deleteOne({ pairKey: block.pairKey });
@@ -75,17 +75,17 @@ async function checkMentions({ db, request }) {
         await mute(author, "PUT"); await send(1, "Muted owner " + name); await absent(); await mute(author, "DELETE");
         assert.equal((await detail()).comments.length, 1);
         await posts.updateOne({ _id: post }, { $set: { audience: "self" } }); await absent();
-        await posts.updateOne({ _id: post }, { $set: { audience: "followers" } });
+        await posts.updateOne({ _id: post }, { $set: { audience: "everyone" } });
         const oldName = accounts[2].username, replacement = "Renamed" + password.slice(0, 6);
         assert.equal((await api(2, "/api/users/me", "PUT", { username: replacement })).status, 200);
         assert.equal((await api(3, "/api/users/me", "PUT", { username: oldName })).status, 200);
-        assert.equal((await detail()).comments[0].text, body); await absent(3);
+        assert.equal((await detail()).comments[0].text, body); assert.equal((await (await activity("", 3)).json()).items[0].count, 1);
         const legacy = { _id: new ObjectId(), post, postOwner: author, sender, createdAt: new Date(),
             text: name, requestId: randomUUID(), minute: 1, slot: 0, deleted: false };
-        await rows.insertOne(legacy); await absent(3);
+        await rows.insertOne(legacy); assert.equal((await (await activity("", 3)).json()).items[0].count, 1);
         const rootTime = Date.now() - 60000;
         const extra = Array.from({ length: 7 }, (_, i) => ({
-            ...legacy, _id: new ObjectId(), mentionRecipients: [target], text: "Mention " + i,
+            ...legacy, publicThread: true, _id: new ObjectId(), mentionRecipients: [target], text: "Mention " + i,
             createdAt: new Date(rootTime), slot: i + 1, requestId: randomUUID()
         }));
         await rows.insertMany(extra);

@@ -1,6 +1,6 @@
 const User = require("../models/userModel");
 const Connection = require("../models/Connection");
-const Follow = require("../models/Follow");
+const { PUBLIC } = require("./postAccess");
 const Mute = require("../models/NotificationMute");
 
 // Match complete account handles, excluding email addresses and URL path segments.
@@ -14,14 +14,12 @@ async function mentionRecipients(text, sender, post) {
     if (!accounts.length) return [];
     const actors = [...new Set([String(sender), String(owner)])];
     const pairKeys = accounts.flatMap(id => actors.map(actor => Connection.makePairKey(id, actor)));
-    const [followers, blocks, mutes] = await Promise.all([
-        post.audience === "followers" ? Follow.distinct("follower", { follower: { $in: accounts }, target: owner, status: "approved" }) : [],
+    const [blocks, mutes] = await Promise.all([
         Connection.distinct("pairKey", { pairKey: { $in: pairKeys }, status: "blocked" }),
         Mute.distinct("recipient", { recipient: { $in: accounts }, actor: { $in: actors } })
     ]);
-    const allowed = new Set([String(owner), ...followers.map(String)]);
     const blocked = new Set(blocks), muted = new Set(mutes.map(String));
-    return accounts.filter(id => allowed.has(String(id)) && !muted.has(String(id)) &&
+    return accounts.filter(id => (post.audience === PUBLIC || String(id) === String(owner)) && !muted.has(String(id)) &&
         actors.every(actor => !blocked.has(Connection.makePairKey(actor, id))));
 }
 

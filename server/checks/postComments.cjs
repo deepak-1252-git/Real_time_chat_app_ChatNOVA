@@ -14,7 +14,7 @@ async function checkPostComments({ db, request, baseURL }) {
     const pair = (a,b) => [String(a), String(b)].sort().join("_");
     const post = (author, audience, slot) => ({ _id: new ObjectId(), author, audience, slot, createdAt: new Date(),
         requestId: randomUUID(), hour: 1, deleted: false, alt: "Garden", caption: "Example" });
-    const shared = post(owner, "followers", 0), privatePost = post(owner, "self", 1);
+    const shared = post(owner, "everyone", 0), privatePost = post(owner, "self", 1);
     await db.collection("users").insertMany(accounts);
     try {
         const tokens = await Promise.all(accounts.map(async account => {
@@ -26,7 +26,7 @@ async function checkPostComments({ db, request, baseURL }) {
         async function publish(setting) {
             const form = new FormData();
             form.set("photo", new Blob([image], { type: "image/png" }), "garden.png");
-            form.set("alt", "Garden"); form.set("audience", "followers"); form.set("caption", "");
+            form.set("alt", "Garden"); form.set("audience", "everyone"); form.set("caption", "");
             if (setting !== undefined) form.set("commentsEnabled", setting);
             return fetch(baseURL + "/api/v1/posts/" + publishId, { method: "POST", body: form, headers: { Authorization: "Bearer " + tokens[0] } });
         }
@@ -50,7 +50,7 @@ async function checkPostComments({ db, request, baseURL }) {
         assert.equal((await (await call(1, "GET", "", null, lockedId)).json()).enabled, false);
         assert.equal((await call(1, "POST", "", body("locked"), lockedId)).status, 409);
         assert.equal((await call(-1, "GET")).status, 401);
-        assert.equal((await call(3, "POST", "", body("DM connection"))).status, 404);
+        assert.equal((await call(3, "GET")).status, 200);
         assert.equal((await call(1, "GET", "", null, privatePost._id)).status, 404);
         assert.equal((await call(0, "POST", "", body("Private note"), privatePost._id)).status, 201);
         for (const payload of [body("   "), body("x".repeat(501)), { text: "ok", requestId: "invalid" }]) {
@@ -80,7 +80,6 @@ async function checkPostComments({ db, request, baseURL }) {
         await comments.updateOne({ _id: oid }, { $set: { createdAt: at } });
         const path = "/" + id + "/reports", feedback = { reason: "other", details: "Example", excerpt: "ignore this" };
         assert.equal((await call(1, "POST", path, feedback)).status, 404);
-        assert.equal((await call(3, "POST", path, feedback)).status, 404);
         const receipts = [];
         for (const who of [2,0]) {
             const res = await call(who, "POST", path, feedback); assert.equal(res.status, 201);
@@ -103,7 +102,7 @@ async function checkPostComments({ db, request, baseURL }) {
         await connections.deleteOne({ pairKey: pair(owner, reader) });
 
         const older = Array.from({ length: 14 }, (_, slot) => ({ post: shared._id, postOwner: owner, sender: owner,
-            requestId: randomUUID(), text: "Entry " + slot, createdAt: at, minute: 1, slot, deleted: false }));
+            requestId: randomUUID(), publicThread: true, text: "Entry " + slot, createdAt: at, minute: 1, slot, deleted: false }));
         await comments.insertMany(older);
         const head = await page(2); assert.equal(head.items.length, 10);
         const tail = await page(2, head.next); assert.equal(tail.next, null);
@@ -118,7 +117,7 @@ async function checkPostComments({ db, request, baseURL }) {
         const quota = await Promise.all(Array.from({ length: 9 }, (_,i) => call(2, "POST", "", body("Quota " + i))));
         assert.equal(quota.filter(r => r.status === 201).length, 8);
         assert.equal(quota.filter(r => r.status === 429).length, 1);
-        await follows.deleteOne({ follower: reader, target: owner });
+        await connections.insertOne({ ...block, pairKey: pair(owner, reader), requester: owner, recipient: reader, blockedBy: [reader] });
         assert.equal((await call(1, "GET")).status, 404);
         assert.equal((await call(1, "POST", "", body("removed"))).status, 404);
         assert.equal((await request("/api/users/me", "DELETE", { password }, tokens[2])).status, 200);

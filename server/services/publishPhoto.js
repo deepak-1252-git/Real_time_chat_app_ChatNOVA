@@ -1,3 +1,4 @@
+const { PUBLIC, CONNECTED } = require("./postAccess");
 const multer = require("multer");
 const { createHash } = require("node:crypto");
 const User = require("../models/userModel");
@@ -28,9 +29,9 @@ module.exports = function publishPhoto(Model, { story = false } = {}) {
             if (commentsEnabled !== undefined && !["true", "false"].includes(commentsEnabled)) {
                 return res.status(400).json({ message: "Choose whether to allow comments." });
             }
-            if (!["followers", "self"].includes(audience) || typeof caption !== "string" || caption.length > 500 ||
+            if (audience !== (story ? CONNECTED : PUBLIC) || typeof caption !== "string" || caption.length > 500 ||
                 typeof alt !== "string" || !alt.trim() || alt.length > 160) {
-                return res.status(400).json({ message: "Choose an audience, describe the photo (1–160 characters), and keep the caption within 500 characters." });
+                return res.status(400).json({ message: "Check visibility, describe the photo (1–160 characters), and keep the caption within 500 characters." });
             }
             if (!req.file || !["image/jpeg", "image/png"].includes(req.file.mimetype)) {
                 return res.status(415).json({ message: "Choose a JPEG or PNG image." });
@@ -64,6 +65,7 @@ module.exports = function publishPhoto(Model, { story = false } = {}) {
                         await Model.deleteOne({ _id: row._id });
                         return res.status(404).json({ message: story ? "Story unavailable." : "Post unavailable." });
                     }
+                    require("./contentChanged").changed(req, row, story ? "story" : "post");
                     return res.status(201).json({ id: row._id });
                 } catch (err) {
                     if (err.code !== 11000) throw err;

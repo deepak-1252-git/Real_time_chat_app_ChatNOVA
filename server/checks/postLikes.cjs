@@ -18,7 +18,7 @@ async function checkPostLikes({ db, request }) {
     const edge = (from, to, status = "approved") => ({ follower: from, target: to, pairKey: pair(from, to), status });
     const post = (author, audience, slot) => ({ _id: new ObjectId(), author, audience, deleted: false, createdAt: new Date(),
         requestId: randomUUID(), alt: "A photo", caption: "Garden", hour: 1, slot });
-    const shared = post(owner, "followers", 0), self = post(owner, "self", 1), another = post(second, "followers", 0);
+    const shared = post(owner, "everyone", 0), self = post(owner, "self", 1), another = post(second, "everyone", 0);
     await users.insertMany(accounts);
     try {
         const tokens = await Promise.all(accounts.map(async account => {
@@ -45,13 +45,13 @@ async function checkPostLikes({ db, request }) {
             assert.equal(res.status, 200);
             return (await res.json()).items;
         }
-        const { insertedIds } = await follows.insertMany([edge(reader, owner), edge(second, owner),
+        await follows.insertMany([edge(reader, owner), edge(second, owner),
             edge(pending, owner, "pending"), edge(owner, reverse), edge(owner, second)]);
         await connections.insertOne({ requester: friend, recipient: owner, status: "accepted", pairKey: pair(friend, owner) });
         await posts.insertMany([shared, self, another]);
 
         for (const method of ["GET", "PUT", "DELETE"]) assert.equal((await react(method, -1)).status, 401);
-        for (const who of [3, 4, 5, 6]) await denied(who, shared._id);
+        for (const who of [3, 4, 5, 6]) await state("GET", who, 0, false);
         await denied(1, "invalid"); await denied(1, new ObjectId()); await denied(1, self._id);
         await state("GET", 0, 0, false, self._id); await state("PUT", 0, 1, true, self._id);
         await Promise.all(Array.from({ length: 8 }, () => state("PUT", 1, 1, true)));
@@ -61,7 +61,7 @@ async function checkPostLikes({ db, request }) {
         assert.ok(both.every(response => response.status === 200));
         await state("GET", 2, 2, true); await state("GET", 0, 2, false);
         for (const path of ["feed", "posts/by/" + owner]) {
-            const [row] = await page(path, 1);
+            const row = (await page(path, 1)).find(item => item._id === String(shared._id));
             assert.equal(row._id, String(shared._id));
             assert.deepEqual(row.reaction, { count: 2, liked: true });
         }
@@ -69,9 +69,9 @@ async function checkPostLikes({ db, request }) {
         assert.deepEqual(owned.find(row => row._id === String(shared._id)).reaction, { count: 2, liked: false });
         assert.deepEqual(owned.find(row => row._id === String(self._id)).reaction, { count: 1, liked: true });
 
-        assert.equal((await request("/api/follows/" + insertedIds[0] + "?status=approved", "DELETE", null, tokens[0])).status, 204);
+        assert.equal((await request("/api/safety/blocks/" + owner, "PUT", null, tokens[1])).status, 204);
         await denied(1, shared._id);
-        assert.deepEqual(await page("feed", 1), []);
+        assert.ok((await page("feed", 1)).every(item => item.author !== String(owner)));
         await state("GET", 0, 2, false);
         await connections.insertOne({ requester: second, recipient: owner, pairKey: pair(owner, second),
             status: "blocked", blockedBy: [owner] });

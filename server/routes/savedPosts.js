@@ -3,9 +3,8 @@ const { Types } = require("mongoose");
 const PostSave = require("../models/PostSave");
 const Post = require("../models/Post");
 const User = require("../models/userModel");
-const Follow = require("../models/Follow");
 const Connection = require("../models/Connection");
-const { isId, readablePost } = require("../services/postAccess");
+const { isId, readablePost, postAudience } = require("../services/postAccess");
 const { decodeCursor, encodeCursor } = require("../services/historyCursor");
 
 // Mounted after authentication and private response headers in the posts router.
@@ -32,12 +31,9 @@ router.get("/saved", async (req, res) => {
         { $match: { $expr: { $eq: ["$author", "$item.author"] } } },
         { $lookup: { from: User.collection.name, localField: "author", foreignField: "_id",
             pipeline: [{ $project: { username: 1 } }], as: "person" } }, { $unwind: "$person" },
-        { $lookup: { from: Follow.collection.name, localField: "pairKey", foreignField: "pairKey",
-            pipeline: [{ $match: { follower: viewer, status: "approved" } }, { $project: { target: 1 } }], as: "edge" } },
         { $lookup: { from: Connection.collection.name, localField: "pairKey", foreignField: "pairKey",
             pipeline: [{ $match: { status: "blocked" } }, { $project: { _id: 1 } }], as: "block" } },
-        { $match: { $or: [{ author: viewer }, { "item.audience": "followers", "block.0": { $exists: false },
-            $expr: { $in: ["$author", "$edge.target"] } }] } },
+        { $match: { ...postAudience(viewer, "author", "item.audience"), "block.0": { $exists: false } } },
         { $limit: pageSize + 1 },
         { $project: { createdAt: 1, item: 1, username: "$person.username" } }
     ]);

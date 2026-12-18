@@ -3,7 +3,7 @@ const { randomUUID } = require("node:crypto");
 const { MongoClient, ObjectId } = require("mongodb");
 const bcrypt = require("bcryptjs");
 
-async function checkFollowingFeed({ db, request }) {
+async function checkCommunityFeed({ db, request }) {
     const password = randomUUID(), suffix = password.slice(0, 8);
     const hash = await bcrypt.hash(password, 10);
     const accounts = ["Reader", "First", "Second", "Pending", "Friend", "Blocked", "Reverse"].map(name => ({
@@ -19,7 +19,7 @@ async function checkFollowingFeed({ db, request }) {
     const at = new Date(Date.now() - 60000);
     let n = 0;
     function post(author, fields = {}) {
-        return { _id: new ObjectId(), author, audience: "followers", deleted: false, requestId: randomUUID(),
+        return { _id: new ObjectId(), author, audience: "everyone", deleted: false, requestId: randomUUID(),
             hour: 1, slot: n++, createdAt: at, caption: "A moment", alt: "A photo", ...fields };
     }
     await users.insertMany(accounts);
@@ -37,7 +37,7 @@ async function checkFollowingFeed({ db, request }) {
         }
         assert.equal((await feed({}, 3)).status, 401);
         assert.deepEqual(await page(), { items: [], next: null, anchor: null, hasNew: false });
-        const { insertedIds } = await follows.insertMany([
+        await follows.insertMany([
             edge(reader, first), edge(reader, second), edge(reader, pending, "pending"), edge(reverse, reader),
             edge(reader, blocked), edge(reader, missing)
         ]);
@@ -48,9 +48,10 @@ async function checkFollowingFeed({ db, request }) {
         // Interleave authors at the same timestamp, plus one older post with a higher ObjectId.
         const visible = Array.from({ length: 12 }, (_, i) => post(i % 3 ? first : second));
         visible.push(post(second, { createdAt: new Date(at.getTime() - 1000) }));
+        visible.push(...[reader, pending, friend, reverse].map(author => post(author)));
         const sorted = [...visible].sort((a,b) => b.createdAt - a.createdAt || String(b._id).localeCompare(String(a._id)));
         await posts.insertMany([...visible, post(first, { audience: "self" }), post(second, { deleted: true }),
-            ...[reader, pending, friend, blocked, reverse, missing].map(author => post(author))]);
+            post(first, { audience: "followers" }), ...[blocked, missing].map(author => post(author))]);
         const head = await page();
         assert.equal(head.items.length, 6); assert.ok(head.next); assert.ok(head.anchor);
         assert.equal(head.hasNew, false);
@@ -75,14 +76,14 @@ async function checkFollowingFeed({ db, request }) {
         assert.equal((await feed({ anchor: "invalid" })).status, 400);
         assert.equal((await feed({ anchor: head.anchor, before: head.anchor })).status, 400);
         assert.equal((await feed({ anchor: head.anchor }, 1)).status, 400);
-        assert.equal((await request("/api/follows/" + insertedIds[0] + "?status=approved", "DELETE", null, tokens[1])).status, 204);
+        assert.equal((await request("/api/safety/blocks/" + reader, "PUT", null, tokens[1])).status, 204);
         const remaining = await page({ anchor: head.anchor });
-        assert.ok(remaining.items.length > 0 && remaining.items.every(row => row.author === String(second)));
+        assert.ok(remaining.items.length > 0 && remaining.items.every(row => row.author !== String(first)));
         assert.equal(remaining.hasNew, false);
         const photo = await request("/api/v1/posts/" + latest._id + "/photo", "GET", null, tokens[0]);
         assert.equal(photo.status, 404);
         assert.equal((await request("/api/safety/blocks/" + second, "PUT", null, tokens[0])).status, 204);
-        assert.equal((await page({ anchor: head.anchor, before: head.next })).items.length, 0);
+        assert.ok((await page({ anchor: head.anchor, before: head.next })).items.every(row => ![String(first), String(second)].includes(row.author)));
     } finally {
         await posts.deleteMany({ author: { $in: ids } });
         await follows.deleteMany({ follower: { $in: ids } });
@@ -91,7 +92,7 @@ async function checkFollowingFeed({ db, request }) {
         await users.deleteMany({ _id: { $in: ids } });
     }
 }
-module.exports = checkFollowingFeed;
+module.exports = checkCommunityFeed;
 
 if (require.main === module) {
     (async () => {
@@ -104,8 +105,8 @@ if (require.main === module) {
                 method, headers: { "Content-Type": "application/json", ...(token && { Authorization: "Bearer " + token }) },
                 body: body == null ? undefined : JSON.stringify(body)
             });
-            await checkFollowingFeed({ db: client.db(), request });
-            console.log("Following feed checks passed.");
+            await checkCommunityFeed({ db: client.db(), request });
+            console.log("Community feed checks passed.");
         } finally { await client.close(); }
     })().catch(error => { console.error(error.stack); process.exitCode = 1; });
 }

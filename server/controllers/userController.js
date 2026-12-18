@@ -436,7 +436,8 @@ const deleteMyAccount = async (req, res) => {
         await require("../models/PostComment").updateMany({ mentionRecipients: user._id }, { $pull: { mentionRecipients: user._id } });
         await require("../models/PostSave").deleteMany({ $or: [{ author: user._id }, { viewer: user._id }] });
         await require("../models/PostLike").deleteMany({ $or: [{ author: user._id }, { actor: user._id }] });
-        await require("../models/Follow").deleteMany({ $or: [{ follower: user._id }, { target: user._id }] });
+        // Retain dormant social edges for one release, except on explicit account erasure.
+        await User.db.collection("follows").deleteMany({ $or: [{ follower: user._id }, { target: user._id }] });
         await require("../models/ReviewAccess").deleteOne({ _id: user._id });
         const PrivateGroup = require("../models/PrivateGroup");
         await PrivateGroup.deleteMany({ owner: user._id });
@@ -449,6 +450,10 @@ const deleteMyAccount = async (req, res) => {
         const io = req.app.locals.io;
         const deletedUserId = String(user._id);
         if (io) {
+            // Blocking edges are already removed. Use the original snapshot for exclusions.
+            const excluded = relatedConnections.filter(row => row.status === "blocked")
+                .map(row => "user:" + (String(row.requester) === deletedUserId ? row.recipient : row.requester));
+            io.except(excluded).emit("contentChanged", { kind: "account", owner: deletedUserId, deleted: true });
             const notifiedUserIds = new Set();
             for (const connection of relatedConnections) {
                 if (connection.status === "blocked") continue;

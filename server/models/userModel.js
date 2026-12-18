@@ -21,7 +21,7 @@ const userSchema = new mongoose.Schema(
         socialProfile: {
             type: new mongoose.Schema({
                 intro: { type: String, maxlength: 240 },
-                audience: { type: String, enum: ["self", "followers"], required: true },
+                audience: { type: String, enum: ["self", "followers", "everyone"], required: true },
                 revision: { type: Number, required: true }
             }, { _id: false }),
             select: false

@@ -23,7 +23,7 @@ async function checkProfilePosts({ db, request, baseURL }) {
         const root = "/api/v1/posts/";
         const image = await sharp({ create: { width: 1200, height: 400, channels: 3, background: "#619" } })
             .png().withMetadata().toBuffer();
-        async function publish(key, audience = "followers", photo = image, caption = "Garden") {
+        async function publish(key, audience = "everyone", photo = image, caption = "Garden") {
             const form = new FormData();
             form.set("photo", new Blob([photo], { type: "image/png" }), "garden.png");
             form.set("caption", caption); form.set("alt", "Purple flowers"); form.set("audience", audience);
@@ -31,15 +31,18 @@ async function checkProfilePosts({ db, request, baseURL }) {
         }
         assert.equal((await request(root + "by/me", "GET")).status, 401);
         assert.equal((await publish(randomUUID(), "public")).status, 400);
-        assert.equal((await publish(randomUUID(), "self", Buffer.alloc(100))).status, 422);
-        assert.equal((await publish(randomUUID(), "self", Buffer.alloc(3 * 1024 * 1024 + 1))).status, 413);
+        assert.equal((await publish(randomUUID(), "everyone", Buffer.alloc(100))).status, 422);
+        assert.equal((await publish(randomUUID(), "everyone", Buffer.alloc(3 * 1024 * 1024 + 1))).status, 413);
         const key = randomUUID(), created = await publish(key);
         assert.equal(created.status, 201);
         const { id } = await created.json();
         assert.equal((await (await publish(key)).json()).id, id);
-        assert.equal((await publish(key, "self")).status, 409);
+        assert.equal((await publish(key, "self")).status, 400);
         assert.equal(await posts.countDocuments({ author }), 1);
-        const privatePost = await (await publish(randomUUID(), "self")).json();
+        assert.equal((await publish(randomUUID(), "followers")).status, 400);
+        assert.equal((await publish(key, "everyone", image, "Changed")).status, 409);
+        const privatePost = await (await publish(randomUUID())).json();
+        await posts.updateOne({ _id: new ObjectId(privatePost.id) }, { $set: { audience: "self" } });
         const read = (actor, path) => api(actor, root + path);
         const listing = "by/" + author;
         const detail = id + "?view=detail";
@@ -51,14 +54,8 @@ async function checkProfilePosts({ db, request, baseURL }) {
         }
         const pairKey = [String(author), String(ids[2])].sort().join("_");
         await db.collection("connections").insertOne({ requester: author, recipient: ids[2], status: "accepted", pairKey });
-        await denied(2, listing); await denied(2, id); await denied(2, id + "/photo");
-        await denied(2, detail);
-        const send = async () => (await (await api(1, "/api/follows/to/" + author, "PUT")).json()).id;
-        const approve = async edge => assert.equal((await api(0, "/api/follows/" + edge + "/approve", "PUT")).status, 204);
-        const edge = await send();
-        await denied(1, listing); await denied(1, id + "/photo");
-        await denied(1, detail);
-        await approve(edge);
+        assert.equal((await read(2, detail)).status, 200);
+        await denied(2, privatePost.id);
         const list = await (await read(1, listing)).json();
         assert.deepEqual(list.items.map(p => p._id), [id]);
         assert.deepEqual(Object.keys(list.items[0]).sort(), ["_id", "alt", "audience", "author", "caption", "createdAt"]);
@@ -85,17 +82,34 @@ async function checkProfilePosts({ db, request, baseURL }) {
 
         const now = new Date(Date.now() - 7200000), hour = Math.floor(now / 3600000);
         await posts.insertMany(Array.from({ length: 6 }, (_, slot) => ({ author, requestId: randomUUID(), deleted: false,
-            audience: "followers", caption: "Older", alt: "Flowers", hour, slot, createdAt: now })));
+            audience: "everyone", caption: "Older", alt: "Flowers", hour, slot, createdAt: now })));
         const head = await (await read(1, listing)).json();
         const tail = await (await read(1, listing + "?before=" + head.next)).json();
         assert.deepEqual([head.items.length, tail.items.length, tail.next], [6, 1, null]);
         assert.equal(new Set([...head.items, ...tail.items].map(post => post._id)).size, 7);
         assert.equal((await read(1, listing + "?before=invalid")).status, 400);
-        assert.equal((await api(0, "/api/follows/" + edge + "?status=approved", "DELETE")).status, 204);
-        await denied(1, listing + "?before=" + head.next); await denied(1, id); await denied(1, id + "/photo");
-        await denied(1, detail);
-        await approve(await send());
+        const share = (actor, postId, confirm = true) => api(actor, root + postId + "/audience", "PUT",
+            { audience: "everyone", confirm });
+        for (const audience of ["self", "followers"]) {
+            const legacy = { _id: new ObjectId(), author, requestId: randomUUID(), audience, deleted: false,
+                createdAt: now, hour, slot: audience === "self" ? 10 : 11, alt: "Hidden", photo: image };
+            await posts.insertOne(legacy);
+            await denied(1, legacy._id); await denied(2, legacy._id + "/photo");
+            assert.equal((await share(1, legacy._id)).status, 404);
+            assert.equal((await share(0, legacy._id, false)).status, 400);
+            await denied(1, legacy._id);
+            const comments = root + legacy._id + "/comments";
+            assert.equal((await api(0, comments, "POST", { text: "Private reply", requestId: randomUUID() })).status, 201);
+            for (let i = 0; i < 2; i++) assert.equal((await share(0, legacy._id)).status, 204);
+            assert.equal((await (await read(1, legacy._id)).json()).audience, "everyone");
+            assert.equal((await read(1, legacy._id + "/photo")).status, 200);
+            assert.deepEqual((await (await api(1, comments)).json()).items, []);
+            assert.equal((await (await api(0, comments)).json()).items.length, 1);
+            assert.equal((await api(0, root + legacy._id, "DELETE")).status, 204);
+            assert.equal((await share(0, legacy._id)).status, 404);
+        }
         assert.equal((await api(1, "/api/safety/blocks/" + author, "PUT")).status, 204);
+        await denied(1, listing + "?before=" + head.next);
         await denied(1, listing); await denied(1, detail); await denied(1, id + "/photo");
         assert.equal((await api(0, root + id, "DELETE")).status, 204);
         assert.equal((await api(0, root + id, "DELETE")).status, 204);

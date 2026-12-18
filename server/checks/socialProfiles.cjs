@@ -28,14 +28,6 @@ async function checkSocialProfiles({ db, request }) {
             assert.match(response.headers.get("cache-control"), /no-store/);
             assert.deepEqual(await response.json(), { message: "No shared intro available." });
         }
-        async function send(from, to) {
-            const edge = await call(from, "/api/follows/to/" + ids[to], "PUT");
-            assert.equal(edge.status, 201);
-            return (await edge.json()).id;
-        }
-        async function approve(to, id) {
-            assert.equal((await call(to, "/api/follows/" + id + "/approve", "PUT")).status, 204);
-        }
         assert.equal((await request(base + author, "GET")).status, 401);
         assert.equal((await request(base + "me", "PUT", {})).status, 401);
         assert.deepEqual(await (await call(0, base + "me")).json(), { intro: "", audience: "self", revision: 0 });
@@ -47,24 +39,23 @@ async function checkSocialProfiles({ db, request }) {
         assert.equal((await save(draft)).status, 200);
         assert.equal((await (await save(draft)).json()).revision, 1);
         await deny(await read(1));
-        const shared = { intro: "Sketching owls this week.", audience: "followers", revision: 1 };
-        assert.equal((await save(shared)).status, 200);
+        await follows.insertOne({ follower: ids[1], target: ids[0], pairKey: [reader, author].sort().join("_"), status: "approved" });
+        await users.updateOne({ _id: ids[0] }, { $set: { "socialProfile.audience": "followers" } });
         await deny(await read(1));
+        assert.deepEqual(await (await call(0, base + "me")).json(), { ...draft, revision: 1 });
+        assert.equal((await save({ ...draft, audience: "followers", revision: 1 })).status, 400);
+        const shared = { intro: "Sketching owls this week.", audience: "everyone", revision: 1 };
+        assert.equal((await save(shared)).status, 200);
         await deny(await read(1, new ObjectId()));
         await deny(await read(1, "invalid"));
-        await approve(1, await send(0, 1)); // The reverse follow grants no access.
-        await deny(await read(1));
-        const edge = await send(1, 0);
-        await deny(await read(1));
-        await approve(0, edge);
         const visible = await read(1);
         assert.match(visible.headers.get("cache-control"), /no-store/);
         assert.deepEqual(await visible.json(), { intro: shared.intro });
         assert.equal((await call(1, "/api/messages/" + author)).status, 403);
         await links.insertOne({ requester: ids[2], recipient: ids[0], pairKey: [author, friend].sort().join("_"), status: "accepted" });
-        await deny(await read(2));
+        assert.deepEqual(await (await read(2)).json(), { intro: shared.intro });
         for (const [actor, path] of [[0, "/api/users/me"], [1, "/api/users/discover?q=" + people[0].username],
-            [1, "/api/follows?view=following"], [2, "/api/users/search?q=" + people[0].username]]) {
+            [2, "/api/users/search?q=" + people[0].username]]) {
             const response = await call(actor, path);
             assert.equal(response.status, 200);
             assert.doesNotMatch(await response.text(), /socialProfile|Sketching owls/);
@@ -76,17 +67,11 @@ async function checkSocialProfiles({ db, request }) {
         assert.equal((await save(shared)).status, 409);
         await deny(await read(1));
         assert.equal((await save({ ...shared, revision: 3 })).status, 200);
-        assert.equal((await call(0, "/api/follows/" + edge + "?status=approved", "DELETE")).status, 204);
-        await deny(await read(1));
-        await approve(0, await send(1, 0));
         for (const [blocker, peer] of [[0, reader], [1, author]]) {
             assert.equal((await call(blocker, "/api/safety/blocks/" + peer, "PUT")).status, 204);
-            // A durable block must win even if a worker has not yet removed the approved edge.
-            await follows.insertOne({ follower: ids[1], target: ids[0], pairKey: [reader, author].sort().join("_"), status: "approved" });
             await deny(await read(1));
             assert.equal((await call(blocker, "/api/safety/blocks/" + peer, "DELETE")).status, 204);
-            await deny(await read(1));
-            await approve(0, await send(1, 0));
+            assert.equal((await read(1)).status, 200);
         }
         assert.equal((await save({ ...shared, intro: "", revision: 4 })).status, 200);
         await deny(await read(1));

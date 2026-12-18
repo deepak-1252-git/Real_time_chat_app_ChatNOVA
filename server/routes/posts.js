@@ -4,7 +4,7 @@ const Post = require("../models/Post");
 const PostSave = require("../models/PostSave");
 const PostLike = require("../models/PostLike");
 const User = require("../models/userModel");
-const { isId, visibleTo, readablePost } = require("../services/postAccess");
+const { isId, visibleTo, readablePost, PUBLIC } = require("../services/postAccess");
 const PostComment = require("../models/PostComment");
 const { submitMessageReport } = require("../services/messageReport");
 const publishPhoto = require("../services/publishPhoto");
@@ -39,6 +39,7 @@ router.get("/by/:author", async (req, res) => {
         if (!cursor) return res.status(400).json({ message: "Invalid posts page." });
         filter.$or = [{ createdAt: { $lt: cursor.createdAt } }, { createdAt: cursor.createdAt, _id: { $lt: cursor.id } }];
     }
+    require("../services/contentChanged").watch(req, "posts:" + author);
     const rows = await Post.find(filter).select(publicFields).sort({ createdAt: -1, _id: -1 }).limit(7).lean();
     const items = rows.slice(0, 6);
     let page = req.query.include === "likes" ? await PostLike.summaries(items, viewer) : items;
@@ -84,6 +85,7 @@ async function postReaction(req, res) {
         }
     }
     const [post] = await PostLike.summaries([{ _id: row._id }], actor);
+    if (req.method !== "GET") req.app.locals.io?.to("user:" + row.author).emit("contentChanged", { kind: "activity" });
     res.json(post.reaction);
 }
 router.route("/:id/like").get(postReaction).put(postReaction).delete(postReaction);
@@ -92,13 +94,27 @@ router.get("/:id/photo", (req, res) => readPost(req, res, true));
 
 router.post("/:requestId", publishPhoto(Post));
 
+router.put("/:id/audience", async (req, res) => {
+    if (!isId(req.params.id)) return unavailable(res);
+    if (req.body?.audience !== PUBLIC || req.body?.confirm !== true) {
+        return res.status(400).json({ message: "Confirm that everyone signed in may view this post." });
+    }
+    const own = { _id: req.params.id, author: req.user.userId, deleted: false };
+    const post = await Post.findOneAndUpdate({ ...own, audience: { $in: ["self", "followers"] } },
+        { $set: { audience: PUBLIC } }, { returnDocument: "after", runValidators: true }).select("author audience").lean();
+    if (post) require("../services/contentChanged").changed(req, post, "post");
+    else if (!await Post.exists({ ...own, audience: PUBLIC })) return unavailable(res);
+    res.sendStatus(204);
+});
+
 router.delete("/:id", async (req, res) => {
     if (!isId(req.params.id)) return unavailable(res);
     // Retain the request ID and consumed slot so a late retry cannot recreate deleted content.
-    const result = await Post.updateOne({ _id: req.params.id, author: req.user.userId }, {
+    const result = await Post.findOneAndUpdate({ _id: req.params.id, author: req.user.userId }, {
         $set: { deleted: true }, $unset: { photo: 1, caption: 1, alt: 1, audience: 1, digest: 1 }
-    });
-    if (!result.matchedCount) return unavailable(res);
+    }, { returnDocument: "before" }).select("author audience deleted").lean();
+    if (!result) return unavailable(res);
+    if (!result.deleted) require("../services/contentChanged").changed(req, result, "post", true);
     await Promise.all([PostSave.deleteMany({ post: req.params.id }), PostLike.deleteMany({ post: req.params.id }), PostComment.deleteMany({ post: req.params.id })]);
     res.sendStatus(204);
 });

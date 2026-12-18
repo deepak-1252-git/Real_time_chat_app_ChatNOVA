@@ -3,10 +3,8 @@ const { randomUUID } = require("node:crypto");
 const { Types } = require("mongoose");
 const protect = require("../middleware/authMiddleware");
 const Story = require("../models/Story");
-const Follow = require("../models/Follow");
-const Connection = require("../models/Connection");
 const User = require("../models/userModel");
-const { visibleTo, isId } = require("../services/postAccess");
+const { visibleTo, isId, CONNECTED, acceptedPeers } = require("../services/postAccess");
 const { encodeCursor, decodeCursor } = require("../services/historyCursor");
 const { submitMessageReport } = require("../services/messageReport");
 const publishPhoto = require("../services/publishPhoto");
@@ -25,7 +23,7 @@ async function activeStory(viewer, id, select) {
     if (!isId(id)) return null;
     const row = await Story.findOne({ _id: id, deleted: false, expiresAt: { $gt: new Date() } }).select("author").lean();
     if (!row) return null;
-    const filter = await visibleTo(viewer, row.author);
+    const filter = await visibleTo(viewer, row.author, CONNECTED);
     if (!filter) return null;
     return Story.findOne({ ...filter, _id: id, expiresAt: { $gt: new Date() } }).select(select);
 }
@@ -34,13 +32,9 @@ router.get("/", async (req, res) => {
     const viewer = new Types.ObjectId(req.user.userId);
     const cursor = decodeCursor(req.query.before, viewer, "stories");
     if (req.query.before !== undefined && !cursor) return res.status(400).json({ message: "Invalid stories page." });
-    const [approved, hidden] = await Promise.all([
-        Follow.distinct("target", { follower: viewer, status: "approved" }), Connection.hiddenUserIds(viewer)
-    ]);
-    const blocked = new Set(hidden.map(String));
-    const allowed = approved.filter(id => !blocked.has(String(id)));
+    const allowed = await acceptedPeers(viewer);
     const filter = { deleted: false, expiresAt: { $gt: new Date() },
-        $or: [{ author: viewer }, { author: { $in: allowed }, audience: "followers" }] };
+        $or: [{ author: viewer }, { author: { $in: allowed }, audience: CONNECTED }] };
     if (cursor) filter.$and = [{ $or: [{ createdAt: { $lt: cursor.createdAt } },
         { createdAt: cursor.createdAt, _id: { $lt: new Types.ObjectId(cursor.id) } }] }];
     const rows = await Story.aggregate([
@@ -79,9 +73,12 @@ router.post("/:id/reports", (req, res) => submitMessageReport(req, res, async ()
 }, "story"));
 router.delete("/:id", async (req, res) => {
     if (!isId(req.params.id)) return unavailable(res);
-    const result = await Story.updateOne({ _id: req.params.id, author: req.user.userId, expiresAt: { $gt: new Date() } },
-        { $set: { deleted: true }, $unset: { photo: 1, alt: 1, caption: 1, digest: 1, audience: 1 } });
-    return result.matchedCount ? res.sendStatus(204) : unavailable(res);
+    const result = await Story.findOneAndUpdate({ _id: req.params.id, author: req.user.userId, expiresAt: { $gt: new Date() } },
+        { $set: { deleted: true }, $unset: { photo: 1, alt: 1, caption: 1, digest: 1, audience: 1 } },
+        { returnDocument: "before" }).select("author audience deleted").lean();
+    if (!result) return unavailable(res);
+    if (!result.deleted) require("../services/contentChanged").changed(req, result, "story", true);
+    return res.sendStatus(204);
 });
 router.use((err, _req, res, next) => {
     if (res.headersSent) return next(err);

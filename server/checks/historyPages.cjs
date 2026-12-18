@@ -27,7 +27,24 @@ module.exports = async function checkHistoryPages({ db, request, token, userId }
         assert.deepEqual([...end.messages, ...middle.messages, ...head.messages].map(m => m._id), records.map(r => String(r._id)));
         assert.equal((await page("broken")).status, 400);
         assert.equal((await page(head.nextCursor, other)).status, 400);
+        const delta = (cursor, id = peer) =>
+            request(path + id + "?since=" + encodeURIComponent(cursor), "GET", undefined, token);
+        assert.equal((await delta(head.sync, other)).status, 400);
+        assert.equal((await delta(head.nextCursor)).status, 400);
+        assert.equal((await delta(head.sync + "x")).status, 400);
+        assert.deepEqual((await (await delta(head.sync)).json()).messages, []);
+        await messages.updateOne({ _id: records[120]._id }, { $set: { updatedAt: new Date(), isRead: true } });
+        const changed = await (await delta(head.sync)).json();
+        assert.equal(changed.delta, true);
+        assert.deepEqual(changed.messages.map(row => row._id), [String(records[120]._id)]);
+        assert.equal(changed.messages[0].isRead, true);
+        await messages.updateMany({ sender: self, receiver: peer }, { $set: { updatedAt: new Date() } });
+        const reset = await (await delta(head.sync)).json();
+        assert.equal(reset.delta, false);
+        assert.equal(reset.messages.length, 50);
+        assert.ok(reset.nextCursor);
         await connections.deleteOne(pair(peer));
+        assert.equal((await delta(head.sync)).status, 403);
         assert.equal((await page(head.nextCursor)).status, 403);
     } finally {
         await messages.deleteMany({ $or: [{ sender: peer }, { receiver: peer }] });

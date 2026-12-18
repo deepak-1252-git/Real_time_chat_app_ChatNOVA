@@ -138,6 +138,12 @@ router.get("/:userId", protect, async (req, res) => {
         const currentUserId = req.user.userId;
         if (!(await requireAcceptedConnection(currentUserId, userId, res))) return;
 
+        const started = new Date();
+        const scope = "updates/" + userId.toLowerCase();
+        const since = req.query.since === undefined ? null : decodeCursor(req.query.since, currentUserId, scope);
+        if (req.query.since !== undefined && (!since || req.query.before !== undefined)) {
+            return res.status(400).json({ success: false, message: "Invalid sync cursor." });
+        }
         const filter = {
             createdAt: { $gt: new Date(Date.now() - 86400000) },
             $or: [
@@ -159,9 +165,19 @@ router.get("/:userId", protect, async (req, res) => {
                 { createdAt: boundary.createdAt, _id: { $lt: boundary.id } }
             ] }];
         }
-        const batch = await Message.find(filter).sort({ createdAt: -1, _id: -1 }).limit(PAGE_SIZE + 1).lean();
-        const messages = batch.slice(0, PAGE_SIZE).reverse();
+        // Delivery, read and reaction writes also advance updatedAt. A large gap
+        // falls back to a contiguous latest page with normal backwards pagination.
+        let changed = null;
+        if (since && since.createdAt <= started && started - since.createdAt < 86400000) {
+            changed = await Message.find({ ...filter, updatedAt: { $gte: since.createdAt } })
+                .limit(PAGE_SIZE + 1).lean();
+        }
+        const delta = changed !== null && changed.length <= PAGE_SIZE;
+        const batch = delta ? changed :
+            await Message.find(filter).sort({ createdAt: -1, _id: -1 }).limit(PAGE_SIZE + 1).lean();
+        const messages = delta ? batch : batch.slice(0, PAGE_SIZE).reverse();
         const nextCursor = batch.length > PAGE_SIZE ? encodeCursor(messages[0], currentUserId, userId) : null;
+        const sync = encodeCursor({ createdAt: started, _id: userId.toLowerCase() }, currentUserId, scope);
 
         const formattedMessages = messages.map((msg) => ({
             ...(msg.photo && { photo: true }),
@@ -183,7 +199,7 @@ router.get("/:userId", protect, async (req, res) => {
 
         res.set("Cache-Control", "no-store").json({
             success: true,
-            nextCursor,
+            nextCursor, sync, delta,
             messages: formattedMessages
         });
 

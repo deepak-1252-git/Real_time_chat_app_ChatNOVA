@@ -5,6 +5,7 @@ const schema = new mongoose.Schema({
     post: { type: id, required: true }, postOwner: { type: id, required: true },
     sender: { type: id, required: true }, requestId: { type: String, required: true },
     text: { type: String, maxlength: 500 }, createdAt: { type: Date, default: Date.now },
+    publicThread: Boolean,
     mentionRecipients: { type: [id], default: undefined, select: false },
     deleted: { type: Boolean, default: false }, minute: Number, slot: Number
 }, { versionKey: false });

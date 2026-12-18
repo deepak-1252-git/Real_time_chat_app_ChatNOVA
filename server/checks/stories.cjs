@@ -25,7 +25,7 @@ async function checkStories({ db, request, baseURL }) {
         }));
         const api = (who,path,method="GET",body) => request(root + path,method,body,tokens[who]);
         const key = async () => (await (await api(0,"publish-key","POST")).json()).key;
-        async function publish(k, audience="followers", image=photo, caption="Garden") {
+        async function publish(k, audience="connections", image=photo, caption="Garden") {
             const form=new FormData();
             form.set("photo",new Blob([image],{type:"image/png"}),"garden.png"); form.set("alt","Green leaves");
             form.set("caption",caption); form.set("audience",audience);
@@ -43,15 +43,21 @@ async function checkStories({ db, request, baseURL }) {
         }
         assert.equal((await api(-1,"")).status,401); assert.equal((await api(-1,"publish-key","POST")).status,401);
         const k=await key(); assert.equal((await publish(k,"public")).status,400);
-        assert.equal((await publish(k,"followers",Buffer.from("invalid"))).status,422);
+        assert.equal((await publish(k,"connections",Buffer.from("invalid"))).status,422);
         assert.equal((await publish((Date.now()-2*3600000)+"."+randomUUID())).status,409);
+        assert.equal((await publish(k,"followers")).status,400);
+        assert.equal((await publish(k,"everyone")).status,400);
         const created=await publish(k);assert.equal(created.status,201);const {id}=await created.json();
-        assert.deepEqual(await (await publish(k)).json(),{id});assert.equal((await publish(k,"self")).status,409);
+        assert.deepEqual(await (await publish(k)).json(),{id});assert.equal((await publish(k,"self")).status,400);
         const own=(await page(0,id)).item;
         assert.equal(own.mine,true); assert.equal(Date.parse(own.expiresAt)-Date.parse(own.createdAt),day);
-        const privateId=(await (await publish(await key(),"self")).json()).id;
-        await follows.insertMany([edge(follower,"approved"),edge(pending,"pending")]);
-        await blocks.insertOne({requester:friend,recipient:owner,pairKey:pair(friend,owner),status:"accepted"});
+        const privateId=(await (await publish(await key())).json()).id;
+        await stories.updateOne({_id:new ObjectId(privateId)},{$set:{audience:"followers"}});
+        await follows.insertOne(edge(friend,"approved"));
+        await blocks.insertMany([
+            {requester:pending,recipient:owner,pairKey:pair(pending,owner),status:"pending"},
+            {requester:follower,recipient:owner,pairKey:pair(follower,owner),status:"accepted"}
+        ]);
         for(const who of [2,3]) { assert.deepEqual((await page(who)).items,[]); await unavailable(who,id); }
         await unavailable(1,privateId);assert.deepEqual((await page(1)).items.map(row=>row._id),[id]);
         assert.equal((await page(1,id)).item.mine,false);
@@ -67,18 +73,19 @@ async function checkStories({ db, request, baseURL }) {
         assert.equal((await receipts.json()).receipts[0].source,"story");
         const at=new Date(Date.now()-1000);
         const rows=Array.from({length:14},(_,slot)=>({_id:new ObjectId(),author:owner,requestId:randomUUID(),
-            createdAt:at,expiresAt:new Date(+at+day),hour:1,slot,deleted:false,audience:"followers",alt:"Leaf"}));
+            createdAt:at,expiresAt:new Date(+at+day),hour:1,slot,deleted:false,audience:"connections",alt:"Leaf"}));
         await stories.insertMany(rows);
         const first=await page(1),last=await page(1,"?before="+first.next);
         assert.equal(first.items.length,12); assert.equal(last.items.length,3); assert.equal(last.next,null);
         assert.equal(new Set([...first.items,...last.items].map(row=>row._id)).size,15);
         assert.equal((await api(0,"?before="+first.next)).status,400);
         assert.equal((await api(1,"?before=bad")).status,400);
-        await blocks.insertOne({requester:owner,recipient:follower,pairKey:pair(owner,follower),status:"blocked",blockedBy:[owner]});
+        await blocks.updateOne({pairKey:pair(owner,follower)},{$set:{status:"blocked",blockedBy:[owner]}});
         await unavailable(1,id);assert.deepEqual((await page(1)).items,[]);
         await blocks.deleteOne({pairKey:pair(owner,follower)});
-        await follows.deleteOne({follower,target:owner});await unavailable(1,id);assert.deepEqual((await page(1)).items,[]);
-        await follows.insertOne(edge(follower,"approved"));
+        await unavailable(1,id);assert.deepEqual((await page(1)).items,[]);
+        await blocks.insertOne({requester:owner,recipient:follower,pairKey:pair(owner,follower),status:"accepted"});
+        assert.equal((await page(1,id)).item.mine,false);
         const indexes=await stories.indexes();assert.ok(indexes.some(i=>i.key.expiresAt===1 && i.expireAfterSeconds===0));
         await stories.updateOne({_id:new ObjectId(id)},{$set:{expiresAt:new Date(Date.now()-1)}});
         await unavailable(1,id);await unavailable(0,id);assert.ok((await page(1)).items.every(row=>row._id!==id));

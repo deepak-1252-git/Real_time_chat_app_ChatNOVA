@@ -14,7 +14,7 @@ async function checkSavedPosts({ db, request }) {
     const pair = (a,b) => [String(a), String(b)].sort().join("_");
     const edge = (from,to) => ({ follower: from, target: to, pairKey: pair(from,to), status: "approved" });
     const root = "/api/v1/posts/";
-    const shared = Array.from({length: 9}, (_,i) => ({ _id: new ObjectId(), author: maker, audience: "followers",
+    const shared = Array.from({length: 9}, (_,i) => ({ _id: new ObjectId(), author: maker, audience: "everyone",
         requestId: randomUUID(), hour: 0, slot: i, deleted: false, createdAt: new Date(), alt: "Photo", caption: "View " + i }));
     const privatePost = { ...shared[0], _id: new ObjectId(), requestId: randomUUID(), slot: 9, audience: "self" };
     const own = { ...privatePost, _id: new ObjectId(), requestId: randomUUID(), author: reader };
@@ -34,7 +34,7 @@ async function checkSavedPosts({ db, request }) {
         }
         const list = (who, query = "") => json(api(who, root + "saved" + query));
         const set = async (who, id, yes) => assert.deepEqual(await json(action(who, id, yes ? "PUT" : "DELETE")), { saved: yes });
-        const edgeId = (await follows.insertOne(edge(reader,maker))).insertedId;
+        await follows.insertOne(edge(reader,maker));
         await follows.insertOne(edge(peer,maker));
         await connections.insertOne({ requester: friend, recipient: maker, pairKey: pair(friend,maker), status: "accepted" });
         await posts.insertMany([...shared, privatePost, own]);
@@ -42,7 +42,7 @@ async function checkSavedPosts({ db, request }) {
         assert.equal((await api(-1, root + "saved")).status, 401);
         for (const method of ["GET","PUT","DELETE"]) assert.equal((await action(-1, first, method)).status, 401);
         for (const method of ["GET","PUT"]) {
-            assert.equal((await action(3, first, method)).status, 404);
+            assert.equal((await action(3, first, method)).status, 200);
             assert.equal((await action(1, privatePost._id, method)).status, 404);
             assert.equal((await action(1, "bad", method)).status, 404);
         }
@@ -84,13 +84,11 @@ async function checkSavedPosts({ db, request }) {
         await connections.insertOne({ requester: maker, recipient: reader, pairKey: pair(maker,reader), status: "blocked", blockedBy: [maker] });
         assert.deepEqual((await list(1)).items.map(row => row._id),[String(own._id)]);
         assert.equal((await action(1,first,"PUT")).status,404);
-        await connections.deleteOne({ pairKey: pair(maker,reader) });
-        await api(0,"/api/follows/" + edgeId + "?status=approved","DELETE").then(r => assert.equal(r.status,204));
         assert.deepEqual((await list(1)).items.map(row => row._id),[String(own._id)]);
         assert.equal((await list(1,"?before=" + head.next)).items.length,0);
         assert.equal((await api(1,root + first + "/photo")).status,404);
         await set(1,first,false); await set(1,first,false);
-        await follows.insertOne(edge(reader,maker));
+        await connections.deleteOne({ pairKey: pair(maker,reader) });
         assert.deepEqual(await json(action(1,first,"GET")), { saved: false });
         assert.deepEqual(await json(action(1,shared[1]._id,"GET")), { saved: true });
         await posts.updateOne({ _id: shared[1]._id },{ $set: { audience: "self" } });

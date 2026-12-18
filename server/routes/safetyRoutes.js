@@ -4,7 +4,6 @@ const protect = require("../middleware/authMiddleware");
 const User = require("../models/userModel");
 const Connection = require("../models/Connection");
 const MessageReport = require("../models/MessageReport");
-const Follow = require("../models/Follow");
 const UserReport = require("../models/UserReport");
 
 const router = express.Router();
@@ -50,12 +49,10 @@ router.put("/blocks/:peer", async (req, res) => {
         if (error.code !== 11000) throw error;
         previous = await Connection.findOneAndUpdate({ pairKey }, update, { upsert: true, returnDocument: "before" });
     }
-    await Follow.purgeBlockedPair(pairKey);
     if (previous) await require("../models/PrivateGroup").forgetConnection(previous._id);
     const io = req.app.locals.io;
-    io?.to("user:" + owner).to("user:" + peer).emit("followsChanged");
     io?.to("user:" + owner).emit("safetyChanged");
-    if (!previous) io?.to("user:" + peer).emit("directoryChanged");
+    io?.to("user:" + peer).emit("directoryChanged");
     if (previous && previous.status !== "blocked") {
         req.app.locals.revokeCall(owner, peer);
         for (const [userId, other] of [[owner, peer], [peer, owner]]) {
@@ -76,8 +73,6 @@ router.delete("/blocks/:peer", async (req, res) => {
         const row = await Connection.findOne({ pairKey, status: "blocked", blockedBy: owner }).select("blockedBy").lean();
         if (!row) break;
         const filter = { _id: row._id, blockedBy: row.blockedBy, status: "blocked" };
-        // Also finish cleanup if a blocking process stopped after persisting the block.
-        if (row.blockedBy.length === 1) await Follow.purgeBlockedPair(pairKey);
         const result = row.blockedBy.length === 1 ? await Connection.deleteOne(filter) :
             await Connection.updateOne(filter, { $pull: { blockedBy: new mongoose.Types.ObjectId(owner) } });
         if (result.deletedCount) req.app.locals.io?.to("user:" + req.peer).emit("directoryChanged");
