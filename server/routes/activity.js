@@ -4,6 +4,7 @@ const protect = require("../middleware/authMiddleware");
 const { isId, postAudience } = require("../services/postAccess");
 const Connection = require("../models/Connection");
 const Mute = require("../models/NotificationMute");
+const Notification = require("../models/Notification");
 const Comment = require("../models/PostComment");
 const Post = require("../models/Post");
 const User = require("../models/userModel");
@@ -11,6 +12,7 @@ const { encodeCursor, decodeCursor } = require("../services/historyCursor");
 
 const router = express.Router();
 const pageSize = 12;
+const feedPageSize = 20;
 const detailSize = 5;
 const month = 30 * 86400000;
 const unavailable = res => res.status(404).json({ message: "Activity unavailable." });
@@ -85,6 +87,145 @@ function olderThan(cursor) {
         { createdAt: cursor.createdAt, _id: { $lt: new Types.ObjectId(cursor.id) } }] };
 }
 
+async function hiddenActors(owner) {
+    const [blocked, muted] = await Promise.all([
+        Connection.hiddenUserIds(owner),
+        Mute.distinct("actor", { recipient: owner })
+    ]);
+    return [...blocked, ...muted];
+}
+
+function visibleNotificationFilter(owner, hidden) {
+    return {
+        recipient: owner,
+        $or: [{ actor: null }, { actor: { $nin: hidden } }]
+    };
+}
+
+async function countUnread(owner, hidden) {
+    return Notification.countDocuments({ ...visibleNotificationFilter(owner, hidden), read: false });
+}
+
+router.get("/unread", async (req, res) => {
+    const owner = new Types.ObjectId(req.user.userId);
+    const hidden = await hiddenActors(owner);
+    const count = await countUnread(owner, hidden);
+    res.json({ count, hasUnread: count > 0 });
+});
+
+router.put("/read", async (req, res) => {
+    const owner = new Types.ObjectId(req.user.userId);
+    await Notification.updateMany({ recipient: owner, read: false }, { $set: { read: true } });
+    req.app.locals.io?.to("user:" + String(owner)).emit("contentChanged", { kind: "activity" });
+    res.sendStatus(204);
+});
+
+router.put("/read/:id", async (req, res) => {
+    if (!isId(req.params.id)) return unavailable(res);
+    const owner = new Types.ObjectId(req.user.userId);
+    const row = await Notification.findOne({ _id: req.params.id, recipient: owner }).select("type target read").lean();
+    if (!row) return unavailable(res);
+    if (row.type === "like" && row.target) {
+        await Notification.updateMany({ recipient: owner, type: "like", target: row.target, read: false }, { $set: { read: true } });
+    } else if (!row.read) {
+        await Notification.updateOne({ _id: row._id, recipient: owner }, { $set: { read: true } });
+    }
+    req.app.locals.io?.to("user:" + String(owner)).emit("contentChanged", { kind: "activity" });
+    res.sendStatus(204);
+});
+
+async function listNotifications(req, res) {
+    const owner = new Types.ObjectId(req.user.userId);
+    const unreadOnly = req.query.filter === "unread";
+    const scope = "activity/notifications" + (unreadOnly ? "/unread" : "");
+    const now = new Date();
+    let until = now, cursor;
+    if (req.query.before !== undefined) {
+        const parts = typeof req.query.before === "string" ? req.query.before.split("~") : [];
+        const anchor = parts.length === 2 && decodeCursor(parts[0], owner, scope);
+        cursor = anchor && decodeCursor(parts[1], owner, scope + "/" + parts[0]);
+        if (!cursor) return res.status(400).json({ message: "Invalid activity page." });
+        until = anchor.createdAt;
+    }
+
+    const hidden = await hiddenActors(owner);
+    const baseMatch = {
+        ...visibleNotificationFilter(owner, hidden),
+        createdAt: { $lte: until }
+    };
+
+    const pipeline = [
+        { $match: baseMatch },
+        { $sort: byTime },
+        { $lookup: {
+            from: User.collection.name,
+            localField: "actor",
+            foreignField: "_id",
+            pipeline: [{ $project: { username: 1, profilePicture: 1 } }],
+            as: "person"
+        } },
+        { $match: { $or: [{ actor: null }, { "person.0": { $exists: true } }] } },
+        { $set: {
+            actorName: { $ifNull: [{ $first: "$person.username" }, ""] },
+            actorPicture: { $ifNull: [{ $first: "$person.profilePicture" }, ""] },
+            groupKey: {
+                $cond: [
+                    { $and: [{ $eq: ["$type", "like"] }, { $ne: ["$target", ""] }] },
+                    { $concat: ["like:", "$target"] },
+                    { $toString: "$_id" }
+                ]
+            }
+        } },
+        { $group: {
+            _id: "$groupKey",
+            id: { $first: "$_id" },
+            type: { $first: "$type" },
+            target: { $first: "$target" },
+            label: { $first: "$label" },
+            read: { $min: "$read" },
+            createdAt: { $max: "$createdAt" },
+            actor: { $first: "$actor" },
+            username: { $first: "$actorName" },
+            profilePicture: { $first: "$actorPicture" },
+            actorCount: { $sum: 1 }
+        } },
+        ...(unreadOnly ? [{ $match: { read: false } }] : []),
+        { $project: {
+            _id: "$id",
+            type: 1,
+            target: 1,
+            label: 1,
+            read: 1,
+            createdAt: 1,
+            actor: 1,
+            username: 1,
+            profilePicture: 1,
+            actorCount: 1
+        } },
+        ...(cursor ? [{ $match: olderThan(cursor) }] : []),
+        { $sort: byTime },
+        { $limit: feedPageSize + 1 }
+    ];
+
+    const [rows, unreadCount] = await Promise.all([
+        Notification.aggregate(pipeline),
+        countUnread(owner, hidden)
+    ]);
+    const items = rows.slice(0, feedPageSize).map(row => ({
+        ...row,
+        _id: String(row._id),
+        actor: row.actor ? String(row.actor) : null
+    }));
+    const anchor = encodeCursor({ createdAt: until, _id: owner }, owner, scope);
+    const next = rows.length > feedPageSize
+        ? anchor + "~" + encodeCursor({ createdAt: rows[feedPageSize - 1].createdAt, _id: rows[feedPageSize - 1]._id }, owner, scope + "/" + anchor)
+        : null;
+    res.json({ items, next, unreadCount });
+}
+
+router.get("/", listNotifications);
+router.get("/notifications", listNotifications);
+
 router.get(["/:view", "/:view/:id"], async (req, res) => {
     const { view, id } = req.params;
     if (!["requests", "comments", "mentions"].includes(view) || (id && !isId(id))) return unavailable(res);
@@ -100,8 +241,7 @@ router.get(["/:view", "/:view/:id"], async (req, res) => {
         if ((id && view !== "mentions") || !cursor) return res.status(400).json({ message: "Invalid activity page." });
         until = anchor.createdAt;
     }
-    const [blocked, muted] = await Promise.all([Connection.hiddenUserIds(owner), Mute.distinct("actor", { recipient: owner })]);
-    const hidden = [...blocked, ...muted];
+    const hidden = await hiddenActors(owner);
     const requests = view === "requests";
     if (requests && selected && hidden.some(actor => actor.equals(selected))) return unavailable(res);
     const pipeline = requests ? incoming(owner, hidden, selected, until) : commentActivity(owner, hidden, selected, until, view === "mentions", selected && cursor);

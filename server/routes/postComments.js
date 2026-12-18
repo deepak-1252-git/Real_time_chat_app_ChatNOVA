@@ -8,6 +8,7 @@ const { mentionRecipients } = require("../services/commentMentions");
 const { isId, readablePost, PUBLIC } = require("../services/postAccess");
 const { encodeCursor, decodeCursor } = require("../services/historyCursor");
 const { submitMessageReport } = require("../services/messageReport");
+const { recordNotification } = require("../services/notifications");
 
 const router = express.Router({ mergeParams: true });
 const unavailable = res => res.status(404).json({ message: "Comments unavailable." });
@@ -113,7 +114,11 @@ router.post("/", async (req, res) => {
             await Comment.updateOne({ _id: row._id }, { $pull: { mentionRecipients: { $nin: accounts } } });
         }
         require("../services/contentChanged").changed(req, req.post, "comment");
+        if (String(sender) !== String(req.post.author)) {
+            void recordNotification({ io: req.app.locals.io, recipient: req.post.author, actor: sender, type: "comment", target: String(req.post._id) });
+        }
         for (const id of recipients) {
+            void recordNotification({ io: req.app.locals.io, recipient: id, actor: sender, type: "mention", target: String(req.post._id) });
             if (String(id) !== String(req.post.author)) {
                 req.app.locals.io?.to("user:" + id).emit("contentChanged", { kind: "activity" });
             }

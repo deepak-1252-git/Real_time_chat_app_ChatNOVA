@@ -9,6 +9,7 @@ const PostComment = require("../models/PostComment");
 const { submitMessageReport } = require("../services/messageReport");
 const publishPhoto = require("../services/publishPhoto");
 const { encodeCursor, decodeCursor } = require("../services/historyCursor");
+const { recordNotification, removeNotification } = require("../services/notifications");
 
 const router = express.Router();
 const publicFields = "_id author caption alt audience createdAt";
@@ -85,7 +86,8 @@ async function postReaction(req, res) {
         }
     }
     const [post] = await PostLike.summaries([{ _id: row._id }], actor);
-    if (req.method !== "GET") req.app.locals.io?.to("user:" + row.author).emit("contentChanged", { kind: "activity" });
+    if (req.method === "PUT") void recordNotification({ io: req.app.locals.io, recipient: row.author, actor, type: "like", target: String(row._id) });
+    else if (req.method === "DELETE") void removeNotification({ io: req.app.locals.io, recipient: row.author, actor, type: "like", target: String(row._id) });
     res.json(post.reaction);
 }
 router.route("/:id/like").get(postReaction).put(postReaction).delete(postReaction);
@@ -115,7 +117,7 @@ router.delete("/:id", async (req, res) => {
     }, { returnDocument: "before" }).select("author audience deleted").lean();
     if (!result) return unavailable(res);
     if (!result.deleted) require("../services/contentChanged").changed(req, result, "post", true);
-    await Promise.all([PostSave.deleteMany({ post: req.params.id }), PostLike.deleteMany({ post: req.params.id }), PostComment.deleteMany({ post: req.params.id })]);
+    await Promise.all([PostSave.deleteMany({ post: req.params.id }), PostLike.deleteMany({ post: req.params.id }), PostComment.deleteMany({ post: req.params.id }), require("../models/Notification").deleteMany({ type: { $in: ["like", "comment", "mention"] }, target: String(req.params.id) })]);
     res.sendStatus(204);
 });
 

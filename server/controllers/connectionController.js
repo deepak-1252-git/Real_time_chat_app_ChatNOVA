@@ -1,4 +1,5 @@
 const { emitAlertTone } = require("../services/notificationSounds");
+const { recordNotification, removeNotification } = require("../services/notifications");
 const { relationFor } = require("./peopleProfile");
 const mongoose = require("mongoose");
 const User = require("../models/userModel");
@@ -94,6 +95,7 @@ const sendRequest = async (req, res) => {
                 const payload = { connectionId: String(accepted._id), userId: requesterId, acceptedBy: requesterId };
                 emitToUser(req, requesterId, "connectionAccepted", payload);
                 emitToUser(req, recipientId, "connectionAccepted", { ...payload, userId: recipientId });
+                void recordNotification({ io: req.app.locals.io, recipient: recipientId, actor: requesterId, type: "connection_accept", target: String(accepted._id) });
                 await refreshPresence(req);
                 return res.json({
                     success: true,
@@ -140,6 +142,7 @@ const sendRequest = async (req, res) => {
 
             emitToUser(req, requesterId, "connectionRequestChanged", { userId: recipientId });
             void emitAlertTone(req.app.locals.io, "request", requesterId, recipientId, connection._id);
+            void recordNotification({ io: req.app.locals.io, recipient: recipientId, actor: requesterId, type: "connection_request", target: String(connection._id) });
             return res.status(201).json({
                 success: true,
                 message: "Connection request sent",
@@ -170,6 +173,7 @@ const sendRequest = async (req, res) => {
                     const payload = { connectionId: String(accepted._id), userId: requesterId, acceptedBy: requesterId };
                     emitToUser(req, requesterId, "connectionAccepted", payload);
                     emitToUser(req, recipientId, "connectionAccepted", { ...payload, userId: recipientId });
+                    void recordNotification({ io: req.app.locals.io, recipient: recipientId, actor: requesterId, type: "connection_accept", target: String(accepted._id) });
                     await refreshPresence(req);
                     return res.json({
                         success: true,
@@ -203,6 +207,7 @@ const acceptRequest = async (req, res) => {
         if (!connection) return res.status(404).json({ success: false, message: "Pending request not found" });
         emitToUser(req, connection.requester, "connectionAccepted", { connectionId: String(connection._id), userId: String(connection.recipient) });
         emitToUser(req, connection.recipient, "connectionAccepted", { connectionId: String(connection._id), userId: String(connection.requester) });
+        void recordNotification({ io: req.app.locals.io, recipient: connection.requester, actor: connection.recipient, type: "connection_accept", target: String(connection._id) });
         await refreshPresence(req);
         return res.json({ success: true, message: "Connection request accepted", connection: { id: String(connection._id), status: connection.status } });
     } catch (error) {
@@ -218,6 +223,7 @@ const rejectRequest = async (req, res) => {
         if (!deleted) return res.status(404).json({ success: false, message: "Incoming request not found" });
         emitToUser(req, deleted.requester, "connectionRemoved", { connectionId: String(deleted._id), userId: String(deleted.recipient), reason: "rejected" });
         emitToUser(req, deleted.recipient, "connectionRequestChanged", { userId: String(deleted.requester) });
+        void removeNotification({ io: req.app.locals.io, recipient: deleted.recipient, actor: deleted.requester, type: "connection_request", target: String(deleted._id) });
         return res.json({ success: true, message: "Connection request rejected" });
     } catch (error) {
         console.error("Reject connection error:", error);
@@ -240,6 +246,7 @@ const removeConnection = async (req, res) => {
         });
         if (!deleted) return res.status(404).json({ success: false, message: "Connection not found" });
         await require("../models/PrivateGroup").forgetConnection(deleted._id);
+        if (deleted.status === "pending") void removeNotification({ io: req.app.locals.io, recipient: deleted.recipient, actor: deleted.requester, type: "connection_request", target: String(deleted._id) });
         const currentUserId = String(req.user.userId);
         const otherUserId = String(deleted.requester) === currentUserId ? String(deleted.recipient) : String(deleted.requester);
         req.app.locals.revokeCall(currentUserId, otherUserId);

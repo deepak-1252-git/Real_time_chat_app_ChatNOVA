@@ -38,6 +38,39 @@ async function mutualConnections(viewer, target) {
     return { count: result.total[0]?.count || 0, preview: result.preview };
 }
 
+async function myProfile(req, res) {
+    res.set("Cache-Control", "private, no-store");
+    const viewer = String(req.user.userId);
+    if (!isId(viewer)) return res.status(404).json({ message: "Profile unavailable." });
+    try {
+        const self = new Types.ObjectId(viewer);
+        const [user, connectionCount, postCount] = await Promise.all([
+            User.findById(self).select("username email profilePicture bio status lastSeen createdAt socialProfile").lean(),
+            Connection.countDocuments({ status: "accepted", $or: [{ requester: self }, { recipient: self }] }),
+            Post.countDocuments({ author: self, deleted: false })
+        ]);
+        if (!user) return res.status(404).json({ message: "Profile unavailable." });
+        watch(req, "intro:" + viewer);
+        watch(req, "posts:" + viewer);
+        return res.json({
+            userId: viewer,
+            username: user.username,
+            email: user.email || "",
+            profilePicture: user.profilePicture || "",
+            bio: user.bio || "",
+            intro: user.socialProfile?.intro || "",
+            introAudience: user.socialProfile?.audience || "self",
+            status: user.status === "online" ? "online" : "offline",
+            lastSeen: user.lastSeen || null,
+            createdAt: user.createdAt || null,
+            connectionCount,
+            postCount
+        });
+    } catch {
+        res.status(500).json({ message: "Could not load your profile. Try again." });
+    }
+}
+
 async function peopleProfile(req, res) {
     res.set("Cache-Control", "private, no-store");
     const unavailable = () => res.status(404).json({ message: "Profile unavailable." });
@@ -74,4 +107,4 @@ async function peopleProfile(req, res) {
     }
 }
 
-module.exports = { peopleProfile, relationFor };
+module.exports = { peopleProfile, myProfile, relationFor };

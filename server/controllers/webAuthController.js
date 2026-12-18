@@ -1,4 +1,6 @@
 const { createWebSession, rotateWebSession, endWebSession } = require("../services/webSessions");
+const { platformLabel, browserLabel } = require("../services/deviceSessions");
+const { recordNotification } = require("../services/notifications");
 
 function cookieSettings() {
     const secure = process.env.NODE_ENV === "production";
@@ -30,8 +32,11 @@ function sendCredentials(res, session, user) {
 }
 
 async function completeWebLogin(req, res, user, authVersion) {
-    const session = await createWebSession(user.id, req.get("User-Agent"), req.body.rememberMe === true,
+    const userAgent = req.get("User-Agent") || "";
+    const session = await createWebSession(user.id, userAgent, req.body.rememberMe === true,
         req.app.locals.runtime.webAccessSeconds, authVersion);
+    const browser = browserLabel(userAgent), platform = platformLabel(userAgent);
+    void recordNotification({ io: req.app.locals.io, recipient: user.id, actor: null, type: "security", label: browser ? `${browser} on ${platform}` : platform });
     return sendCredentials(res, session, user);
 }
 

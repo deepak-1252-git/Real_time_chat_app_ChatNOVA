@@ -1,6 +1,7 @@
 const { randomUUID } = require("node:crypto");
 
 const { readCallIce, issueCallIce } = require("../config/callIce");
+const { recordNotification } = require("./notifications");
 
 const validDescription = (item, type) => item?.type === type &&
     typeof item.sdp === "string" && item.sdp.length > 0 && item.sdp.length <= 65536;
@@ -17,6 +18,9 @@ module.exports = function callSessions(io, connectedPeers) {
         byUser.delete(call.caller);
         byUser.delete(call.peer);
         for (const id of [call.origin, ...call.devices]) send(id, "call:ended", { callId: call.id, reason });
+        if (!call.winner && (reason === "unanswered" || reason === "ended")) {
+            void recordNotification({ io, recipient: call.peer, actor: call.caller, type: "missed_call", target: call.caller, label: call.callType });
+        }
     }
     function revoke(user, peer) {
         const call = byUser.get(String(user));
@@ -77,7 +81,7 @@ module.exports = function callSessions(io, connectedPeers) {
             const room = io.sockets.adapter.rooms.get("user:" + receiverId) || [];
             const devices = new Set([...room].filter(id => io.sockets.sockets.get(id)?.data.callsReady));
             if (!devices.size) return ack(unavailable);
-            const call = { id: randomUUID(), caller: user, peer: receiverId, origin: socket.id,
+            const call = { id: randomUUID(), caller: user, peer: receiverId, callType, origin: socket.id,
                 devices, winner: null, candidates: [] };
             call.timer = setTimeout(() => close(call, "unanswered"), 45000);
             call.timer.unref();

@@ -3,6 +3,7 @@ const mongoose = require("mongoose");
 const protect = require("../middleware/authMiddleware");
 const Report = require("../models/MessageReport");
 const { unlock, lock, verified } = require("../services/reviewAccess");
+const { recordNotification } = require("../services/notifications");
 
 const router = express.Router();
 const leaseMs = 5 * 60000;
@@ -94,8 +95,11 @@ router.post("/:id/decision", async (req, res) => {
     const row = await Report.findOneAndUpdate({ _id: id, ...active(reviewer, now), leaseId: lease,
         reviewLog: { $elemMatch: { _id: lease, opens: { $gt: 0 } } } },
     { $set: { reviewState: "closed", outcome, decisionReason: reasonCode, decidedAt: now } },
-    { returnDocument: "after" }).select("outcome decisionReason decidedAt").lean();
-    if (row) return res.json({ outcome: row.outcome, reasonCode: row.decisionReason, decidedAt: row.decidedAt });
+    { returnDocument: "after" }).select("reporter outcome decisionReason decidedAt").lean();
+    if (row) {
+        void recordNotification({ io: req.app.locals.io, recipient: row.reporter, actor: null, type: "report_update", target: String(id), label: row.outcome });
+        return res.json({ outcome: row.outcome, reasonCode: row.decisionReason, decidedAt: row.decidedAt });
+    }
 
     // An initial decision retry can arrive after the reporter has already appealed.
     const prior = await Report.findOne({ _id: id, expiresAt: { $gt: new Date() }, $or: [

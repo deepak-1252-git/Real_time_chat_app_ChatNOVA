@@ -12,11 +12,13 @@ const {
     searchUsers
 } = require("../controllers/userController");
 const { discoverUsers } = require("../controllers/connectionController");
+const { peopleProfile, myProfile } = require("../controllers/peopleProfile");
 
 const protect = require("../middleware/authMiddleware");
 const uploadProfileImage = require("../middleware/profileUpload");
 
-router.get("/:id/profile", protect, require("../controllers/peopleProfile").peopleProfile);
+router.get("/me/profile", protect, myProfile);
+router.get("/:id/profile", protect, peopleProfile);
 router.get("/discover", protect, discoverUsers);
 router.get("/", protect, getUser);
 router.get("/me", protect, getMe);

@@ -3,6 +3,7 @@ const Group = require("../models/PrivateGroup");
 const Connection = require("../models/Connection");
 const User = require("../models/userModel");
 const { inboxRows } = require("../services/groupInbox");
+const { recordNotification } = require("../services/notifications");
 const protect = require("../middleware/authMiddleware");
 
 const router = express.Router();
@@ -110,7 +111,7 @@ router.post("/", async (req, res) => {
 router.put("/:id/invitations/:peer", async (req, res) => {
     const owner = req.user.userId, peer = req.params.peer.toLowerCase();
     const group = { _id: req.params.id, owner };
-    const snapshot = await Group.findOne(group).select("seats").lean();
+    const snapshot = await Group.findOne(group).select("name seats").lean();
     if (same(owner, peer) || !snapshot) return unavailable(res);
     const link = await Connection.findOne({ pairKey: Connection.makePairKey(owner, peer), status: "accepted" }).select("_id").lean();
     if (!link) return unavailable(res);
@@ -129,7 +130,10 @@ router.put("/:id/invitations/:peer", async (req, res) => {
         await Group.forgetConnection(link._id);
         return unavailable(res);
     }
-    if (updated.modifiedCount) changed(req, req.params.id.toLowerCase(), owner, peer);
+    if (updated.modifiedCount) {
+        changed(req, req.params.id.toLowerCase(), owner, peer);
+        void recordNotification({ io: req.app.locals.io, recipient: peer, actor: owner, type: "group_add", target: req.params.id.toLowerCase(), label: snapshot.name });
+    }
     else {
         const current = await Group.findOne(group).select("seats").lean();
         if (!current) return unavailable(res);
