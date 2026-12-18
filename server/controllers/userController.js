@@ -1,5 +1,7 @@
 const User = require("../models/userModel");
 const DeviceSession = require("../models/DeviceSession");
+const { issueChallenge, verifyIdentity } = require("../services/googleIdentity");
+const { allowed } = require("../middleware/signupQuota");
 const cloudinary = require("../config/cloudinary");
 const bcrypt = require("bcryptjs");
 const Connection = require("../models/Connection");
@@ -48,7 +50,7 @@ const getUser = async (req, res) => {
 const getMe = async (req, res) => {
     try {
         const user = await User.findById(req.user.userId)
-            .select("_id username email profilePicture bio status lastSeen createdAt preferences");
+            .select("_id username email profilePicture bio status lastSeen createdAt preferences password");
 
         if (!user) {
             return res.status(404).json({
@@ -61,6 +63,7 @@ const getMe = async (req, res) => {
             success: true,
             user: {
                 id: String(user._id),
+                hasPassword: Boolean(user.password),
                 ...(req.user.web && req.app.locals.runtime.reviewers.has(String(user._id)) && { canReviewMessages: true }),
                 username: user.username,
                 email: user.email,
@@ -346,6 +349,9 @@ const changeMyPassword = async (req, res) => {
             return res.status(404).json({ success: false, message: "User not found" });
         }
 
+        if (!user.password) {
+            return res.status(409).json({ success: false, message: "Use the email link in Settings to set your first password." });
+        }
         const currentPasswordMatches = await bcrypt.compare(currentPassword, user.password);
         if (!currentPasswordMatches) {
             return res.status(401).json({ success: false, message: "Current password is incorrect" });
@@ -363,21 +369,45 @@ const changeMyPassword = async (req, res) => {
     }
 };
 
+async function beginGoogleDeletion(req, res) {
+    res.set("Cache-Control", "no-store");
+    if (!process.env.GOOGLE_CLIENT_ID) return res.status(503).json({ message: "Google verification is unavailable." });
+    if (!req.user.web || !req.user.sessionId) return res.status(403).json({ message: "Sign in on the web to continue." });
+    try {
+        const eligible = await User.exists({ _id: req.user.userId, password: null, googleSubject: { $type: "string" } });
+        if (!eligible) return res.status(403).json({ message: "Use your current password to confirm deletion." });
+        if (!await allowed("google-delete/" + req.user.userId, 20)) {
+            return res.status(429).json({ message: "Too many attempts. Try again later." });
+        }
+        return res.json(await issueChallenge("delete/" + req.user.sessionId));
+    } catch {
+        return res.status(503).json({ message: "Google verification is temporarily unavailable." });
+    }
+}
+
 const deleteMyAccount = async (req, res) => {
     try {
-        const { password } = req.body || {};
-        if (typeof password !== "string" || !password.trim()) {
-            return res.status(400).json({ success: false, message: "Please enter your current password to delete the account" });
-        }
-
-        const user = await User.findById(req.user.userId).select("+password");
+        const { password, googleCredential } = req.body || {};
+        const user = await User.findById(req.user.userId).select("+password +googleSubject");
         if (!user) {
             return res.status(404).json({ success: false, message: "User account was not found" });
         }
 
-        const passwordMatches = await bcrypt.compare(password, user.password);
-        if (!passwordMatches) {
-            return res.status(401).json({ success: false, message: "Password is incorrect. Account was not deleted." });
+        if (user.password) {
+            if (typeof password !== "string" || !password.trim()) {
+                return res.status(400).json({ success: false, message: "Please enter your current password to delete the account" });
+            }
+            if (!await bcrypt.compare(password, user.password)) {
+                return res.status(401).json({ success: false, message: "Password is incorrect. Account was not deleted." });
+            }
+        } else {
+            if (!req.user.web || !req.user.sessionId || !user.googleSubject || !googleCredential) {
+                return res.status(403).json({ success: false, message: "Verify your Google account to confirm deletion." });
+            }
+            const identity = await verifyIdentity(googleCredential, "delete/" + req.user.sessionId);
+            if (!identity?.authoritative || identity.sub !== user.googleSubject || identity.email !== user.email.toLowerCase()) {
+                return res.status(403).json({ success: false, message: "Verify again using the Google account linked to this profile." });
+            }
         }
 
         // Keep a snapshot so every counterpart can be notified after the account is removed.
@@ -482,6 +512,7 @@ module.exports = {
     uploadProfilePicture,
     updateMySettings,
     changeMyPassword,
+    beginGoogleDeletion,
     deleteMyAccount,
     searchUsers
 };

@@ -576,6 +576,7 @@ async function start() {
     // The sender/key uniqueness constraint must exist before this process accepts retries.
     await Promise.all([Message.init(), Connection.init(), require("./models/UserReport").init(), require("./models/MessageReport").createIndexes()]);
     await Message.ensureSendIndex();
+    await Promise.all([User.createIndexes(), require("./models/GoogleChallenge").createIndexes()]);
     await Promise.all([require("./models/NotificationMute").createIndexes(), require("./models/Post").createIndexes(), require("./models/PostLike").createIndexes(),
         require("./models/PostComment").createIndexes(), require("./models/PostSave").createIndexes(), require("./models/Story").createIndexes()]);
     await Promise.all([require("./models/PrivateGroup").createIndexes(), require("./models/Follow").createIndexes()]);

@@ -1,14 +1,18 @@
 const { issueDeviceSession } = require("../services/deviceSessions");
 const { completeWebLogin } = require("./webAuthController");
+const { allowed } = require("../middleware/signupQuota");
 const bcrypt = require("bcryptjs");
 const User = require("../models/userModel");
+
+const LOGIN_ATTEMPTS_PER_IP = 600;
+const LOGIN_ATTEMPTS_PER_IP_AND_EMAIL = 20;
 
 const login = async (req, res, web) => {
     if (!web && !req.app.locals.runtime.legacyLoginEnabled) {
         return res.status(410).json({ success: false, message: "Update ChatNOVA to sign in." });
     }
     try {
-        const { email, password } = req.body;
+        const { email, password } = req.body || {};
 
         // Check required fields
         if (typeof email !== "string" || !email || typeof password !== "string" || !password) {
@@ -18,12 +22,18 @@ const login = async (req, res, web) => {
             });
         }
 
-        // Find user
         const exact = email.trim();
+        if (!await allowed("password-login/ip/" + req.ip, LOGIN_ATTEMPTS_PER_IP) ||
+            !await allowed("password-login/pair/" + req.ip + "/" + exact.toLowerCase(), LOGIN_ATTEMPTS_PER_IP_AND_EMAIL)) {
+            const retry = 3600 - Math.floor(Date.now() / 1000) % 3600;
+            return res.set("Retry-After", String(retry)).set("Cache-Control", "no-store")
+                .status(429).json({ success: false, message: "Too many sign-in attempts. Please try again later." });
+        }
+
         const user = await User.findOne({ email: exact }) || (exact !== exact.toLowerCase() &&
             await User.findOne({ email: exact.toLowerCase(), emailVerifiedAt: { $type: "date" } }));
 
-        if (!user) {
+        if (!user?.password) {
             return res.status(401).json({
                 success: false,
                 message: "Invalid email or password"

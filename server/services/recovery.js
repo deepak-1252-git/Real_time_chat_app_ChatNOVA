@@ -13,7 +13,7 @@ async function queueRecovery(email) {
     const eligible = { email, emailVerifiedAt: { $type: "date" } };
     const user = await User.findOne(eligible).select("_id password").lean();
     if (!user) return;
-    const owner = { ...eligible, _id: user._id, password: user.password };
+    const owner = { ...eligible, _id: user._id, password: user.password ?? null };
     const generation = randomBytes(24).toString("hex");
     const created = await User.updateOne({ ...owner, $or: [
         { recovery: { $exists: false } }, { "recovery.expiresAt": { $lte: now } }

@@ -34,9 +34,9 @@ router.post("/confirm", async (req, res) => {
     const valid = { _id: id, emailVerifiedAt: { $type: "date" }, "recovery.digest": digest(token) };
     const account = await User.findOne({ ...valid, "recovery.expiresAt": { $gt: new Date() } }).select("password").lean();
     if (!account) return invalid(res);
-    if (await bcrypt.compare(password, account.password)) return res.status(400).json({ message: "Choose a different password." });
+    if (account.password && await bcrypt.compare(password, account.password)) return res.status(400).json({ message: "Choose a different password." });
     const hash = await bcrypt.hash(password, 12);
-    const updated = await User.findOneAndUpdate({ ...valid, password: account.password, "recovery.expiresAt": { $gt: new Date() } },
+    const updated = await User.findOneAndUpdate({ ...valid, password: account.password ?? null, "recovery.expiresAt": { $gt: new Date() } },
         { $set: { password: hash, resetNoticeAt: new Date() }, $inc: { authVersion: 1 }, $unset: { recovery: 1 } },
         { returnDocument: "after" }).select("authVersion").lean();
     if (!updated) return invalid(res);

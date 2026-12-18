@@ -65,15 +65,18 @@ test("ChatNOVA integration checks through HTTP and Socket.IO", { timeout: 180000
         id: new ObjectId(), seed: new (require("otpauth").Secret)({ size: 20 }).base32
     }));
     const reviewerKeys = JSON.stringify(Object.fromEntries(reviewers.map(r => [String(r.id), r.seed])));
-    function startNode(port) {
+    const { privateKey, publicKey } = require("node:crypto").generateKeyPairSync("rsa", { modulusLength: 2048 });
+    const clientId = "chatnova-qa.apps.googleusercontent.com";
+    function startNode(port, trustedProxy = "") {
         // An empty cwd prevents dotenv from loading a developer's deployment credentials.
         const env = { PORT: String(port), NODE_ENV: "test", MONGO_URI: uri, JWT_SECRET: secret,
+            GOOGLE_CLIENT_ID: clientId, CHATNOVA_TEST_GOOGLE_PEM: publicKey.export({ type: "spki", format: "pem" }),
             FRONTEND_URL: origin, MAIL_PROVIDER: "mailpit", MAILPIT_HOST: "127.0.0.1",
-            MAILPIT_PORT: String(inbox.port), REVIEWER_TOTP_KEYS: reviewerKeys };
+            MAILPIT_PORT: String(inbox.port), REVIEWER_TOTP_KEYS: reviewerKeys, TRUSTED_PROXY_IPS: trustedProxy };
         for (const key of ["SystemRoot", "WINDIR", "PATH", "TEMP", "TMP", "TMPDIR"]) {
             if (process.env[key]) env[key] = process.env[key];
         }
-        return spawn(process.execPath, [path.resolve(__dirname, "../server.js")], {
+        return spawn(process.execPath, ["--require", path.join(__dirname, "fixtures/googleCert.cjs"), path.resolve(__dirname, "../server.js")], {
             cwd: workdir, env, stdio: ["ignore", "ignore", "inherit"]
         });
     }
@@ -115,18 +118,35 @@ test("ChatNOVA integration checks through HTTP and Socket.IO", { timeout: 180000
     }
     await t.test("mailbox verification, resend, expiry and one-time confirmation", async () =>
         require("./signupChecks.cjs")({ request, inbox, db, origin }));
-    await t.test("verified recovery revokes old sessions on two API nodes", async () => {
+    await t.test("recovery and password login across two API nodes", async (nodes) => {
         const otherPort = await unusedPort();
         const url = "http://127.0.0.1:" + otherPort;
-        const other = startNode(otherPort);
+        const other = startNode(otherPort, "127.0.0.1");
         const closed = once(other, "exit");
         try {
             for (let i = 0; i < 90; i++) {
                 try { if ((await fetch(url + "/health/ready")).ok) break; } catch {}
                 await delay(100);
             }
-            await require("./recoveryChecks.cjs")({ request, inbox, db, origin, baseURL, connect, secret,
-                remoteConnect: token => connect(token, "websocket", url) });
+            await nodes.test("password quota is shared by web and legacy login across workers", async () => {
+                const body = { email: "login-budget@example.test", password: "unused-test-value" };
+                // Both requests represent the same loopback peer. Only the second worker trusts its proxy.
+                for (let attempt = 0; attempt < 20; attempt++) {
+                    assert.equal((await request("/api/auth/login", "POST", body)).status, 401);
+                }
+                const proxyLogin = (clientIP) => fetch(url + "/api/auth/web/login", {
+                    method: "POST", headers: { Origin: origin, "X-ChatNOVA-Web": "1",
+                        "Content-Type": "application/json", "X-Forwarded-For": clientIP },
+                    body: JSON.stringify({ ...body, email: body.email.toUpperCase() })
+                });
+                const limited = await proxyLogin("127.0.0.1");
+                assert.equal(limited.status, 429);
+                assert.ok(Number(limited.headers.get("retry-after")) > 0);
+                assert.equal((await proxyLogin("192.0.2.9")).status, 401);
+            });
+            await nodes.test("verified recovery revokes old sessions", () =>
+                require("./recoveryChecks.cjs")({ request, inbox, db, origin, baseURL, connect, secret,
+                    remoteConnect: token => connect(token, "websocket", url) }));
         } finally { other.kill(); await closed; }
     });
     await t.test("private follows, approval ownership, block precedence, paging, request budget and cleanup", () =>
@@ -196,16 +216,17 @@ test("ChatNOVA integration checks through HTTP and Socket.IO", { timeout: 180000
     assert.equal((await profile(second.token)).status, 401);
     assert.equal(await connect(second.token), null);
 
+    const web = (route, body, cookie, extra = {}) => fetch(baseURL + "/api/auth/web/" + route, {
+        method: "POST", headers: { Origin: origin, "X-ChatNOVA-Web": "1", "Content-Type": "application/json",
+            ...(cookie ? { Cookie: cookie } : {}), ...extra }, body: JSON.stringify(body || {})
+    });
+    function cookiePair(response) {
+        const raw = response.headers.get("set-cookie");
+        assert.ok(raw);
+        return raw.split(";")[0];
+    }
+
     await t.test("browser login, rotation, concurrent retry, family reuse and logout", async () => {
-        const web = (route, body, cookie, extra = {}) => fetch(baseURL + "/api/auth/web/" + route, {
-            method: "POST", headers: { Origin: origin, "X-ChatNOVA-Web": "1", "Content-Type": "application/json",
-                ...(cookie ? { Cookie: cookie } : {}), ...extra }, body: JSON.stringify(body || {})
-        });
-        function cookiePair(response) {
-            const raw = response.headers.get("set-cookie");
-            assert.ok(raw);
-            return raw.split(";")[0];
-        }
         assert.equal((await web("login", user, null, { "X-ChatNOVA-Web": "" })).status, 403);
         assert.equal((await web("login", user, null, { Origin: "https://other.example" })).status, 403);
         assert.equal((await web("refresh", {}, null, { Origin: "" })).status, 403);
@@ -226,8 +247,21 @@ test("ChatNOVA integration checks through HTTP and Socket.IO", { timeout: 180000
         const other = await web("login", user);
         assert.doesNotMatch(other.headers.get("set-cookie"), /Expires=/);
         const otherData = await other.json();
+        const day = 86400000;
+        async function assertLifetime(token, days, persistent) {
+            const { sid } = jwt.decode(token);
+            const row = await sessions.findOne({ _id: new ObjectId(sid) });
+            assert.equal(row.persistent, persistent);
+            assert.ok(Math.abs((row.expiresAt - row.createdAt) - days * day) < 5000);
+            return row.expiresAt.toUTCString();
+        }
+        const rememberedExpiry = await assertLifetime(result.token, 30, true);
+        assert.ok(res.headers.get("set-cookie").includes("Expires=" + rememberedExpiry));
+        await assertLifetime(otherData.token, 7, false);
+        assert.doesNotMatch(other.headers.get("set-cookie"), /Max-Age=/i);
         const responses = await Promise.all([web("refresh", {}, initial), web("refresh", {}, initial)]);
         assert.ok(responses.every(response => response.status === 200));
+        assert.ok(responses.every(r => r.headers.get("set-cookie").includes("Expires=" + rememberedExpiry)));
         const rotated = cookiePair(responses[0]);
         assert.ok(rotated !== initial && rotated === cookiePair(responses[1]));
         const record = await sessions.findOne({ _id: new ObjectId(claims.sid) });
@@ -249,6 +283,20 @@ test("ChatNOVA integration checks through HTTP and Socket.IO", { timeout: 180000
     await t.test("owner-scoped device list, cursor pages and selected live-session sign-out", () =>
         require("./manageDevices.cjs")({ request, connect, login, register, user, oldToken, baseURL, origin, sessions }));
 
+    await t.test("refresh preserves a pre-upgrade expiry and rejects an expired session", async () => {
+        const login = await web("login", { ...user, rememberMe: true });
+        const { token } = await login.json();
+        const id = new ObjectId(jwt.decode(token).sid);
+        const priorDeadline = new Date(Date.now() + 60000);
+        await sessions.updateOne({ _id: id }, { $set: { expiresAt: priorDeadline } });
+        const refresh = await web("refresh", {}, cookiePair(login));
+        assert.equal(refresh.status, 200);
+        assert.ok(refresh.headers.get("set-cookie").includes("Expires=" + priorDeadline.toUTCString()));
+        const rotated = jwt.decode((await refresh.json()).token);
+        assert.equal(rotated.exp, Math.floor(+priorDeadline / 1000));
+        await sessions.updateOne({ _id: id }, { $set: { expiresAt: new Date(Date.now() - 1000) } });
+        assert.equal((await web("refresh", {}, cookiePair(refresh))).status, 401);
+    });
     const third = await login();
     assert.equal((await request("/api/users/me", "DELETE", { password: user.password }, third.token)).status, 200);
     assert.equal(await sessions.countDocuments(), 0);
@@ -265,6 +313,8 @@ test("ChatNOVA integration checks through HTTP and Socket.IO", { timeout: 180000
     }
     await t.test("notification sounds through Socket.IO", () =>
         require("./notificationSounds.cjs")(db, baseURL, origin));
+    await t.test("Google web accounts", parent =>
+        require("./googleAccounts.cjs")({ parent, db, web, request, inbox, cookiePair, clientId, privateKey }));
     await t.test("every integration module has been included", async () => {
         const files = (await readdir(__dirname)).filter(file => file.endsWith(".cjs"));
         const missing = files.filter(file => !require.cache[path.join(__dirname, file)]);

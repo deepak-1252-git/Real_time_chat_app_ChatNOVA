@@ -7,6 +7,7 @@ const {
     uploadProfilePicture,
     updateMySettings,
     changeMyPassword,
+    beginGoogleDeletion,
     deleteMyAccount,
     searchUsers
 } = require("../controllers/userController");
@@ -33,6 +34,7 @@ router.post("/me/avatar", protect, (req, res, next) => {
 router.get("/search", protect, searchUsers);
 router.put("/me/settings", protect, updateMySettings);
 router.put("/me/password", protect, changeMyPassword);
+router.post("/me/google-delete", protect, beginGoogleDeletion);
 router.delete("/me", protect, deleteMyAccount);
 router.get("/profile", protect, async (req, res) => {
     res.json({

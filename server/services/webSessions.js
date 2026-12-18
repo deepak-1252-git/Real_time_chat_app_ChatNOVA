@@ -4,7 +4,8 @@ const DeviceSession = require("../models/DeviceSession");
 const User = require("../models/userModel");
 const { platformLabel, browserLabel } = require("./deviceSessions");
 
-const WEEK = 7 * 86400;
+const REMEMBERED_SECONDS = 30 * 86400;
+const BROWSER_SESSION_SECONDS = 7 * 86400;
 const RETRY_WINDOW_MS = 10000;
 
 function refreshValue(id, version) {
@@ -35,8 +36,9 @@ function credentials(session, accessSeconds) {
 }
 
 async function createWebSession(userId, agent, persistent, accessSeconds, authVersion = 0) {
+    const lifetime = persistent ? REMEMBERED_SECONDS : BROWSER_SESSION_SECONDS;
     const session = new DeviceSession({ userId, authVersion, platform: platformLabel(agent), browser: browserLabel(agent), persistent, refreshVersion: 0,
-        expiresAt: new Date((Math.floor(Date.now() / 1000) + WEEK) * 1000) });
+        expiresAt: new Date((Math.floor(Date.now() / 1000) + lifetime) * 1000) });
     session.refreshDigest = digest(refreshValue(session._id, 0));
     await session.save();
     return credentials(session, accessSeconds);

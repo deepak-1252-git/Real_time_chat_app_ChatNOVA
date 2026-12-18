@@ -35,7 +35,7 @@ const userSchema = new mongoose.Schema(
 
         password: {
             type: String,
-            required: true
+            required() { return !this.googleSubject; }
         },
 
         profilePicture: {
@@ -78,6 +78,9 @@ const userSchema = new mongoose.Schema(
     }
 );
 
+userSchema.index({ googleSubject: 1 }, {
+    unique: true, partialFilterExpression: { googleSubject: { $type: "string" } }
+});
 userSchema.index({ email: 1 }, { name: "email_signup_lookup", collation: { locale: "en", strength: 2 } });
 
 userSchema.index({ "recovery.deliverAt": 1 }, { sparse: true });
