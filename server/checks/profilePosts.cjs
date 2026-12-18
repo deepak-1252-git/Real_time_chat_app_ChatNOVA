@@ -32,7 +32,7 @@ async function checkProfilePosts({ db, request, baseURL }) {
         assert.equal((await request(root + "by/me", "GET")).status, 401);
         assert.equal((await publish(randomUUID(), "public")).status, 400);
         assert.equal((await publish(randomUUID(), "everyone", Buffer.alloc(100))).status, 422);
-        assert.equal((await publish(randomUUID(), "everyone", Buffer.alloc(3 * 1024 * 1024 + 1))).status, 413);
+        assert.equal((await publish(randomUUID(), "everyone", Buffer.alloc(10_000_001))).status, 413);
         const key = randomUUID(), created = await publish(key);
         assert.equal(created.status, 201);
         const { id } = await created.json();
@@ -76,7 +76,7 @@ async function checkProfilePosts({ db, request, baseURL }) {
         assert.equal(file.status, 200); assert.match(file.headers.get("cache-control"), /no-store/);
         assert.equal(file.headers.get("content-type"), "image/jpeg");
         const metadata = await sharp(Buffer.from(await file.arrayBuffer())).metadata();
-        assert.equal(metadata.width, 960); assert.equal(metadata.exif, undefined);
+        assert.equal(metadata.width, 1200); assert.equal(metadata.exif, undefined);
         assert.equal((await api(1, "/api/messages/" + author)).status, 403);
         assert.equal((await api(1, root + id, "DELETE")).status, 404);
 

@@ -24,6 +24,7 @@ const schema = new mongoose.Schema({
     comment: id,
     reportedPost: id,
     reportedStory: id,
+    voiceEvidence: { type: Buffer, select: false },
     photoEvidence: { type: Buffer, select: false },
     photoAlt: { type: String, maxlength: 160 },
     post: id,

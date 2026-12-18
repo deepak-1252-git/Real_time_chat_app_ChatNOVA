@@ -1,3 +1,4 @@
+const assets = require("../services/mediaAssets");
 const express = require("express");
 const { randomUUID } = require("node:crypto");
 const { Types } = require("mongoose");
@@ -62,14 +63,16 @@ router.get("/:id", async (req, res) => {
     res.json({ item: { ...row.toObject(), username: author.username, mine: String(row.author) === req.user.userId }, serverTime });
 });
 router.get("/:id/photo", async (req, res) => {
-    const row = await activeStory(req.user.userId, req.params.id, "photo expiresAt");
-    if (!row?.photo || +row.expiresAt <= Date.now()) return unavailable(res);
-    res.type("image/jpeg").end(row.photo);
+    const row = await activeStory(req.user.userId, req.params.id, "author photo mediaAsset expiresAt");
+    const photo = await assets.read(row, "story");
+    if (!photo || !await activeStory(req.user.userId, req.params.id, "_id")) return unavailable(res);
+    res.type("image/jpeg").end(photo);
 });
 router.post("/:id/reports", (req, res) => submitMessageReport(req, res, async () => {
-    const row = await activeStory(req.user.userId, req.params.id, fields + " photo");
-    if (!row?.photo || +row.expiresAt <= Date.now()) return null;
-    return { _id: row._id, sender: row.author, createdAt: row.createdAt, text: row.caption || "", alt: row.alt, photo: row.photo };
+    const row = await activeStory(req.user.userId, req.params.id, fields + " photo mediaAsset");
+    const photo = await assets.read(row, "story");
+    if (!photo || !await activeStory(req.user.userId, req.params.id, "_id")) return null;
+    return { _id: row._id, sender: row.author, createdAt: row.createdAt, text: row.caption || "", alt: row.alt, photo };
 }, "story"));
 router.delete("/:id", async (req, res) => {
     if (!isId(req.params.id)) return unavailable(res);
@@ -77,11 +80,13 @@ router.delete("/:id", async (req, res) => {
         { $set: { deleted: true }, $unset: { photo: 1, alt: 1, caption: 1, digest: 1, audience: 1 } },
         { returnDocument: "before" }).select("author audience deleted").lean();
     if (!result) return unavailable(res);
+    await assets.enqueue({ kind: "story", refId: result._id });
     if (!result.deleted) require("../services/contentChanged").changed(req, result, "story", true);
     return res.sendStatus(204);
 });
 router.use((err, _req, res, next) => {
     if (res.headersSent) return next(err);
+    if (assets.handle(err, res)) return;
     res.status(500).json({ message: "Could not complete the story request. Try again." });
 });
 module.exports = router;

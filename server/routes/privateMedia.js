@@ -1,3 +1,5 @@
+const assets = require("../services/mediaAssets");
+const cloud = require("../services/cloudMedia");
 const { emitAlertTone } = require("../services/notificationSounds");
 const express = require("express");
 const { createHash } = require("node:crypto");
@@ -30,9 +32,10 @@ module.exports = function privateMedia({ kind, label, limit, types, outputType, 
             $or: [{ sender: owner }, { receiver: owner }] };
         const row = await Message.findOne(filter).select("sender receiver").lean();
         if (!row || !await accepted(row.sender, row.receiver)) return unavailable(res);
-        const file = await Message.findOne(filter).select("+" + dataField);
-        if (!file?.[dataField]) return unavailable(res);
-        res.type(outputType).end(file[dataField]);
+        const file = await Message.findOne(filter).select("+mediaAsset +" + dataField);
+        const bytes = await assets.read(file, kind);
+        if (!bytes || !await accepted(row.sender, row.receiver) || !await Message.exists(filter)) return unavailable(res);
+        res.type(outputType).end(bytes);
     });
 
     function replay(res, row, peer, digest) {
@@ -47,16 +50,19 @@ module.exports = function privateMedia({ kind, label, limit, types, outputType, 
         if (!validKey(key) || !isId(peer) || sender === peer) return res.status(400).json({ message: "Invalid or expired send." });
         if (!await accepted(sender, peer)) return unavailable(res);
         const type = req.get("Content-Type");
-        if (!types.includes(type)) return res.status(415).json({ message: typeError });
+        const direct = req.is("application/json");
+        if (!direct && !cloud.legacyWrites()) return res.status(415).json({ message: "Upload media using a signed request." });
+        if (!direct && !types.includes(type)) return res.status(415).json({ message: typeError });
         if (activeUploads.has(sender) || activeUploads.size >= 4) {
             return res.status(429).json({ message: "Uploads are busy. Retry shortly." });
         }
         activeUploads.add(sender);
         try {
-            try { await new Promise((resolve, reject) => readBytes(req, res, err => err ? reject(err) : resolve())); }
+            if (!direct) try { await new Promise((resolve, reject) => readBytes(req, res, err => err ? reject(err) : resolve())); }
             catch (err) { return res.status(err.status || 400).json({ message: readError }); }
-            if (!Buffer.isBuffer(req.body)) return res.status(400).json({ message: invalid });
-            const digest = createHash("sha256").update(req.body).digest("hex");
+            if (!direct && !Buffer.isBuffer(req.body)) return res.status(400).json({ message: invalid });
+            const asset = direct ? await assets.pending(sender, kind, key, req.body.assetId, peer) : null;
+            const digest = createHash("sha256").update(asset ? String(asset._id) : req.body).digest("hex");
             const prior = () => Message.findOne({ sender, clientMessageId: key }).select("+" + digestField).lean();
             const existing = await prior();
             if (existing) return replay(res, existing, peer, digest);
@@ -66,7 +72,8 @@ module.exports = function privateMedia({ kind, label, limit, types, outputType, 
             for (let slot = 0; slot < hourlyLimit; slot++) {
                 if (used.has(slot)) continue;
                 if (!media) {
-                    try { media = await prepare(req.body, type); }
+                    if (asset) media = await assets.verify(asset);
+                    else try { media = await prepare(req.body, type); }
                     catch { return res.status(422).json({ message: invalid }); }
                 }
                 if (!await accepted(sender, peer)) return unavailable(res);
@@ -87,6 +94,14 @@ module.exports = function privateMedia({ kind, label, limit, types, outputType, 
                     if (!err.keyPattern?.[slotField]) throw err;
                     continue;
                 }
+                if (asset) {
+                    if (!await Connection.exists({ _id: asset.connection, status: "accepted" })) {
+                        await Message.deleteOne({ _id: saved._id });
+                        await assets.enqueue({ _id: asset._id });
+                        return unavailable(res);
+                    }
+                    await assets.activate(asset, saved);
+                }
                 const payload = chatPayload(saved);
                 io?.to("user:" + peer).emit("receiveMessage", payload);
                 void emitAlertTone(io, "message", sender, peer);
@@ -98,6 +113,7 @@ module.exports = function privateMedia({ kind, label, limit, types, outputType, 
     });
     router.use((err, req, res, next) => {
         if (res.headersSent) return next(err);
+        if (assets.handle(err, res)) return;
         res.status(500).json({ message: "Could not complete the " + kind + " request. Try again." });
     });
     return router;

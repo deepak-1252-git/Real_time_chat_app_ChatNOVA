@@ -2,6 +2,7 @@ const mongoose = require("mongoose");
 
 const day = 24 * 60 * 60 * 1000;
 const schema = new mongoose.Schema({
+    mediaAsset: { type: mongoose.Schema.Types.ObjectId, select: false },
     author: { type: mongoose.Schema.Types.ObjectId, required: true },
     requestId: { type: String, required: true },
     digest: String,

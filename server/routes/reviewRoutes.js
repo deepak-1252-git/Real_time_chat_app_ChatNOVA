@@ -72,9 +72,10 @@ router.post("/:id/open", async (req, res) => {
     if (!validId(id) || !validId(lease)) return unavailable(res);
     const row = await Report.findOneAndUpdate({ _id: id, ...active(req.user.userId, now), leaseId: lease,
         "reviewLog._id": lease }, { $inc: { "reviewLog.$.opens": 1 }, $set: { "reviewLog.$.lastOpenedAt": now } },
-    { returnDocument: "after" }).select("excerpt details sentAt photoAlt +photoEvidence appeal.note appeal.outcome appeal.reasonCode");
+    { returnDocument: "after" }).select("excerpt details sentAt photoAlt +photoEvidence +voiceEvidence appeal.note appeal.outcome appeal.reasonCode");
     if (!row) return unavailable(res);
     const evidence = { excerpt: row.excerpt, details: row.details, sentAt: row.sentAt };
+    if (row.voiceEvidence) evidence.voice = "data:audio/wav;base64," + row.voiceEvidence.toString("base64");
     if (row.photoEvidence) {
         evidence.photo = "data:image/jpeg;base64," + row.photoEvidence.toString("base64");
         evidence.alt = row.photoAlt;

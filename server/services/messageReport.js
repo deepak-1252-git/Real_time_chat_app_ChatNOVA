@@ -28,6 +28,8 @@ async function submitMessageReport(req, res, readEvidence, kind = "message") {
     const evidence = {
         ...identity, _id: identity._id || new mongoose.Types.ObjectId(),
         ...(kind === "comment" && { post: source.post }),
+        ...(source.attachment?.kind === "photo" && { photoEvidence: source.attachment.bytes, photoAlt: "Reported chat photo" }),
+        ...(source.attachment?.kind === "voice" && { voiceEvidence: source.attachment.bytes }),
         ...(photo && { photoEvidence: source.photo, photoAlt: source.alt }),
         ...(source.group && { group: source.group }), target: source.sender,
         day: now.toISOString().slice(0, 10), createdAt: now, expiresAt: new Date(+now + 7 * dayMs),

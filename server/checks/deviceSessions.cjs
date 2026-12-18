@@ -69,7 +69,7 @@ test("ChatNOVA integration checks through HTTP and Socket.IO", { timeout: 180000
     const clientId = "chatnova-qa.apps.googleusercontent.com";
     function startNode(port, trustedProxy = "") {
         // An empty cwd prevents dotenv from loading a developer's deployment credentials.
-        const env = { PORT: String(port), NODE_ENV: "test", MONGO_URI: uri, JWT_SECRET: secret,
+        const env = { PORT: String(port), NODE_ENV: "test", MEDIA_STORAGE: "mongo", MONGO_URI: uri, JWT_SECRET: secret,
             GOOGLE_CLIENT_ID: clientId, CHATNOVA_TEST_GOOGLE_PEM: publicKey.export({ type: "spki", format: "pem" }),
             FRONTEND_URL: origin, MAIL_PROVIDER: "mailpit", MAILPIT_HOST: "127.0.0.1",
             MAILPIT_PORT: String(inbox.port), REVIEWER_TOTP_KEYS: reviewerKeys, TRUSTED_PROXY_IPS: trustedProxy };

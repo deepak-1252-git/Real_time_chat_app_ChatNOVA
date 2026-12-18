@@ -1,6 +1,7 @@
 const mongoose = require("mongoose");
 
 const schema = new mongoose.Schema({
+    mediaAsset: { type: mongoose.Schema.Types.ObjectId, select: false },
     author: { type: mongoose.Schema.Types.ObjectId, required: true },
     requestId: { type: String, required: true },
     digest: String,

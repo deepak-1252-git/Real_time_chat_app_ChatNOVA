@@ -43,7 +43,7 @@ router.get("/unread", protect, async (req, res) => {
             { $sort: { createdAt: -1, _id: -1 } },
             { $group: {
                 _id: { $cond: [{ $eq: ["$sender", self] }, "$receiver", "$sender"] },
-                latest: { $first: { _id: "$_id", message: { $substrCP: ["$message", 0, 140] },
+                latest: { $first: { _id: "$_id", photo: "$photo", voiceMs: "$voiceMs", message: { $substrCP: ["$message", 0, 140] },
                     createdAt: "$createdAt", senderId: "$sender" } },
                 unread: { $sum: { $cond: [{ $and: [{ $eq: ["$receiver", self] }, { $eq: ["$isRead", false] }] }, 1, 0] } }
             } }

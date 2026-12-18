@@ -80,6 +80,7 @@ app.use(["/api/connections", "/api/messages/unread", "/api/groups", "/api/v1", "
     });
 app.use("/api/users", userRoutes);
 app.use("/api/auth", authRoutes);
+app.use("/api/media", require("./routes/media"));
 app.use("/api/messages", messageRoutes);
 app.use("/api/review", require("./routes/reviewRoutes"));
 app.use("/api/safety", require("./routes/safetyRoutes"));
@@ -582,6 +583,7 @@ async function start() {
     // The sender/key uniqueness constraint must exist before this process accepts retries.
     await Promise.all([Message.init(), Connection.init(), require("./models/UserReport").init(), require("./models/MessageReport").createIndexes()]);
     await Message.ensureSendIndex();
+    await require("./models/MediaAsset").createIndexes();
     await Promise.all([User.createIndexes(), require("./models/GoogleChallenge").createIndexes()]);
     await Promise.all([require("./models/NotificationMute").createIndexes(), require("./models/Post").createIndexes(), require("./models/PostLike").createIndexes(),
         require("./models/PostComment").createIndexes(), require("./models/PostSave").createIndexes(), require("./models/Story").createIndexes()]);
@@ -589,6 +591,7 @@ async function start() {
     await Promise.all([require("./models/GroupText").createIndexes(), require("./models/GroupTextWindow").createIndexes()]);
     require("./services/signupMail").startSignupMailer(config);
     require("./services/recovery").startRecoveryMail(config);
+    require("./services/mediaCleanup").start();
     reconcileRecoveredAccounts();
     const host = process.env.NODE_ENV === "test" ? "127.0.0.1" : undefined;
     server.listen(config.port, host, () => console.log(`Server listening on port ${config.port}`));

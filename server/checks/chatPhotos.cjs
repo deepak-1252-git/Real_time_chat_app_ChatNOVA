@@ -24,7 +24,7 @@ module.exports = async function checkChatPhotos({ db, request, baseURL, origin }
             { method:"POST", headers:{ Origin:origin, Authorization:"Bearer " + tokens[user], "Content-Type":"image/png" }, body:data });
         assert.equal((await send(key(), image, 2)).status,404);
         assert.equal((await send(key(), Buffer.from("invalid"))).status,422);
-        assert.equal((await send(key(), Buffer.alloc(3*1024*1024+1))).status,413);
+        assert.equal((await send(key(), Buffer.alloc(10_000_001))).status,413);
         const firstKey = key();
         const first = await send(firstKey);
         assert.equal(first.status,201);
@@ -39,7 +39,7 @@ module.exports = async function checkChatPhotos({ db, request, baseURL, origin }
             assert.equal(file.status,200); assert.match(file.headers.get("cache-control"),/no-store/);
             assert.equal(file.headers.get("content-type"),"image/jpeg");
             const meta = await sharp(Buffer.from(await file.arrayBuffer())).metadata();
-            assert.equal(meta.width,960); assert.equal(meta.exif,undefined);
+            assert.equal(meta.width,1200); assert.equal(meta.exif,undefined);
         }
         assert.equal((await download(2)).status,404);
         assert.equal((await request(path + row._id,"GET")).status,401);

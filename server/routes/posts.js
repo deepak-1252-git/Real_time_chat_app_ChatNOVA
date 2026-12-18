@@ -1,3 +1,4 @@
+const assets = require("../services/mediaAssets");
 const express = require("express");
 const protect = require("../middleware/authMiddleware");
 const Post = require("../models/Post");
@@ -22,10 +23,11 @@ router.use((_req, res, next) => {
 router.use(require("./savedPosts"));
 router.use("/:id/comments", require("./postComments"));
 router.post("/:id/reports", (req, res) => submitMessageReport(req, res, async () => {
-    const row = await readablePost(req.user.userId, req.params.id, "author createdAt caption alt photo");
-    if (!row?.photo?.length) return null;
+    const row = await readablePost(req.user.userId, req.params.id, "author createdAt caption alt photo mediaAsset");
+    const photo = await assets.read(row, "post");
+    if (!photo || !await readablePost(req.user.userId, req.params.id, "_id")) return null;
     return { _id: row._id, sender: row.author, createdAt: row.createdAt, text: row.caption || "",
-        alt: row.alt, photo: row.photo };
+        alt: row.alt, photo };
 }, "post"));
 
 router.get("/by/:author", async (req, res) => {
@@ -49,9 +51,13 @@ router.get("/by/:author", async (req, res) => {
 });
 
 async function readPost(req, res, image) {
-    const row = await readablePost(req.user.userId, req.params.id, image ? "photo" : publicFields);
+    const row = await readablePost(req.user.userId, req.params.id, image ? "author photo mediaAsset" : publicFields);
     if (!row) return unavailable(res);
-    if (image) return res.type("image/jpeg").end(row.photo);
+    if (image) {
+        const data = await assets.read(row, "post");
+        if (!data || !await readablePost(req.user.userId, req.params.id, "_id")) return unavailable(res);
+        return res.type("image/jpeg").end(data);
+    }
     if (req.query.view !== "detail") return res.json(row);
     const viewer = req.user.userId;
     const [author, [withReaction], saved] = await Promise.all([
@@ -116,6 +122,7 @@ router.delete("/:id", async (req, res) => {
         $set: { deleted: true }, $unset: { photo: 1, caption: 1, alt: 1, audience: 1, digest: 1 }
     }, { returnDocument: "before" }).select("author audience deleted").lean();
     if (!result) return unavailable(res);
+    await assets.enqueue({ kind: "post", refId: result._id });
     if (!result.deleted) require("../services/contentChanged").changed(req, result, "post", true);
     await Promise.all([PostSave.deleteMany({ post: req.params.id }), PostLike.deleteMany({ post: req.params.id }), PostComment.deleteMany({ post: req.params.id }), require("../models/Notification").deleteMany({ type: { $in: ["like", "comment", "mention"] }, target: String(req.params.id) })]);
     res.sendStatus(204);
@@ -123,6 +130,7 @@ router.delete("/:id", async (req, res) => {
 
 router.use((err, _req, res, next) => {
     if (res.headersSent) return next(err);
+    if (assets.handle(err, res)) return;
     res.status(500).json({ message: "Could not complete the post request. Please try again." });
 });
 module.exports = router;

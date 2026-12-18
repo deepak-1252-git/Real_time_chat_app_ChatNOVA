@@ -432,6 +432,7 @@ const deleteMyAccount = async (req, res) => {
         await require("../models/UserReport").deleteMany({ $or: [{ reporter: user._id }, { target: user._id }] });
         await DeviceSession.deleteMany({ userId: user._id });
         await User.deleteOne({ _id: user._id });
+        await require("../services/mediaAssets").enqueue({ $or: [{ owner: user._id }, { peer: user._id }] });
         await require("../models/NotificationMute").deleteMany({ $or: [{ recipient: user._id }, { actor: user._id }] });
         await require("../models/Story").deleteMany({ author: user._id });
         await require("../models/Post").deleteMany({ author: user._id });
