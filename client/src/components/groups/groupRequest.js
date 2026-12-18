@@ -14,3 +14,13 @@ export async function groupRequest(path, method = "GET", body, signal) {
     return data;
 }
 
+export async function loadGroupPage({ pageParam, signal, ids }) {
+    const started = performance.now();
+    const path = "/inbox" + (ids ? "?ids=" + ids.join(",") : pageParam ? "?before=" + encodeURIComponent(pageParam) : "");
+    const data = await groupRequest(path, "GET", null, AbortSignal.any([signal, AbortSignal.timeout(12000)]));
+    return { next: data.next, groups: data.groups.map(row => ({
+        ...row,
+        until: row.last ? started + Date.parse(row.last.expiresAt) - data.serverTime : Infinity,
+        badgeUntil: row.unread ? started + row.unreadUntil - data.serverTime : Infinity
+    })) };
+}

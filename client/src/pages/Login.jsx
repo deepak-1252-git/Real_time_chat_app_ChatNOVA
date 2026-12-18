@@ -1,4 +1,4 @@
-import { postPath, storyPath, profilePath } from "../auth/postLinks";
+import { postPath, storyPath, profilePath, groupPath } from "../auth/postLinks";
 import { signIn, signInWithGoogle } from "../auth/webSession";
 import { useState } from "react";
 import { Link, useNavigate, useLocation } from "react-router-dom";
@@ -12,6 +12,7 @@ function Login() {
     const sessionEnded = query.get("reason") === "session-ended";
     const post = postPath(query.get("post"));
     const profile = profilePath(query.get("user"));
+    const group = groupPath(query.get("group"));
     const story = storyPath(query.get("story"));
     const [email, setEmail] = useState("");
     const [password, setPassword] = useState("");
@@ -26,7 +27,8 @@ function Login() {
         try {
             if (credential) await signInWithGoogle(credential, rememberMe);
             else await signIn(email, password, rememberMe);
-            if (post || story || profile) navigate(post || story || profile, { replace: true });
+            const destination = post || story || profile || group;
+            if (destination) navigate(destination, { replace: true });
             else navigate("/chat");
         } catch (error) {
             setError(error.message || "Could not sign in. Please try again.");
@@ -47,7 +49,8 @@ function Login() {
                           ? "Sign in to view stories."
                           : post
                             ? "Sign in to open this post."
-                            : profile ? "Sign in to view this profile." : "Sign in to continue your conversations."}
+                            : profile ? "Sign in to view this profile."
+                              : group ? "Sign in to open this group." : "Sign in to continue your conversations."}
                 </p>
                 <form
                     onSubmit={(e) => {

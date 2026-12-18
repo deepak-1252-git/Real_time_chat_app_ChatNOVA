@@ -1,4 +1,6 @@
 import { bindSocketSession } from "../auth/socketSession";
+import { loadGroupPage } from "../components/groups/groupRequest";
+import { resetGroups, watchGroupSummaries, syncGroupMessages } from "./groups";
 import socket from "../socket";
 import { cache, refresh, discard, forgetPeer, revokeSocial, removeContent, social } from "./client";
 import { recordMessage, reactToMessage, receipts, expireChats } from "./chat";
@@ -12,6 +14,7 @@ export function activeChat(value) {
 export function observeSession() {
     let disconnected = false;
     const unbind = bindSocketSession(socket);
+    const summaries = watchGroupSummaries(loadGroupPage);
     function catchUp() {
         expireChats();
         // Inactive queries are marked stale only. Attachments are immutable.
@@ -25,9 +28,8 @@ export function observeSession() {
         refresh("profile");
         refresh("activity");
     }
-    function groupsChanged() {
-        discard({ queryKey: ["group"] });
-        discard({ queryKey: ["groups"] });
+    function groupsChanged(id) {
+        resetGroups(id);
     }
     function removed({ userId } = {}) {
         groupsChanged();
@@ -47,6 +49,7 @@ export function observeSession() {
     }
     function content({ kind, id, owner, deleted } = {}) {
         if (kind === "account") {
+            groupsChanged();
             forgetPeer(owner);
             revokeSocial();
             return;
@@ -97,7 +100,8 @@ export function observeSession() {
         directoryChanged: () => { relationships(); groupsChanged(); revokeSocial(); },
         safetyChanged: () => { relationships(); groupsChanged(); revokeSocial(); },
         groupsChanged,
-        groupHistoryChanged: id => refresh("group", id),
+        groupHistoryChanged: id => { syncGroupMessages(id); summaries.hint(id); },
+        groupReadChanged: summaries.hint,
         contentChanged: content
     };
     for (const [event, handler] of Object.entries(handlers)) socket.on(event, handler);
@@ -113,6 +117,7 @@ export function observeSession() {
         window.removeEventListener("online", online);
         document.removeEventListener("visibilitychange", visible);
         peer = null;
+        summaries.stop();
         unbind();
         socket.disconnect();
     };

@@ -1,12 +1,14 @@
+import GroupSection from "../groups/GroupSection";
 import Avatar from "../globalcomp/Avatar";
 
 const time = new Intl.DateTimeFormat(undefined, { hour: "numeric", minute: "2-digit" });
 
-export default function InboxList({ users, selectedUser, onSelectUser, lastMessages, unreadCounts, typingUsers, drafts, pendingSends, query, loading, error, onFind, onRetry }) {
+export default function InboxList({ groups, users, selectedUser, onSelectUser, lastMessages, unreadCounts, typingUsers, drafts, pendingSends, query, loading, error, onFind, onRetry }) {
     return <div className="inbox-rows">
+        <GroupSection {...groups} query={query} />
         {error && <div className="inbox-feedback" role="alert">{error} <button onClick={onRetry}>Retry</button></div>}
         {!users.length && !error && <div className="inbox-feedback" role="status">
-            {loading ? "Loading conversations…" : query.trim() ? "No matching conversations." : <>Your conversations will appear here.<button onClick={onFind}>Find people</button></>}
+            {loading ? "Loading conversations…" : query.trim() ? "No matching direct messages." : <>Your conversations will appear here.<button onClick={onFind}>Find people</button></>}
         </div>}
         {users.map(person => {
             const id = String(person.userId);

@@ -10,7 +10,7 @@ import UserList from "./UserList";
 const TABS = ["meet", "online", "discover", "requests"];
 
 function Sidebar({
-    activeTab, setActiveTab, users, selectedUser, profileId, onProfile, hasMore, onRetrySearch,
+    groups, activeTab, setActiveTab, users, selectedUser, profileId, onProfile, hasMore, onRetrySearch,
     onOpen, user, onSelectUser, searchText, setSearchText, lastMessages, unreadCounts,
     typingUsers, drafts, pendingSends, inboxQuery, setInboxQuery, onRetry, onAction, onScrollEnd, loading, error, pendingCount
 }) {
@@ -106,7 +106,7 @@ function Sidebar({
             {activeTab === "discover" ? <PeopleResults users={users} query={searchText}
                 current={profileId} onOpen={onProfile} onMore={onScrollEnd} hasMore={hasMore}
                 loading={loading} error={error} retry={onRetrySearch} /> :
-                activeTab === "meet" ? <InboxList {...{ users, selectedUser, onSelectUser, lastMessages, unreadCounts, typingUsers, drafts, pendingSends, loading, error, onRetry }}
+                activeTab === "meet" ? <InboxList {...{ groups, users, selectedUser, onSelectUser, lastMessages, unreadCounts, typingUsers, drafts, pendingSends, loading, error, onRetry }}
                 query={inboxQuery} onFind={discover} /> : <UserList
                 users={filtered} onProfile={onProfile}
                 tab={activeTab}

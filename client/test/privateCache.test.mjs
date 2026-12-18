@@ -1,5 +1,6 @@
 import test, { afterEach } from "node:test";
 import assert from "node:assert/strict";
+import { groupInboxKey, mergeSummaries, resetGroups, syncGroupMessages, watchGroupSummaries } from "../src/cache/groups.js";
 import { QueryObserver } from "@tanstack/react-query";
 import { cache, clearSessionCache, forgetPeer, generation, removeContent, revokeSocial, trimMedia, updatePost } from "../src/cache/client.js";
 import { expireChats, markRead, mergePage, reactToMessage, receipts, recordMessage } from "../src/cache/chat.js";
@@ -137,12 +138,68 @@ test("a block revokes profile details, public post lists and photos together", (
 });
 
 test("login preserves only valid profile IDs and known destinations", async () => {
-    const { postLoginPath, profilePath } = await import("../src/auth/postLinks.js");
+    const { postLoginPath, profilePath, groupPath } = await import("../src/auth/postLinks.js");
     const id = "abcdef0123456789abcdef01";
     assert.equal(profilePath(id.toUpperCase()), "/chat?user=" + id);
     assert.equal(postLoginPath("/chat", false, "?next=spam&user=" + id), "/login?user=" + id);
     assert.equal(postLoginPath("/chat", true, "?user=" + id), "/login?reason=session-ended&user=" + id);
     assert.equal(postLoginPath("/chat", false, "?user=..%2Fexternal"), "/login");
     assert.equal(profilePath("//external.example"), null);
+    assert.equal(groupPath(id.toUpperCase()), "/chat?group=" + id);
+    assert.equal(postLoginPath("/chat", false, "?group=" + id), "/login?group=" + id);
+    assert.equal(postLoginPath("/chat", false, "?group=..%2Fexternal"), "/login");
+    assert.equal(groupPath("//external.example"), null);
     assert.equal(postLoginPath("/posts/" + id, false, "?user=" + id), "/login?post=" + id);
+});
+
+test("targeted inbox updates preserve paging, remove revoked rows and avoid duplicates", () => {
+    const data = { pages: [{ groups: [{ id: "A" }, { id: "B" }], next: "cursor" },
+        { groups: [{ id: "C", unread: 2 }], next: null }], pageParams: ["", "cursor"] };
+    const updated = mergeSummaries(data, ["B", "C", "D"], [{ id: "D", unread: 1 }, { id: "C", unread: 0 }]);
+    assert.deepEqual(updated.pages.flatMap(p => p.groups), [{ id: "D", unread: 1 }, { id: "C", unread: 0 }, { id: "A" }]);
+    assert.equal(updated.pages[0].next, "cursor");
+    assert.deepEqual(updated.pageParams, data.pageParams);
+});
+
+test("a group history event during first load schedules one fresh read for that group", async () => {
+    const key = ["group", "A", "seat", ""];
+    let release;
+    const delayed = new Promise(resolve => { release = resolve; });
+    let calls = 0;
+    cache.setQueryData(["group", "B", "other", ""], { messages: [] });
+    const observer = new QueryObserver(cache, { queryKey: key, queryFn: () => ++calls === 1 ? delayed : "current" });
+    const stop = observer.subscribe(() => {});
+    try {
+        syncGroupMessages("A");
+        syncGroupMessages("A");
+        release("stale");
+        await new Promise(resolve => setImmediate(resolve));
+        assert.equal(get(...key), "current");
+        assert.equal(calls, 2);
+        assert.equal(cache.getQueryState(["group", "B", "other", ""]).isInvalidated, false);
+    } finally { stop(); }
+});
+
+test("membership revocation wins over a delayed preview update and erases the old seat", async () => {
+    const id = "a".repeat(24);
+    const empty = { pages: [{ groups: [] }], pageParams: [""] };
+    cache.setQueryData(groupInboxKey, { pages: [{ groups: [{ id }] }], pageParams: [""] });
+    cache.setQueryData(["group", id, "old", ""], { messages: ["private"] });
+    cache.setQueryData(["groups", "detail", id], { seatId: "old" });
+    const observer = new QueryObserver(cache, { queryKey: groupInboxKey, queryFn: () => empty });
+    const stop = observer.subscribe(() => {});
+    const started = Promise.withResolvers();
+    const response = Promise.withResolvers();
+    const events = watchGroupSummaries(({ ids }) => { started.resolve(ids); return response.promise; });
+    try {
+        events.hint(id);
+        events.hint(id);
+        assert.deepEqual(await started.promise, [id]);
+        resetGroups(id);
+        response.resolve({ groups: [{ id, last: "private" }] });
+        await new Promise(resolve => setImmediate(resolve));
+        assert.deepEqual(get(...groupInboxKey), empty);
+        assert.equal(get("group", id, "old", ""), undefined);
+        assert.equal(get("groups", "detail", id), undefined);
+    } finally { events.stop(); stop(); }
 });

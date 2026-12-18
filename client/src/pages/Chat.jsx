@@ -2,6 +2,7 @@ import { useLocation, useNavigate, useSearchParams } from "react-router-dom";
 import ProfileModal from "../components/profilemenu/ProfileModal";
 import SettingsModal from "../components/profilemenu/SettingsModal";
 import SignOutDialog from "../components/profilemenu/SignOutDialog";
+import { useGroupInbox } from "../components/groups/useGroupInbox";
 import useSendOutbox from "../hooks/useSendOutbox";
 import { authFetch } from "../auth/webSession";
 import socket from "../socket";
@@ -39,6 +40,7 @@ import { playNotificationSound } from "../utils/notificationSounds";
 
 import { lazy, Suspense, useCallback, useEffect, useEffectEvent, useRef, useState } from "react";
 
+const GroupPane = lazy(() => import("../components/groups/GroupPane"));
 const GroupManager = lazy(() => import("../components/groups/GroupManager"));
 
 const UserProfileView = lazy(() => import("../components/people/UserProfileView"));
@@ -50,7 +52,10 @@ function Chat() {
     const [viewParams, setViewParams] = useSearchParams();
     const location = useLocation();
     const profileId = viewParams.has("user") ? viewParams.get("user").toLowerCase() || "invalid" : null;
-    const view = !profileId && viewParams.get("view") === "feed" ? "feed" : "inbox";
+    const groupId = !profileId && viewParams.has("group") ? viewParams.get("group").toLowerCase() || "invalid" : null;
+    const groupInbox = useGroupInbox();
+    const [manageId, setManageId] = useState(null);
+    const view = !groupId && !profileId && viewParams.get("view") === "feed" ? "feed" : "inbox";
     const setView = name => setViewParams(name === "feed" ? { view: "feed" } : {}, { replace: true });
     const [panel, setPanel] = useState(null);
     const trigger = useRef(null);
@@ -60,6 +65,7 @@ function Chat() {
         requestAnimationFrame(() => trigger.current?.focus({ preventScroll: true }));
     }
     function open(name, button) {
+        if (name === "groups") setManageId(null);
         if (name === "review") { navigate("/review"); return; }
         if (name === "inbox" || name === "feed") {
             setView(name);
@@ -69,6 +75,29 @@ function Chat() {
             trigger.current = button;
             setPanel(name);
         }
+    }
+    function manageGroup(id, button) {
+        trigger.current = button;
+        setManageId(id);
+        setPanel("groups");
+    }
+    function selectGroup(id) {
+        setPanel(null);
+        setActiveTab("meet");
+        setInboxQuery("");
+        if (groupId !== id) setViewParams({ group: id }, {
+            replace: Boolean(groupId),
+            state: { fromInbox: groupId ? Boolean(location.state?.fromInbox) : view === "inbox" && !profileId && !selectedUser }
+        });
+    }
+    function backFromGroup() {
+        if (location.state?.fromInbox) navigate(-1);
+        else setView("inbox");
+        setActiveTab("meet");
+        requestAnimationFrame(() => {
+            const row = Array.from(document.querySelectorAll("[data-group]")).find(el => el.dataset.group === groupId);
+            (row || document.querySelector(".inbox-groups"))?.focus({ preventScroll: true });
+        });
     }
     function findPeople() {
         setView("inbox");
@@ -649,20 +678,20 @@ function Chat() {
         setSelectedUser(null);
         setShowChat(false);
     });
-    const chatPeer = view === "inbox" && !profileId ? location.state?.chatPeer : null;
+    const chatPeer = view === "inbox" && !groupId && !profileId ? location.state?.chatPeer : null;
     const canOpen = Boolean(chatPeer && connections.some(person => person.userId === chatPeer));
     const previousProfile = useRef(null);
     useEffect(() => {
         if (canOpen) activate(chatPeer);
         else deactivate();
-        if (!profileId && !chatPeer && previousProfile.current && view === "inbox") {
+        if (!groupId && !profileId && !chatPeer && previousProfile.current && view === "inbox") {
             const previous = previousProfile.current;
             if (/^[a-f0-9]{24}$/.test(previous)) {
                 document.querySelector(`[data-profile="${previous}"]`)?.focus({ preventScroll: true });
             }
         }
         previousProfile.current = profileId;
-    }, [canOpen, chatPeer, profileId, view]);
+    }, [canOpen, chatPeer, profileId, groupId, view]);
     const handleBackToSidebar = () => {
         const previous = activePeer.current;
         setView("inbox");
@@ -670,13 +699,13 @@ function Chat() {
     };
 
     return (
-        <div className={`chat-page ${showChat || profileId ? "mobile-chat-open" : "mobile-sidebar-open"}`}>
+        <div className={`chat-page ${showChat || profileId || groupId ? "mobile-chat-open" : "mobile-sidebar-open"}`}>
 
             
             <ProfileMenu user={user} onOpen={open} active={panel || view} connected={connected}
-                unread={Object.values(unreadCounts).reduce((total, count) => total + count, 0)} />
+                unread={groupInbox.total + Object.values(unreadCounts).reduce((total, count) => total + count, 0)} />
             <Suspense fallback={<p className="call-result" role="status">Opening…</p>}>
-                {panel === "groups" && <GroupManager contacts={enrichedConnections} onClose={closePanel}/>}
+                {panel === "groups" && <GroupManager target={manageId} onSelect={selectGroup} contacts={enrichedConnections} onClose={closePanel}/>}
                 {panel === "activity" && <ActivityInbox onClose={closePanel}/>}
             </Suspense>
             {panel === "profile" && <ProfileModal user={user} onOpen={open} onClose={closePanel}/>}
@@ -685,7 +714,8 @@ function Chat() {
             {view === "feed" ? <Suspense fallback={<p role="status">Loading feed…</p>}>
                 <CommunityFeed viewer={user.id} onFind={findPeople} onProfile={openProfile}/>
             </Suspense> : <>
-            <Sidebar onOpen={open} user={user} activeTab={activeTab}
+            <Sidebar groups={{ inbox: groupInbox, current: groupId, select: selectGroup, manage: manageGroup }}
+                onOpen={open} user={user} activeTab={activeTab}
                 setActiveTab={(tab) => { setActiveTab(tab); setActionError(""); }}
                 users={sidebarUsers}
                 selectedUser={selectedUser}
@@ -709,6 +739,9 @@ function Chat() {
                 <UserProfileView key={profileId} id={profileId} onBack={backFromProfile}
                     onAction={handleConnectionAction} onMessage={selectUser}
                     onBlocked={() => { setView("inbox"); revokeDiscover(); }}/>
+            </Suspense> : groupId ? <Suspense fallback={<main className="group-thread" role="status">Opening group…</main>}>
+                <GroupPane key={groupId} id={groupId} onBack={backFromGroup} onManage={manageGroup} covered={Boolean(panel)}
+                    connected={connected} />
             </Suspense> : <ChatWindow key={selectedUser || "empty"} onProfile={() => openProfile(selectedUser)}
                 emptyActions={{ contact: enrichedConnections[0], onChat: selectUser, onFind: findPeople, onOpen: open }}
                 selectedUser={selectedUser}

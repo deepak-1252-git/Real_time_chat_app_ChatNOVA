@@ -8,6 +8,10 @@ export function profilePath(id) {
     return typeof id === "string" && postIdPattern.test(id) ? "/chat?user=" + id.toLowerCase() : null;
 }
 
+export function groupPath(id) {
+    return typeof id === "string" && postIdPattern.test(id) ? "/chat?group=" + id.toLowerCase() : null;
+}
+
 export function storyPath(id) {
     if (id === "all") return "/stories";
     return typeof id === "string" && postIdPattern.test(id) ? "/stories/" + id.toLowerCase() : null;
@@ -19,8 +23,10 @@ export function postLoginPath(pathname, expired = false, search = "") {
     const story = /^\/stories(?:\/([a-f0-9]{24}))?\/?$/i.exec(pathname);
     const query = new URLSearchParams();
     if (expired) query.set("reason", "session-ended");
-    const person = new URLSearchParams(search).get("user");
+    const input = new URLSearchParams(search);
+    const person = input.get("user"), group = input.get("group");
     if (pathname === "/chat" && profilePath(person)) query.set("user", person.toLowerCase());
+    else if (pathname === "/chat" && groupPath(group)) query.set("group", group.toLowerCase());
     if (story) query.set("story", story[1]?.toLowerCase() || "all");
     if (id) query.set("post", id.toLowerCase());
     return query.size ? "/login?" + query : "/login";

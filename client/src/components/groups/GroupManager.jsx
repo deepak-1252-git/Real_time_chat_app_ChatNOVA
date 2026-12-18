@@ -1,7 +1,7 @@
 import { useEffect, useRef, useState } from "react";
 import { ChevronDown, UsersRound, X } from "lucide-react";
 import { groupRequest } from "./groupRequest";
-import GroupThread from "./GroupThread";
+import { resetGroups } from "../../cache/groups";
 import { usePrivateRead } from "../social/usePrivateRead";
 import "../../styles/groups.css";
 
@@ -63,35 +63,22 @@ function GroupCard({ group, expanded, toggle, contacts, busy, action, openThread
     </li>;
 }
 
-export default function GroupManager({ contacts, onClose }) {
+export default function GroupManager({ contacts, onClose, target, onSelect }) {
     const dialog = useRef(null);
-    const [thread, setThread] = useState(null);
-    const returnGroup = useRef(null);
-    function openThread(group) {
-        returnGroup.current = group.id;
-        setThread({ id: group.id, name: group.name, membership: group.seatId || group.id });
-    }
-    function backToGroups() {
-        setThread(null);
-        requestAnimationFrame(() => {
-            const panel = dialog.current;
-            const trigger = panel?.querySelector('[data-group-id="' + returnGroup.current + '"] .group-primary');
-            (trigger || panel?.querySelector(".group-close"))?.focus();
-        });
-    }
+    const openThread = group => onSelect(group.id);
     const write = useRef(null);
     const [trail, setTrail] = useState([""]);
     const before = trail.at(-1);
     const [creating, setCreating] = useState(false);
     const [name, setName] = useState("");
-    const [expanded, setExpanded] = useState(null);
+    const [expanded, setExpanded] = useState(target);
     const [busy, setBusy] = useState(false);
     const [actionError, setError] = useState("");
     const [notice, setNotice] = useState("");
 
-    const [result, retry] = usePrivateRead(["groups", before], signal =>
-        groupRequest(before ? "?before=" + before : "", "GET", null, signal));
-    const page = result?.value || { groups: [], next: null };
+    const [result, retry] = usePrivateRead(target ? ["groups", "detail", target] : ["groups", "manage", before], signal =>
+        groupRequest(target ? "/" + target : before ? "?before=" + before : "", "GET", null, signal));
+    const page = target && result?.value ? { groups: [result.value] } : result?.value || { groups: [], next: null };
     const error = actionError || result?.message;
     const loading = !result;
     const load = () => { setError(""); return retry(); };
@@ -109,9 +96,14 @@ export default function GroupManager({ contacts, onClose }) {
         try {
             const data = await groupRequest(path, method, body, current.signal);
             if (current.signal.aborted) return;
+            const id = data?.id || path.split("/")[1];
+            resetGroups(id);
+            if (target && method === "DELETE" && (path === "/" + target || page.groups[0]?.role !== "owner")) {
+                onClose();
+                return;
+            }
             setNotice(message);
             if (body) { setName(""); setCreating(false); setExpanded(data.id); setTrail([""]); }
-            await load();
         } catch (err) {
             if (!current.signal.aborted) {
                 await load();
@@ -124,14 +116,13 @@ export default function GroupManager({ contacts, onClose }) {
     }
 
     return <dialog ref={dialog} className="group-dialog" aria-labelledby="groups-heading" onCancel={e => { e.preventDefault(); onClose(); }}>
-        <header><h2 id="groups-heading">{thread ? thread.name : "Private groups"}</h2>
+        <header><h2 id="groups-heading">{target ? "Group details" : "Private groups"}</h2>
             <button type="button" className="group-close" aria-label="Close groups" onClick={onClose}><X size={20} /></button></header>
-        {thread ? <GroupThread key={thread.membership} thread={thread} onBack={backToGroups} /> : <>
-        {creating ? <form className="group-create" onSubmit={e => { e.preventDefault(); if (name.trim()) action("", "POST", "Group ready.", { name: name.trim() }); }}>
+        {!target && (creating ? <form className="group-create" onSubmit={e => { e.preventDefault(); if (name.trim()) action("", "POST", "Group ready.", { name: name.trim() }); }}>
             <label>Group name<input autoFocus maxLength={60} value={name} onChange={e => setName(e.target.value)} required /></label>
             <div className="group-actions"><button type="submit" className="group-primary" disabled={!name.trim() || busy}>Create group</button>
                 <button type="button" disabled={busy} onClick={() => setCreating(false)}>Cancel</button></div>
-        </form> : <button type="button" className="group-primary" disabled={busy} onClick={() => setCreating(true)}>New group</button>}
+        </form> : <button type="button" className="group-primary" disabled={busy} onClick={() => setCreating(true)}>New group</button>)}
         {error && <p role="alert">{error} <button type="button" onClick={load}>Refresh</button></p>}
         {notice && <p className="group-notice" role="status">{notice}</p>}
         {loading && !page.groups.length && <p role="status">Loading groups…</p>}
@@ -142,6 +133,5 @@ export default function GroupManager({ contacts, onClose }) {
             <button type="button" disabled={trail.length === 1 || busy || loading} onClick={() => setTrail(t => t.slice(0, -1))}>Previous</button>
             <button type="button" disabled={!page.next || busy || loading} onClick={() => setTrail(t => [...t, page.next])}>Next</button>
         </nav>}
-        </>}
     </dialog>;
 }
