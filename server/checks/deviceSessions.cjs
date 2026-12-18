@@ -305,7 +305,7 @@ test("ChatNOVA integration checks through HTTP and Socket.IO", { timeout: 180000
     assert.equal(await connect(oldToken), null);
     assert.equal(await connect(third.token), null);
     const featureChecks = [
-        "socialProfiles", "profilePosts", "followingFeed", "postLikes", "savedPosts",
+        "peopleProfile", "socialProfiles", "profilePosts", "followingFeed", "postLikes", "savedPosts",
         "postComments", "commentMentions", "photoPostReports", "activity", "stories"
     ];
     for (const name of featureChecks) {

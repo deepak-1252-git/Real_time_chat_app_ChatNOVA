@@ -143,6 +143,7 @@ const updateMe = async (req, res) => {
             await req.app.locals.refreshPresenceForUser(user._id);
         }
 
+        require("../services/contentChanged").changed(req, { author: user._id, audience: "everyone" }, "profile");
         return res.json({
             success: true,
             message: "Profile updated successfully",
@@ -214,6 +215,7 @@ const uploadProfilePicture = async (req, res) => {
             await req.app.locals.refreshPresenceForUser(user._id);
         }
 
+        require("../services/contentChanged").changed(req, { author: user._id, audience: "everyone" }, "profile");
         return res.json({
             success: true,
             message: "Profile picture updated successfully",
@@ -302,6 +304,7 @@ const updateMySettings = async (req, res) => {
             Object.prototype.hasOwnProperty.call(updates, "preferences.showLastSeen")) &&
             typeof req.app.locals.refreshPresenceForUser === "function") {
             await req.app.locals.refreshPresenceForUser(req.user.userId);
+            require("../services/contentChanged").changed(req, { author: req.user.userId, audience: "everyone" }, "profile");
         }
 
         return res.json({

@@ -1,4 +1,5 @@
 const { emitAlertTone } = require("../services/notificationSounds");
+const { relationFor } = require("./peopleProfile");
 const mongoose = require("mongoose");
 const User = require("../models/userModel");
 const Connection = require("../models/Connection");
@@ -47,12 +48,7 @@ const discoverUsers = async (req, res) => {
             success: true,
             users: users.filter(user => byPair.get(Connection.makePairKey(currentUserId, user._id))?.status !== "blocked").map((user) => {
                 const connection = byPair.get(Connection.makePairKey(currentUserId, user._id));
-                let relation = "none";
-                if (connection?.status === "accepted") relation = "connected";
-                else if (connection?.status === "pending") {
-                    relation = String(connection.requester) === currentUserId ? "request_sent" : "request_received";
-                }
-                return formatUser(user, relation);
+                return formatUser(user, relationFor(connection, currentUserId));
             }),
             pagination: { page, limit, total, hasMore: page * limit < total }
         });
@@ -142,6 +138,7 @@ const sendRequest = async (req, res) => {
                 requesterId
             });
 
+            emitToUser(req, requesterId, "connectionRequestChanged", { userId: recipientId });
             void emitAlertTone(req.app.locals.io, "request", requesterId, recipientId, connection._id);
             return res.status(201).json({
                 success: true,
@@ -220,6 +217,7 @@ const rejectRequest = async (req, res) => {
         const deleted = await Connection.findOneAndDelete({ _id: req.params.id, recipient: req.user.userId, status: "pending" });
         if (!deleted) return res.status(404).json({ success: false, message: "Incoming request not found" });
         emitToUser(req, deleted.requester, "connectionRemoved", { connectionId: String(deleted._id), userId: String(deleted.recipient), reason: "rejected" });
+        emitToUser(req, deleted.recipient, "connectionRequestChanged", { userId: String(deleted.requester) });
         return res.json({ success: true, message: "Connection request rejected" });
     } catch (error) {
         console.error("Reject connection error:", error);
@@ -230,9 +228,15 @@ const rejectRequest = async (req, res) => {
 const removeConnection = async (req, res) => {
     try {
         if (!isValidId(req.params.id)) return res.status(400).json({ success: false, message: "Invalid connection ID" });
+        const expected = req.query.status;
+        if (expected !== undefined && !["pending", "accepted"].includes(expected)) {
+            return res.status(400).json({ success: false, message: "Invalid connection state" });
+        }
+        // A stale Cancel click must not remove a request that was just accepted.
+        const member = expected === "pending" ? { requester: req.user.userId } :
+            { $or: [{ requester: req.user.userId }, { recipient: req.user.userId }] };
         const deleted = await Connection.findOneAndDelete({
-            _id: req.params.id, status: { $in: ["pending", "accepted"] },
-            $or: [{ requester: req.user.userId }, { recipient: req.user.userId }]
+            _id: req.params.id, status: expected ?? { $in: ["pending", "accepted"] }, ...member
         });
         if (!deleted) return res.status(404).json({ success: false, message: "Connection not found" });
         await require("../models/PrivateGroup").forgetConnection(deleted._id);
