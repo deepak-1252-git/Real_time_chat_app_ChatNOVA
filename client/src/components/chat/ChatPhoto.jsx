@@ -1,20 +1,20 @@
 import { useMedia } from "../../cache/useMedia";
 import PhotoViewer from "../globalcomp/PhotoViewer";
 import { useEffect, useRef, useState } from "react";
-import { Mic, ImagePlus, Image as PhotoIcon } from "lucide-react";
+import { ImagePlus, Image as PhotoIcon, Mic } from "lucide-react";
 import { authFetch } from "../../auth/webSession";
 import "../../styles/chat-photo.css";
 import { voiceTime } from "./voiceRecording";
+import PhotoEditor from "../media/PhotoEditor";
+import { sendAttachment, validPhoto } from "../media/transfer";
+import VoicePlayer from "./VoicePlayer";
 
 const endpoint = import.meta.env.VITE_API_URL + "/api/messages/photos/";
-async function readError(response, fallback = "Photo unavailable.") {
-    const body = await response.json().catch(() => ({}));
-    return typeof body.message === "string" ? body.message : fallback;
-}
-
 export function PhotoComposer({ peer, connected, onSent }) {
     const picker = useRef(null);
     const dialog = useRef(null);
+    const editor = useRef(null);
+    const key = useRef(null);
     const [draft, setDraft] = useState(null);
     const [error, setError] = useState("");
     const [busy, setBusy] = useState(false);
@@ -24,29 +24,29 @@ export function PhotoComposer({ peer, connected, onSent }) {
         if (!draft) return;
         const el = dialog.current;
         el.showModal();
-        return () => { el.close(); URL.revokeObjectURL(draft.preview); };
+        return () => el.close();
     }, [draft]);
     function choose(e) {
         const file = e.target.files?.[0];
         e.target.value = "";
         if (!file) return;
         setError("");
-        if (!["image/jpeg", "image/png"].includes(file.type) || !file.size || file.size > 3 * 1024 * 1024) {
-            setError("Choose a JPEG or PNG up to 3 MiB."); return;
+        if (!validPhoto(file)) {
+            setError("Choose a JPEG or PNG up to 10 MB."); return;
         }
-        setDraft({ file, preview: URL.createObjectURL(file), key: Date.now() + "." + crypto.randomUUID() });
+        key.current = null;
+        setDraft(file);
     }
     async function send() {
         if (!draft || request.current) return;
         const abort = new AbortController();
         request.current = abort; setBusy(true); setError("");
-        const timer = setTimeout(() => abort.abort(), 45000);
+        const timer = setTimeout(() => abort.abort(), 90000);
         try {
-            const res = await authFetch(endpoint + peer + "/" + draft.key, {
-                method: "POST", headers: { "Content-Type": draft.file.type }, body: draft.file, signal: abort.signal
-            });
-            if (!res.ok) throw new Error(await readError(res));
-            const data = await res.json();
+            const photo = await editor.current.exportPhoto();
+            key.current ??= Date.now() + "." + crypto.randomUUID();
+            const data = await sendAttachment("photo", peer, key.current, photo, abort.signal);
+            if (abort.signal.aborted) return;
             onSent(data.message);
             setDraft(null);
         } catch (err) {
@@ -61,7 +61,7 @@ export function PhotoComposer({ peer, connected, onSent }) {
         {draft && <dialog ref={dialog} className="photo-compose" aria-labelledby="compose-photo-title"
             onCancel={event => { event.preventDefault(); if (!busy) { setDraft(null); setError(""); } }}>
             <h2 id="compose-photo-title">Send photo</h2>
-            <img src={draft.preview} alt="Selected photo preview" />
+            <PhotoEditor file={draft} disabled={busy} ref={editor} onEdit={() => { key.current = null; setError(""); }}/>
             <p>This photo expires with the chat message after 24 hours.</p>
             {error && <p role="alert">{error}</p>}
             <footer><button type="button" disabled={busy} onClick={() => { setDraft(null); setError(""); }}>Cancel</button>
@@ -70,16 +70,37 @@ export function PhotoComposer({ peer, connected, onSent }) {
     </>;
 }
 
-export function ChatAttachment({ id, peer, voiceMs }) {
+function VisibleAttachment({ peer, id, voiceMs }) {
     const resource = voiceMs ? import.meta.env.VITE_API_URL + "/api/messages/voice/" : endpoint;
-    const openLabel = voiceMs ? "Load voice note · " + voiceTime(Math.ceil(voiceMs / 1000)) : "View photo";
-    const Icon = voiceMs ? Mic : PhotoIcon;
-    const { url, busy, error, open } = useMedia(["media", "chat", String(peer), id],
-        signal => authFetch(resource + id, { signal, cache: "no-store" }), false);
-    return <div className="chat-photo">
-        {url && (voiceMs ? <audio controls src={url} aria-label="Shared voice note" /> : <PhotoViewer src={url} alt="Shared chat photo" />)}
-        {!url && <button type="button" disabled={busy} onClick={open}>
-            <Icon size={18} aria-hidden="true" />{busy ? "Loading…" : openLabel}</button>}
-        {error && <span role="alert">{error}</span>}
+    const { url, blob, busy, error, open } = useMedia(["media", "chat", String(peer), id],
+        signal => authFetch(resource + id, { signal, cache: "no-store" }));
+    if (error && !busy) return <button type="button" onClick={open}>Unavailable · Retry</button>;
+    if (!url) return <AttachmentPlaceholder voiceMs={voiceMs}/>;
+    return voiceMs ? <VoicePlayer blob={blob} url={url} duration={voiceMs / 1000}/>
+        : <PhotoViewer src={url} alt="Shared chat photo" />;
+}
+
+function AttachmentPlaceholder({ voiceMs }) {
+    return <span className="attachment-placeholder" role="status">
+        {voiceMs ? <><Mic size={18}/>{voiceTime(Math.ceil(voiceMs / 1000))}</> : <><PhotoIcon size={20}/> Photo</>}
+    </span>;
+}
+
+export function ChatAttachment(props) {
+    const box = useRef(null);
+    const [visible, setVisible] = useState(false);
+    useEffect(() => {
+        const node = box.current;
+        if (!window.IntersectionObserver) { setVisible(true); return; }
+        const observer = new IntersectionObserver(([entry]) => {
+            // Keep the playing note and an open full-screen viewer mounted.
+            if (!entry.isIntersecting && (node.querySelector("dialog[open]") || node.querySelector("audio")?.paused === false)) return;
+            setVisible(entry.isIntersecting);
+        }, { root: node.closest(".message-list") });
+        observer.observe(node);
+        return () => observer.disconnect();
+    }, []);
+    return <div ref={box} className={"chat-photo " + (props.voiceMs ? "inline-voice" : "inline-photo")}>
+        {visible ? <VisibleAttachment {...props}/> : <AttachmentPlaceholder voiceMs={props.voiceMs}/>}
     </div>;
 }

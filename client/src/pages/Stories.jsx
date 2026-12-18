@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useState } from "react";
 import { Link, useLocation, useNavigate, useParams, useSearchParams } from "react-router-dom";
-import PostComposer from "../components/social/PostComposer";
+import StoryComposer from "../components/social/StoryComposer";
 import PostPhoto from "../components/social/PostPhoto";
 import ReportDialog from "../components/safety/MessageReportDialog";
 import { storiesApi } from "../components/social/postsApi";
@@ -71,8 +71,7 @@ function Viewer({ id, ids, playing, setPlaying, navigate, before }) {
         {item && <article aria-label={"Story by " + item.username}>
             <strong>{item.username}</strong>
             <p>{item.audience === "connections" ? "Connections" : "Only me"} · Expires <time dateTime={item.expiresAt}>{new Date(item.expiresAt).toLocaleString()}</time></p>
-            <PostPhoto key={id} post={item} story />
-            {item.caption && <p className="linked-post-caption">{item.caption}</p>}
+            <PostPhoto key={id} post={item} story overlay />
             {item.mine ? (confirm ? <div className="story-nav">
                 <button type="button" disabled={busy} onClick={remove}>Confirm delete</button>
                 <button type="button" disabled={busy} onClick={() => setConfirm(false)}>Cancel</button>
@@ -96,8 +95,17 @@ const empty = [];
 export default function Stories() {
     const { id } = useParams();
     const location = useLocation(), navigate = useNavigate();
-    const [query] = useSearchParams();
-    const [compose, setCompose] = useState(() => !id && query.get("compose") === "1");
+    const [query, setQuery] = useSearchParams();
+    const [compose, setCompose] = useState(false);
+    const fromLink = query.get("compose") === "1";
+    function closeComposer() {
+        setCompose(false);
+        if (fromLink) {
+            const clean = new URLSearchParams(query);
+            clean.delete("compose");
+            setQuery(clean, { replace: true });
+        }
+    }
     const [playing, setPlaying] = useState(false);
     const before = query.get("before") || "";
     useEffect(() => {
@@ -119,9 +127,11 @@ export default function Stories() {
             <h1>{id ? "Story" : "Stories"}</h1>
             {!id ? <>
                 <p>Stories are visible for 24 hours.</p>
-                {compose ? <PostComposer story onClose={() => setCompose(false)} onPublished={newId => {
-                    setCompose(false); navigate("/stories/" + newId);
-                }} /> : <button type="button" onClick={() => setCompose(true)}>Create story</button>}
+                <button type="button" aria-haspopup="dialog" onClick={() => setCompose(true)}>Create story</button>
+                {(compose || fromLink) && <StoryComposer onClose={closeComposer} onPublished={newId => {
+                    setCompose(false);
+                    navigate("/stories/" + newId, { replace: fromLink });
+                }} />}
                 <Gallery key={before} before={before} />
             </> : validId(id) ? <Viewer key={id} id={id} ids={location.state?.ids || empty} before={location.state?.before || ""}
                 navigate={navigate} playing={playing} setPlaying={setPlaying} /> :

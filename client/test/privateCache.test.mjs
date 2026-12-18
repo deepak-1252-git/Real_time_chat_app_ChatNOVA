@@ -203,3 +203,21 @@ test("membership revocation wins over a delayed preview update and erases the ol
         assert.equal(get("groups", "detail", id), undefined);
     } finally { events.stop(); stop(); }
 });
+
+test("media preflight accepts a 25 MP PNG and rejects malformed or oversized headers before decoding", async () => {
+    const { checkDimensions } = await import("../src/components/media/photoLimits.js");
+    const header = new DataView(new ArrayBuffer(24));
+    header.setUint32(0, 0x89504e47);
+    header.setUint32(4, 0x0d0a1a0a);
+    header.setUint32(12, 0x49484452);
+    header.setUint32(16, 5000);
+    header.setUint32(20, 5000);
+    checkDimensions(header.buffer);
+    header.setUint32(20, 5001);
+    assert.throws(() => checkDimensions(header.buffer), /25 megapixels/);
+    assert.throws(() => checkDimensions(new Uint8Array([255, 216, 255, 255]).buffer), /valid JPEG/);
+    const jpeg = new Uint8Array([255,216,255,224,0,4,0,0,255,194,0,8,8,19,136,19,136,0]);
+    checkDimensions(jpeg.buffer);
+    jpeg[16]++;
+    assert.throws(() => checkDimensions(jpeg.buffer), /25 megapixels/);
+});

@@ -205,6 +205,7 @@ export default function Review({ embedded = false, onBack } = {}) {
                         <h3>Original decision</h3><p>{decisions[evidence.appeal.originalOutcome]}
                             {decisionReasonLabels[evidence.appeal.originalReason] && " · " + decisionReasonLabels[evidence.appeal.originalReason]}</p>
                     </>}
+                    {evidence.voice && <audio controls preload="none" aria-label="Reported voice note" src={evidence.voice} style={{maxWidth: "100%"}}/>}
                     {evidence.photo && <figure className="review-photo">
                         <img src={evidence.photo} alt={evidence.alt || "Reported photo"} />
                         <figcaption dir="auto">{evidence.alt}</figcaption></figure>}

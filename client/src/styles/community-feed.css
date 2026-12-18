@@ -85,6 +85,15 @@
     color: var(--text-secondary);
     text-decoration: none;
 }
+.community-feed .story-strip button.story-link {
+    display: block;
+    background: transparent;
+    border: 0;
+    border-radius: 0;
+    padding: 0;
+    color: var(--text-secondary);
+    font: 550 11px Inter, sans-serif;
+}
 .story-link i {
     display: grid;
     place-items: center;

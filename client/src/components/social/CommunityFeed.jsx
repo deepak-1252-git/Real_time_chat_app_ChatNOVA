@@ -9,6 +9,7 @@ import PostSaveButton from "./PostSaveButton";
 import PostLikeButton from "./PostLikeButton";
 import MakePublic from "./MakePublic";
 import PostPhoto from "./PostPhoto";
+import StoryComposer from "./StoryComposer";
 import PostComposer from "./PostComposer";
 import { communityFeed, profilePostPage } from "./postsApi";
 import { refresh } from "../../cache/client";
@@ -17,7 +18,8 @@ import { useStories } from "./useStories";
 import "../../styles/profile-posts.css";
 import "../../styles/community-feed.css";
 
-function StoryStrip() {
+function StoryStrip({ onShared }) {
+    const [compose, setCompose] = useState(false);
     const { rows, message, retry, refresh } = useStories("");
     return (
         <section aria-labelledby="stories-heading">
@@ -26,12 +28,16 @@ function StoryStrip() {
                 <Link to="/stories">24h updates →</Link>
             </div>
             <div className="story-strip">
-                <Link className="story-link" to="/stories?compose=1">
+                <button type="button" className="story-link" aria-haspopup="dialog" onClick={() => setCompose(true)}>
                     <i>
                         <Plus />
                     </i>
                     Your story
-                </Link>
+                </button>
+                {compose && <StoryComposer onClose={() => setCompose(false)} onPublished={() => {
+                    setCompose(false);
+                    onShared();
+                }} />}
                 {rows?.map((item) => (
                     <Link
                         key={item._id}
@@ -215,7 +221,7 @@ export default function CommunityFeed({ viewer, onFind, onProfile }) {
                         </button>
                     </p>
                 )}
-                <StoryStrip />
+                <StoryStrip onShared={() => setNotice("Story shared.")} />
                 <section aria-labelledby="community-title">
                     <div className="feed-section-title">
                         <h1 id="community-title">Community Feed</h1>

@@ -1,0 +1,39 @@
+.media-frame, .photo-thumbnail { position: relative; }
+.media-frame { width: fit-content; margin-inline: auto; }
+.media-frame img { display: block; }
+.media-overlay {
+    display: block;
+    position: absolute;
+    inset: auto 0 0;
+    max-height: 100%;
+    overflow: hidden;
+    padding: 14% 6% 10%;
+    color: #fff;
+    background: linear-gradient(transparent, #030b08a8 12cqi, #030b08da);
+    text-shadow: 0 1px 5px #000a;
+    text-align: center;
+    white-space: normal;
+    overflow-wrap: anywhere;
+    font: 650 clamp(14px, 6cqi, 26px)/1.32 Inter, system-ui, sans-serif;
+    pointer-events: none;
+}
+.media-overlay[data-size="medium"] { font-size: min(5cqi, 21px); }
+.media-overlay[data-size="long"] { font-size: min(3.6cqi, 18px); }
+.media-frame:has(.media-overlay) {
+    width: min(42.75dvh, calc(100vw - 48px));
+    aspect-ratio: 9 / 16;
+    border-radius: 16px;
+    background: #071710;
+    overflow: hidden;
+    container-type: inline-size;
+}
+body[data-chatnova-theme] .media-frame:has(.media-overlay) img { position: absolute; inset: 0; width: 100%; height: 100%; }
+.stories .post-image.story-photo {
+    aspect-ratio: 9 / 16;
+    width: min(100%, 36dvh);
+    margin: .5rem auto 1rem;
+    background: #071710;
+    border-radius: 16px;
+}
+.story-photo .photo-thumbnail, .story-stage-frame { container-type: inline-size; overflow: hidden; }
+.story-photo .photo-thumbnail img { position: absolute; inset: 0; }

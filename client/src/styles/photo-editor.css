@@ -1,0 +1,9 @@
+.media-editor { min-width: 0; margin: 10px 0; display: grid; gap: 9px; }
+.media-editor canvas { display: block; max-width: 100%; max-height: min(36dvh, 320px); width: auto; height: auto;
+    margin: auto; object-fit: contain; border-radius: 14px; }
+.media-editor [role="group"] { display: flex; flex-wrap: wrap; justify-content: center; align-items: center; gap: 4px; }
+.media-editor [role="group"] button { min-height: 36px; font: inherit; font-size: 12px; font-weight: 600;
+    padding: 5px 9px; background: var(--bg-subtle); color: var(--text-secondary); border-radius: 10px; border: 1px solid var(--border-subtle); }
+.media-editor [role="group"] button[aria-pressed="true"] { color: white; background: var(--bubble-out); }
+.media-editor label { display: flex; align-items: center; gap: 10px; font-size: 13px; }
+.media-editor label input[type="range"] { flex: 1; min-width: 0; accent-color: var(--brand); }

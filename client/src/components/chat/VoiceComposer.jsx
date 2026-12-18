@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState } from "react";
 import { Mic } from "lucide-react";
-import { authFetch } from "../../auth/webSession";
+import { sendAttachment } from "../media/transfer";
 import { startVoiceRecording, voiceTime } from "./voiceRecording";
 
 function RecorderDialog({ peer, connected, onSent, onClose }) {
@@ -78,11 +78,7 @@ function RecorderDialog({ peer, connected, onSent, onClose }) {
         sendKey.current ??= Date.now() + "." + crypto.randomUUID();
         const timeout = setTimeout(() => abort.abort(), 45000);
         try {
-            const res = await authFetch(import.meta.env.VITE_API_URL + "/api/messages/voice/" + peer + "/" + sendKey.current, {
-                method: "POST", headers: { "Content-Type": "audio/wav" }, body: draft, signal: abort.signal
-            });
-            const body = await res.json();
-            if (!res.ok) throw new Error(body.message || "Could not send this voice note.");
+            const body = await sendAttachment("voice", peer, sendKey.current, draft, abort.signal);
             if (!abort.signal.aborted) { onSent(body.message); onClose(); }
         } catch (err) {
             setError(err.name === "AbortError" ? "Confirmation timed out. Retry this voice note." : err.message);

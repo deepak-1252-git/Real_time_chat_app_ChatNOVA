@@ -18,6 +18,6 @@ export function useMedia(queryKey, load, automatic = true) {
         setSource({ data, url });
         return () => URL.revokeObjectURL(url);
     }, [data]);
-    return { url: source && source.data === data ? source.url : "", busy: isFetching,
+    return { blob: data, url: source && source.data === data ? source.url : "", busy: isFetching,
         error: error?.message, open: () => refetch({ cancelRefetch: false }) };
 }

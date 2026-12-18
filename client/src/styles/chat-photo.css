@@ -18,3 +18,29 @@ body[data-chatnova-theme="dark"] .photo-compose { background: #192b36; color: #f
 .voice-clock { display: flex; align-items: center; gap: 8px; }
 .voice-clock::before { content: ""; width: 9px; height: 9px; border-radius: 50%; background: #ca4335; }
 .voice-clock time { margin-inline-start: auto; font-variant-numeric: tabular-nums; }
+
+/* Preserve the exact same space while loading, showing media, and retrying. */
+.chat-photo { display: grid; place-items: center; max-width: 100%; min-width: 0; }
+.chat-photo.inline-photo { width: min(58vw, 272px); height: 194px; border-radius: 12px;
+    background: color-mix(in srgb, currentColor 8%, transparent); }
+.chat-photo.inline-voice { width: min(56vw, 245px); height: 52px; }
+.chat-photo .photo-thumbnail { width: 100%; min-height: 0; height: 194px; padding: 0; overflow: hidden; }
+.chat-photo .photo-thumbnail img { width: 100%; min-width: 0; height: 194px; max-height: none; object-fit: cover; }
+.chat-photo .attachment-placeholder { display: flex; gap: 8px; align-items: center; font-size: 13px; opacity: .8; }
+.voice-player { display: flex; width: 100%; min-width: 0; align-items: center; gap: 10px; }
+.voice-player audio { display: none; }
+.voice-player .voice-toggle { display: grid; place-items: center; padding: 0; border: 0; border-radius: 50%;
+    width: 40px; height: 40px; flex: none; background: var(--bubble-out); color: white; }
+.mine .voice-toggle { background: #fff; color: #0f7657; }
+.voice-wave { flex: 1; min-width: 0; height: 44px; position: relative; display: flex;
+    align-items: center; justify-content: space-between; gap: 1px; color: var(--brand); }
+.mine .voice-wave { color: white; }
+.voice-wave i { flex: 1; max-width: 3px; background: currentColor; border-radius: 10px; }
+.voice-wave input { position: absolute; inset: 0; width: 100%; height: 100%; margin: 0; opacity: 0; cursor: pointer; }
+.voice-wave:focus-within, .voice-toggle:focus-visible { outline: 2px solid currentColor; outline-offset: 2px; border-radius: 8px; }
+.voice-player time { font-variant-numeric: tabular-nums; font-size: 12px; white-space: nowrap; }
+.chat-page .message-bubble:has(.chat-photo) { min-width: 0; box-sizing: border-box; }
+@media (max-width: 480px) {
+    .chat-photo.inline-photo, .chat-photo .photo-thumbnail, .chat-photo .photo-thumbnail img { height: 162px; }
+    .voice-player { gap: 7px; }
+}
