@@ -1,6 +1,6 @@
 import { useCallback, useEffect } from "react";
-import { Link, useParams } from "react-router-dom";
-import { postPath } from "../auth/postLinks";
+import { Link, useParams, useLocation, useNavigate } from "react-router-dom";
+import { postPath, profilePath } from "../auth/postLinks";
 import PostComments from "../components/social/PostComments";
 import PostLikeButton from "../components/social/PostLikeButton";
 import PostLinkActions from "../components/social/PostLinkActions";
@@ -42,6 +42,8 @@ function PostContent({ id }) {
 
 export default function LinkedPost() {
     const { id } = useParams();
+    const navigate = useNavigate();
+    const profile = profilePath(useLocation().state?.linkedProfile);
     useEffect(() => {
         document.body.setAttribute("data-chatnova-theme", localStorage.getItem("chatnova_theme") || "light");
         const title = document.title;
@@ -49,7 +51,11 @@ export default function LinkedPost() {
         return () => { document.title = title; };
     }, []);
     return <main className="linked-post-page"><div className="linked-post-shell">
-        <Link to="/chat">Go to inbox</Link>
+        {profile ? <Link to={profile} onClick={event => {
+            if (event.button !== 0 || event.metaKey || event.ctrlKey || event.shiftKey || event.altKey) return;
+            event.preventDefault();
+            navigate(-1);
+        }}>Back to profile</Link> : <Link to="/chat">Go to inbox</Link>}
         <section className="linked-post-card" aria-labelledby="linked-post-heading">
             <h1 id="linked-post-heading">Photo post</h1>
             {postPath(id) ? <PostContent key={id} id={id} /> : <p role="status">Post unavailable.</p>}

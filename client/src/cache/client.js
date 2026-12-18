@@ -25,7 +25,7 @@ export function discard(filter) {
 export const denied = error => [401, 403, 404, 410].includes(error?.status);
 export const httpError = (response, message) => Object.assign(new Error(message), { status: response.status });
 
-export const social = new Set(["posts", "post", "feed", "saved", "stories", "comments", "intro", "activity"]);
+export const social = new Set(["profile", "posts", "post", "feed", "saved", "stories", "comments", "intro", "activity"]);
 export const postLists = new Set(["posts", "feed", "saved"]);
 export const threadKey = id => ["thread", String(id)];
 export function forgetPeer(id) {

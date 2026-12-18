@@ -36,7 +36,7 @@ function AppLoader() {
     if (data && !ended) localStorage.setItem("user", JSON.stringify(data));
   }, [data, ended]);
 
-  if (ended || error?.status === 401) return <Navigate to={postLoginPath(location.pathname)} replace />;
+  if (ended || error?.status === 401) return <Navigate to={postLoginPath(location.pathname, false, location.search)} replace />;
   if (id) return <Outlet />;
 
   return (

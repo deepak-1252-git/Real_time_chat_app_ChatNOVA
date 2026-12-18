@@ -1,6 +1,6 @@
 import { useCallback, useState } from "react";
 import { Link } from "react-router-dom";
-import { Plus, RefreshCw, Search, X } from "lucide-react";
+import { Plus, RefreshCw, Search, UserSearch, X } from "lucide-react";
 import Avatar from "../globalcomp/Avatar";
 import PostReportButton from "./PostReportButton";
 import PostLinkActions from "./PostLinkActions";
@@ -55,7 +55,7 @@ function StoryStrip() {
     );
 }
 
-function FeedPage({ viewer, mine, search, onFind }) {
+function FeedPage({ viewer, mine, search, onFind, onProfile }) {
     const [trail, setTrail] = useState([]);
     const { before, anchor } = trail.at(-1) || {};
     const read = useCallback(
@@ -101,8 +101,8 @@ function FeedPage({ viewer, mine, search, onFind }) {
                         {query
                             ? "No matching posts on this page."
                             : mine
-                                ? "Your photo posts will appear here."
-                                : "New posts from the community will appear here."}
+                              ? "Your photo posts will appear here."
+                              : "New posts from the community will appear here."}
                     </p>
                     {!mine && !query && <button onClick={onFind}>Find people</button>}
                 </div>
@@ -116,7 +116,10 @@ function FeedPage({ viewer, mine, search, onFind }) {
                             <div className="feed-author">
                                 <Avatar name={post.username || "You"} size={30} />
                                 <div>
-                                    <strong>{post.username || "You"}</strong>
+                                    {post.author !== viewer ? <button type="button" className="feed-profile"
+                                        onClick={() => onProfile(post.author)} aria-label={"View profile of " + post.username}>
+                                        {post.username}
+                                    </button> : <strong>You</strong>}
                                     <small>
                                         {post.audience === "everyone" ? "Everyone signed in" : "Only me"} ·{" "}
                                         {new Date(post.createdAt).toLocaleDateString()}
@@ -154,7 +157,7 @@ function FeedPage({ viewer, mine, search, onFind }) {
     );
 }
 
-export default function CommunityFeed({ viewer, onFind }) {
+export default function CommunityFeed({ viewer, onFind, onProfile }) {
     const [mine, setMine] = useState(false);
     const [search, setSearch] = useState("");
     const [compose, setCompose] = useState(false);
@@ -169,11 +172,14 @@ export default function CommunityFeed({ viewer, onFind }) {
                         <input
                             type="search"
                             aria-label="Search this page of posts"
-                            placeholder="Search posts or people on this page..."
+                            placeholder="Search posts on this page"
                             value={search}
                             onChange={(e) => setSearch(e.target.value)}
                         />
                     </label>
+                    <button className="feed-find" type="button" aria-label="Find people" title="Find people" onClick={onFind}>
+                        <UserSearch size={18}/><span>Find people</span>
+                    </button>
                     <button
                         className="new-post"
                         onClick={() => {
@@ -225,7 +231,7 @@ export default function CommunityFeed({ viewer, onFind }) {
                             </button>
                         </div>
                     </div>
-                    <FeedPage viewer={viewer} key={mine + ":" + revision} mine={mine} search={search} onFind={onFind} />
+                    <FeedPage viewer={viewer} onProfile={onProfile} key={mine + ":" + revision} mine={mine} search={search} onFind={onFind} />
                 </section>
             </div>
         </main>

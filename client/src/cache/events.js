@@ -22,6 +22,7 @@ export function observeSession() {
     }
     function relationships() {
         refresh("connections");
+        refresh("profile");
         refresh("activity");
     }
     function groupsChanged() {
@@ -51,6 +52,10 @@ export function observeSession() {
             return;
         }
         const mine = cache.getQueryData(["me"])?.id === owner;
+        if (!mine && ["intro", "post", "profile"].includes(kind)) {
+            if (kind === "intro" && deleted) discard({ queryKey: ["profile", owner] });
+            else refresh("profile", owner);
+        }
         if (kind === "intro") {
             if (deleted && !mine) discard({ queryKey: ["intro", owner] });
             else refresh("intro", mine ? "me" : owner);
@@ -87,6 +92,8 @@ export function observeSession() {
         connectionRemoved: removed,
         connectionAccepted: () => { relationships(); refresh("inbox"); refresh("stories"); },
         connectionRequestReceived: relationships,
+        connectionRequestChanged: relationships,
+        presenceUpdated: ({ userId }) => refresh("profile", String(userId)),
         directoryChanged: () => { relationships(); groupsChanged(); revokeSocial(); },
         safetyChanged: () => { relationships(); groupsChanged(); revokeSocial(); },
         groupsChanged,

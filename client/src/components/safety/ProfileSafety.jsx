@@ -2,8 +2,8 @@ import { useState } from "react";
 import { publishSafetyChange, safetyRequest } from "./safetyApi";
 import "../../styles/safety.css";
 
-export default function ProfileSafety({ user, onClose, reportOnly = false }) {
-    const [mode, setMode] = useState("");
+export default function ProfileSafety({ user, onClose, reportOnly = false, initialMode = "", onCancel }) {
+    const [mode, setMode] = useState(initialMode);
     const [reason, setReason] = useState("spam");
     const [details, setDetails] = useState("");
     const [busy, setBusy] = useState(false);
@@ -29,7 +29,7 @@ export default function ProfileSafety({ user, onClose, reportOnly = false }) {
         finally { setBusy(false); }
     }
     return <div className="peer-safety">
-        {!mode ? <div className="safety-buttons">
+        {!mode && initialMode ? <button type="button" onClick={onCancel}>Done</button> : !mode ? <div className="safety-buttons">
             {!reportOnly && <button type="button" onClick={() => choose("block")}>Block account</button>}
             <button type="button" onClick={() => choose("report")}>Report account</button>
         </div> : <form onSubmit={submit}>
@@ -42,7 +42,7 @@ export default function ProfileSafety({ user, onClose, reportOnly = false }) {
                 <label>Additional details (optional)<textarea maxLength={500} rows={3} value={details}
                     onChange={e => setDetails(e.target.value)} /></label>
             </>}
-            <div className="safety-buttons"><button type="button" disabled={busy} onClick={() => choose("")}>Cancel</button>
+            <div className="safety-buttons"><button type="button" disabled={busy} onClick={onCancel || (() => choose(""))}>Cancel</button>
                 <button type="submit" disabled={busy}>{busy ? "Saving…" : mode === "block" ? "Confirm block" : "Submit report"}</button></div>
         </form>}
         {notice && <p role="status">{notice}</p>}

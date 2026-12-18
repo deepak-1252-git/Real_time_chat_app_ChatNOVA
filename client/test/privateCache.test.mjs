@@ -123,3 +123,26 @@ test("inactive media has a size budget", () => {
     assert.equal(cache.getQueryCache().getAll().length, 2);
     assert.ok(get("media", "post", 3));
 });
+
+test("a block revokes profile details, public post lists and photos together", () => {
+    cache.setQueryData(["profile", "A"], { intro: "Example", relation: "connected" });
+    cache.setQueryData(["posts", "A", ""], { items: [{ _id: "picture" }] });
+    cache.setQueryData(["media", "post", "picture"], { size: 123 });
+    cache.setQueryData(["intro", "me"], { intro: "Mine" });
+    revokeSocial();
+    assert.equal(get("profile", "A"), undefined);
+    assert.equal(get("posts", "A", ""), undefined);
+    assert.equal(get("media", "post", "picture"), undefined);
+    assert.equal(get("intro", "me").intro, "Mine");
+});
+
+test("login preserves only valid profile IDs and known destinations", async () => {
+    const { postLoginPath, profilePath } = await import("../src/auth/postLinks.js");
+    const id = "abcdef0123456789abcdef01";
+    assert.equal(profilePath(id.toUpperCase()), "/chat?user=" + id);
+    assert.equal(postLoginPath("/chat", false, "?next=spam&user=" + id), "/login?user=" + id);
+    assert.equal(postLoginPath("/chat", true, "?user=" + id), "/login?reason=session-ended&user=" + id);
+    assert.equal(postLoginPath("/chat", false, "?user=..%2Fexternal"), "/login");
+    assert.equal(profilePath("//external.example"), null);
+    assert.equal(postLoginPath("/posts/" + id, false, "?user=" + id), "/login?post=" + id);
+});

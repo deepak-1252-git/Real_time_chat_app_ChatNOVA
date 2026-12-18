@@ -4,17 +4,23 @@ export function postPath(id) {
     return typeof id === "string" && postIdPattern.test(id) ? "/posts/" + id.toLowerCase() : null;
 }
 
+export function profilePath(id) {
+    return typeof id === "string" && postIdPattern.test(id) ? "/chat?user=" + id.toLowerCase() : null;
+}
+
 export function storyPath(id) {
     if (id === "all") return "/stories";
     return typeof id === "string" && postIdPattern.test(id) ? "/stories/" + id.toLowerCase() : null;
 }
 
 // Carry only known social destinations through login.
-export function postLoginPath(pathname, expired = false) {
+export function postLoginPath(pathname, expired = false, search = "") {
     const id = /^\/posts\/([a-f0-9]{24})\/?$/i.exec(pathname)?.[1];
     const story = /^\/stories(?:\/([a-f0-9]{24}))?\/?$/i.exec(pathname);
     const query = new URLSearchParams();
     if (expired) query.set("reason", "session-ended");
+    const person = new URLSearchParams(search).get("user");
+    if (pathname === "/chat" && profilePath(person)) query.set("user", person.toLowerCase());
     if (story) query.set("story", story[1]?.toLowerCase() || "all");
     if (id) query.set("post", id.toLowerCase());
     return query.size ? "/login?" + query : "/login";

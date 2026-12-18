@@ -69,8 +69,8 @@ export default function useConnections({ onConnectionRemoved } = {}) {
         if (!response.ok || !data.success) throw new Error(data.message || "Reject failed");
         await refresh();
     };
-    const remove = async (connectionId) => {
-        const response = await authFetch(`${API}/api/connections/${connectionId}`, { method: "DELETE" });
+    const remove = async (connectionId, status = "accepted") => {
+        const response = await authFetch(`${API}/api/connections/${connectionId}?status=${status}`, { method: "DELETE" });
         const data = await response.json();
         if (!response.ok || !data.success) throw new Error(data.message || "Remove failed");
         await refresh();

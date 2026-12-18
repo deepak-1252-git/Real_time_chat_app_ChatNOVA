@@ -1,6 +1,5 @@
 import { useRef, useState } from "react";
 import ContactDrawer from "./ContactDrawer";
-import UserProfilePreview from "../sidebar/UserProfilePreview";
 import PendingSends from "./PendingSends";
 import { Timer } from "lucide-react";
 import ChatHeader from "./ChatHeader";
@@ -9,7 +8,7 @@ import MessageInput from "./MessageInput";
 import EmptyChat from "./EmptyChat";
 
 function ChatWindow({
-    emptyActions, headerUsername,
+    emptyActions, headerUsername, onProfile,
     profilePicture,
     selectedUser,
     messages, outbox, sendError, pagination, connected, historyState, retryHistory, onRemove,
@@ -31,7 +30,6 @@ function ChatWindow({
 }) {
 
     const [drawer, setDrawer] = useState(false);
-    const [profile, setProfile] = useState(false);
     const infoButton = useRef(null);
     function closeDrawer() {
         setDrawer(false);
@@ -55,7 +53,7 @@ function ChatWindow({
                 isOnline={isOnline}
                 isTyping={isTyping}
                 onBack={onBack} onInfo={() => setDrawer(v => !v)} drawerOpen={drawer} infoButton={infoButton}
-                onProfile={() => setProfile(true)}
+                onProfile={onProfile}
                 lastSeen={lastSeen}
                 bio={bio}
                 onAudioCall={onAudioCall}
@@ -87,9 +85,7 @@ function ChatWindow({
         </main>
         {drawer && <ContactDrawer peer={selectedUser} name={headerUsername} picture={profilePicture} bio={bio}
             online={isOnline} messages={messages} onClose={closeDrawer} onRemove={onRemove}
-            onProfile={() => { setDrawer(false); setProfile(true); }} onCall={() => { setDrawer(false); onAudioCall(); }}/>}
-        {profile && <UserProfilePreview user={{ username:headerUsername, userId:selectedUser, profilePicture, bio, lastSeen }}
-            isOnline={isOnline} onClose={() => setProfile(false)}/>}
+            onProfile={() => { setDrawer(false); onProfile(); }} onCall={() => { setDrawer(false); onAudioCall(); }}/>}
     </>);
 }
 

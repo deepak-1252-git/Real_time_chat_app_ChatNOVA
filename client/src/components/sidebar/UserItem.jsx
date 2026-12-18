@@ -109,7 +109,7 @@ function UserItem({
                     isOnline={isOnline}
                     onClose={() => setShowPreview(false)}
                     onMessage={onClick}
-                    onViewProfile={onViewProfile}
+                    onViewProfile={onViewProfile && (() => { setShowPreview(false); onViewProfile(user); })}
                 />
             )}
         </div>

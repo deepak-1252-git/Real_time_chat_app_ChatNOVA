@@ -54,7 +54,7 @@ export function remoteSignOutHandler() {
         clearLocal();
         publish("remote-logout");
         // Leaving the document also releases active calls and outstanding media requests.
-        window.location.replace(postLoginPath(window.location.pathname, true));
+        window.location.replace(postLoginPath(window.location.pathname, true, window.location.search));
     };
 }
 
@@ -65,7 +65,7 @@ window.addEventListener("storage", (event) => {
         access = null;
         // A reset can finish in another tab of the browser whose old chat was disconnected.
         if (event.newValue?.startsWith("remote-logout:") && window.location.pathname === "/reset-password") return;
-        const target = postLoginPath(window.location.pathname, event.newValue?.startsWith("remote-logout:"));
+        const target = postLoginPath(window.location.pathname, event.newValue?.startsWith("remote-logout:"), window.location.search);
         window.location.replace(event.newValue?.startsWith("login:") ? "/chat" : target);
     }
 });
@@ -136,7 +136,7 @@ export function getAccess(force = false) {
         if (response.status === 401) {
             const hadCredentials = Boolean(access || legacy);
             clearLocal();
-            if (hadCredentials) window.location.replace(postLoginPath(window.location.pathname, true));
+            if (hadCredentials) window.location.replace(postLoginPath(window.location.pathname, true, window.location.search));
             return null;
         }
         if (!response.ok) throw new Error("Session temporarily unavailable");

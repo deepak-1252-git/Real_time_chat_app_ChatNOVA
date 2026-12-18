@@ -5,7 +5,7 @@ function UserList({
     users = [],
     tab,
     selectedUser,
-    onSelectUser,
+    onSelectUser, onProfile,
     lastMessages = {},
     unreadCounts = {},
     typingUsers = {},
@@ -19,9 +19,9 @@ function UserList({
         if (el.scrollHeight - el.scrollTop - el.clientHeight < 80) onScrollEnd?.();
     }, [onScrollEnd]);
 
-    const emptyText = tab === "online" ? "No users online" : tab === "meet" ? "No connections yet" : tab === "discover" ? "No users found" : "No pending requests";
+    const emptyText = tab === "online" ? "No users online" : tab === "meet" ? "No connections yet" : "No pending requests";
     const renderUser = (item, actionButtons = []) => {
-        const canOpenChat = tab === "online" || tab === "meet" || (tab === "discover" && item.relation === "connected");
+        const canOpenChat = tab === "online" || tab === "meet";
         return <UserItem
             key={item.userId}
             user={item}
@@ -31,6 +31,7 @@ function UserList({
             unreadCount={unreadCounts[item.userId] || 0}
             isTyping={typingUsers[String(item.userId)] === true}
             onClick={canOpenChat ? () => onSelectUser(item.userId) : undefined}
+            onViewProfile={() => onProfile(item.userId)}
             actions={actionButtons}
         />;
     };
@@ -45,22 +46,13 @@ function UserList({
                 ]))}
                 {users.outgoing?.length > 0 && <div className="connection-section-title">Sent</div>}
                 {users.outgoing?.map((item) => renderUser(item, [
-                    { label: "Cancel", kind: "subtle", onClick: () => onAction("remove", item) }
+                    { label: "Cancel", kind: "subtle", onClick: () => onAction("cancel", item) }
                 ]))}
                 {!users.incoming?.length && !users.outgoing?.length && <p className="no-users">{emptyText}</p>}
             </> : users.length === 0 && !loading ? <p className="no-users">{emptyText}</p> : users.map((item) => {
                 let actions = [];
                 if (tab === "meet") {
                     actions = [{ label: "Remove", kind: "subtle", onClick: () => onAction("remove", item) }];
-                }
-                if (tab === "discover") {
-                    if (item.relation === "none") actions = [{ label: "Connect", kind: "subtle", title: "Send chat connection request", onClick: () => onAction("request", item) }];
-                    if (item.relation === "request_sent") actions = [{ label: "Pending", kind: "subtle", disabled: true }];
-                    if (item.relation === "request_received") actions = [
-                        { label: "Accept", kind: "primary", onClick: () => onAction("accept", item) },
-                        { label: "Reject", kind: "subtle", onClick: () => onAction("reject", item) }
-                    ];
-                    if (item.relation === "connected") actions = [{ label: "Connected", kind: "subtle", disabled: true }];
                 }
                 return renderUser(item, actions);
             })}

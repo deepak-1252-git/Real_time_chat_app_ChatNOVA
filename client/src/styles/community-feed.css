@@ -193,3 +193,37 @@
         font-size: 15px;
     }
 }
+.feed-author .feed-profile {
+    background: transparent;
+    border: 0;
+    padding: 0;
+    text-align: start;
+    font: inherit;
+    font-weight: 700;
+    color: var(--text-primary);
+    overflow-wrap: anywhere;
+}
+.feed-author .feed-profile:hover { color: var(--brand); text-decoration: underline; }
+
+.feed-toolbar label { flex: 1; min-width: 0; max-width: 448px; }
+.feed-toolbar .feed-find, .feed-toolbar .new-post { flex: none; white-space: nowrap; }
+.feed-toolbar .feed-find {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    margin-left: auto;
+    min-height: 44px;
+    min-width: 44px;
+    gap: 6px;
+    padding: 8px 13px;
+    border: 1px solid var(--border-subtle);
+    border-radius: 22px;
+    font-weight: 600;
+    color: var(--brand);
+    background: var(--bg-panel);
+}
+.feed-toolbar .feed-find:hover { background: var(--brand-soft); }
+@media (max-width: 700px) {
+    .feed-toolbar .feed-find span { display: none; }
+    .feed-toolbar .feed-find { padding: 8px; }
+}

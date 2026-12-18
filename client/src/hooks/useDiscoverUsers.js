@@ -23,12 +23,15 @@ export default function useDiscoverUsers(query, active) {
         setLoading(true);
         setError("");
         try {
-            const params = new URLSearchParams({ page: String(targetPage), limit: "20", q: search.current.query.trim() });
+            const params = new URLSearchParams({ page: String(targetPage), limit: "20", q: search.current.query.trim().replace(/^@/, "") });
             const response = await authFetch(`${API}/api/users/discover?${params}`, { signal: controller.signal });
             const data = await response.json();
             if (!response.ok || !data.success) throw new Error(data.message || "Could not discover users");
             if (controller.signal.aborted) return;
-            setUsers((current) => reset ? (data.users || []) : [...current, ...(data.users || [])]);
+            setUsers(current => {
+                const rows = reset ? data.users : [...current, ...data.users];
+                return [...new Map(rows.map(person => [person.userId, person])).values()];
+            });
             nextPage.current = targetPage + 1;
             setHasMore(Boolean(data.pagination?.hasMore));
         } catch (err) {
@@ -42,10 +45,12 @@ export default function useDiscoverUsers(query, active) {
         search.current = { query, active };
         let timer;
         if (active) {
+            setLoading(true);
+            setError("");
             nextPage.current = 1;
             setUsers([]);
             setHasMore(false);
-            timer = setTimeout(() => load({ reset: true }), 300);
+            timer = setTimeout(() => load({ reset: true }), 220);
             debounce.current = timer;
         }
         return () => { clearTimeout(timer); requestRef.current?.abort(); };
@@ -55,7 +60,13 @@ export default function useDiscoverUsers(query, active) {
         if (!loading && hasMore) load({ reset: false });
     }, [hasMore, loading, load]);
 
-    const updateRelation = (userId, relation) => setUsers((items) => items.map((item) => String(item.userId) === String(userId) ? { ...item, relation } : item));
+    const revoke = useCallback(() => {
+        // Never leave a blocked result clickable while waiting for the directory to refresh.
+        requestRef.current?.abort();
+        setUsers([]);
+        setHasMore(false);
+        if (search.current.active) load({ reset: true });
+    }, [load]);
     const refresh = useCallback(() => load({ reset: true }), [load]);
-    return { users, loading, hasMore, error, loadMore, refresh, updateRelation };
+    return { users, loading, hasMore, error, loadMore, refresh, revoke };
 }

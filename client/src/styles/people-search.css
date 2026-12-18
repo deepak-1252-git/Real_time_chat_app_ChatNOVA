@@ -1,0 +1,53 @@
+.people-search, .people-search [role="search"], .people-result, .people-search button {
+    display: flex;
+    align-items: center;
+}
+.people-search { gap: 8px; margin: 0 16px 12px; flex: none; }
+.people-search [role="search"], .people-search .people-filter {
+    min-height: 44px;
+    border: 1px solid var(--border-subtle);
+    border-radius: 13px;
+    color: var(--text-secondary);
+    background: var(--bg-subtle);
+}
+.people-search [role="search"] { flex: 1; min-width: 0; padding-left: 13px; gap: 9px; }
+.people-search [role="search"]:focus-within {
+    border-color: var(--brand);
+    box-shadow: 0 0 0 3px var(--brand-soft);
+    background: var(--bg-panel);
+}
+.people-search input {
+    flex: 1;
+    min-width: 0;
+    padding: 0;
+    min-height: 42px;
+    border: 0;
+    background: transparent;
+    color: var(--text-primary);
+    font-size: 14px;
+    outline: none;
+}
+.people-search input::-webkit-search-cancel-button { display: none; }
+.people-search input::placeholder { color: var(--text-muted); }
+.people-search button { border: 0; background: transparent; width: 44px; min-height: 42px; color: inherit; justify-content: center; }
+.people-search button[aria-pressed="true"], .people-search button:hover { background: var(--brand-soft); color: var(--brand); }
+.people-results { flex: 1; min-height: 0; overflow: auto; padding: 3px 10px 18px; overscroll-behavior: contain; }
+.people-results h2 { margin: 6px 8px 8px; color: var(--text-secondary); font-size: 12px; font-weight: 600; }
+.people-result { width: 100%; background: transparent; border: 0; border-radius: 14px; text-align: left; padding: 11px 10px; gap: 12px; color: var(--text-primary); }
+.people-result > span { flex: 1; min-width: 0; }
+.people-result strong, .people-result small { display: block; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
+.people-result strong { font-size: 14px; font-weight: 650; }
+.people-result small { font-size: 12px; margin-top: 5px; color: var(--text-secondary); }
+.people-result svg, .people-results > p, .people-empty p { color: var(--text-muted); }
+.people-result:hover { background: var(--bg-hover); }
+.people-result[aria-current] { background: var(--bg-active); }
+.people-result[aria-current] svg { color: var(--brand); }
+.people-result .status-dot.offline { display: none; }
+.people-results > p, .people-empty, .people-results [role="alert"] { padding: 18px 10px; text-align: center; line-height: 1.5; }
+.people-empty svg { display: block; margin: 14px auto; color: var(--brand); }
+.people-empty p { margin: 6px 0; }
+.people-more, .people-results [role="alert"] button { display: block; margin: 8px auto; min-height: 44px; border: 0; font-weight: 600; color: var(--brand); background: transparent; }
+@media (max-width: 767px) {
+    .people-search input { font-size: 16px; }
+    .people-search { margin: 0 14px 10px; }
+}

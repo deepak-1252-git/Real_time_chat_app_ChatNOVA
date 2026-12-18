@@ -1,4 +1,4 @@
-import { useNavigate, useSearchParams } from "react-router-dom";
+import { useLocation, useNavigate, useSearchParams } from "react-router-dom";
 import ProfileModal from "../components/profilemenu/ProfileModal";
 import SettingsModal from "../components/profilemenu/SettingsModal";
 import SignOutDialog from "../components/profilemenu/SignOutDialog";
@@ -37,17 +37,20 @@ import "../styles/inbox.css";
 import { playNotificationSound } from "../utils/notificationSounds";
 
 
-import { lazy, Suspense, useCallback, useEffect, useRef, useState } from "react";
+import { lazy, Suspense, useCallback, useEffect, useEffectEvent, useRef, useState } from "react";
 
 const GroupManager = lazy(() => import("../components/groups/GroupManager"));
 
+const UserProfileView = lazy(() => import("../components/people/UserProfileView"));
 const CommunityFeed = lazy(() => import("../components/social/CommunityFeed"));
 const ActivityInbox = lazy(() => import("../components/activity/ActivityInbox"));
 
 function Chat() {
     const [selectedUser, setSelectedUser] = useState(null);
     const [viewParams, setViewParams] = useSearchParams();
-    const view = viewParams.get("view") === "feed" ? "feed" : "inbox";
+    const location = useLocation();
+    const profileId = viewParams.has("user") ? viewParams.get("user").toLowerCase() || "invalid" : null;
+    const view = !profileId && viewParams.get("view") === "feed" ? "feed" : "inbox";
     const setView = name => setViewParams(name === "feed" ? { view: "feed" } : {}, { replace: true });
     const [panel, setPanel] = useState(null);
     const trigger = useRef(null);
@@ -59,7 +62,6 @@ function Chat() {
     function open(name, button) {
         if (name === "review") { navigate("/review"); return; }
         if (name === "inbox" || name === "feed") {
-            if (activePeer.current) handleBackToSidebar();
             setView(name);
             setPanel(null);
             if (name === "inbox") setActiveTab("meet");
@@ -71,9 +73,9 @@ function Chat() {
     function findPeople() {
         setView("inbox");
         setActiveTab("discover");
-        requestAnimationFrame(() => document.querySelector('input[aria-label="Search people"]')?.focus());
+        requestAnimationFrame(() => document.querySelector('input[aria-label="Find people"]')?.focus());
     }
-    const [activeTab, setActiveTab] = useState("meet");
+    const [activeTab, setActiveTab] = useState(location.state?.peopleSearch != null ? "discover" : "meet");
     const [actionError, setActionError] = useState("");
     const [drafts, setDrafts] = useState({});
     const [inboxQuery, setInboxQuery] = useState("");
@@ -105,7 +107,7 @@ function Chat() {
     const [showChat, setShowChat] = useState(false);
     const [typingUsers, setTypingUsers] = useState({});
     const [presenceByUser, setPresenceByUser] = useState({});
-    const [discoverQuery, setDiscoverQuery] = useState("");
+    const [discoverQuery, setDiscoverQuery] = useState(location.state?.peopleSearch || "");
 
     const [connected, setConnected] = useState(socket.connected);
     const [setup, setSetup] = useState(null);
@@ -299,21 +301,23 @@ function Chat() {
     const { connections, incoming, outgoing, refresh: refreshConnections, pendingCount, loading: connectionsLoading, error: connectionsError, request: sendConnectionRequest, accept: acceptConnection, reject: rejectConnection, remove: removeConnection } = useConnections({
         onConnectionRemoved: handleConnectionRemoved
     });
-    const { users: discoverUsers, loading: discoverLoading, hasMore: discoverHasMore, error: discoverError, loadMore: loadMoreDiscover, refresh: refreshDiscover, updateRelation } = useDiscoverUsers(discoverQuery, activeTab === "discover");
+    const { users: discoverUsers, loading: discoverLoading, hasMore: discoverHasMore, error: discoverError, loadMore: loadMoreDiscover, refresh: refreshDiscover, revoke: revokeDiscover } = useDiscoverUsers(discoverQuery, activeTab === "discover");
     useEffect(() => {
         if (activeTab === "discover") refreshDiscover();
     }, [activeTab, connections, incoming, outgoing, refreshDiscover]);
     useEffect(() => {
         if (activeTab !== "discover") return;
         const refresh = () => { if (!document.hidden) refreshDiscover(); };
-        socket.on("directoryChanged", refresh);
+        socket.on("safetyChanged", revokeDiscover);
+        socket.on("directoryChanged", revokeDiscover);
         socket.on("connect", refresh);
         document.addEventListener("visibilitychange", refresh);
         return () => {
-            socket.off("directoryChanged", refresh); socket.off("connect", refresh);
+            socket.off("safetyChanged", revokeDiscover);
+            socket.off("directoryChanged", revokeDiscover); socket.off("connect", refresh);
             document.removeEventListener("visibilitychange", refresh);
         };
-    }, [activeTab, refreshDiscover]);
+    }, [activeTab, refreshDiscover, revokeDiscover]);
 
     // --------------------------------------------------------------------
     // 
@@ -581,7 +585,7 @@ function Chat() {
 
     const enrichedConnections = connections.map(enrichWithPresence).sort(sortByPresence);
     const onlineConnections = enrichedConnections.filter((item) => item.status === "online");
-    const enrichedDiscoverUsers = discoverUsers.map(enrichWithPresence).sort(sortByPresence);
+    const enrichedDiscoverUsers = discoverUsers;
     const enrichedIncoming = incoming.map(enrichWithPresence).sort(sortByPresence);
     const enrichedOutgoing = outgoing.map(enrichWithPresence).sort(sortByPresence);
 
@@ -592,42 +596,37 @@ function Chat() {
             : activeTab === "discover" ? enrichedDiscoverUsers
                 : { incoming: enrichedIncoming, outgoing: enrichedOutgoing };
 
-    const handleConnectionAction = async (action, item) => {
+    const handleConnectionAction = async (action, item, fromProfile = false) => {
         setActionError("");
-        const userId = String(item.userId);
-        const connectionId = item.connectionId || incoming.find((entry) => String(entry.userId) === userId)?.connectionId;
-        const previousRelation = item.relation;
+        const { userId, connectionId } = item;
         try {
-            if (action === "request") {
-                updateRelation(userId, "request_sent");
-                try { await sendConnectionRequest(userId); }
-                catch (error) { updateRelation(userId, previousRelation || "none"); throw error; }
-                refreshDiscover();
-            } else if (action === "accept") {
-                await acceptConnection(connectionId);
-                refreshDiscover();
-            } else if (action === "reject") {
-                await rejectConnection(connectionId);
-                refreshDiscover();
-            } else if (action === "remove") {
-                await removeConnection(connectionId);
-                forgetPeer(userId);
-                if (activePeer.current && String(activePeer.current) === userId) {
-                    if ([caller, callPeer.current].includes(userId)) endCall();
-                    activePeer.current = null;
-                    setActiveChat(null);
-                    setSelectedUser(null);
-                    setShowChat(false);
-                }
-                refreshDiscover();
-            }
+            if (action === "request") await sendConnectionRequest(userId);
+            if (action === "accept") await acceptConnection(connectionId);
+            if (action === "reject") await rejectConnection(connectionId);
+            if (action === "cancel") await removeConnection(connectionId, "pending");
+            if (action === "remove") await removeConnection(connectionId, "accepted");
         } catch (error) {
-            setActionError(error.message || "Something went wrong");
+            refreshConnections();
+            if (fromProfile) throw error;
+            setActionError(error.message || "Could not update the connection.");
         }
     };
 
-    const selectUser = async (userId) => {
-
+    // The URL names a profile. A conversation is restored from this history entry
+    // only if the signed-in user's accepted connections still contain the peer.
+    function openProfile(id) {
+        if (profileId === id) return;
+        const state = { fromApp: true, ...(activeTab === "discover" && { peopleSearch: discoverQuery }) };
+        setViewParams({ user: id }, { state });
+    }
+    function backFromProfile() {
+        if (location.state?.fromApp) navigate(-1);
+        else setView("inbox");
+    }
+    function selectUser(userId) {
+        setViewParams({}, { replace: !profileId, state: { chatPeer: String(userId) } });
+    }
+    const activate = useEffectEvent(async userId => {
         if (activePeer.current === userId) return;
         if (activePeer.current) emitStopTyping?.(activePeer.current);
         activePeer.current = userId;
@@ -641,22 +640,37 @@ function Chat() {
             const res = await authFetch(`${import.meta.env.VITE_API_URL}/api/messages/read/${userId}`, { method: "PUT" });
             if (!res.ok) throw new Error("Read update failed");
         } catch { retryInbox(); }
-    };
-
-    const handleBackToSidebar = () => {
-        const previous = activePeer.current;
+    });
+    const deactivate = useEffectEvent(() => {
+        if (!activePeer.current) return;
+        emitStopTyping(activePeer.current);
         activePeer.current = null;
-        requestAnimationFrame(() => document.querySelector(`.inbox-row[data-peer="${previous}"]`)?.focus());
-        if (selectedUser && emitStopTyping) {
-            emitStopTyping(selectedUser);
-        }
         setActiveChat(null);
         setSelectedUser(null);
         setShowChat(false);
+    });
+    const chatPeer = view === "inbox" && !profileId ? location.state?.chatPeer : null;
+    const canOpen = Boolean(chatPeer && connections.some(person => person.userId === chatPeer));
+    const previousProfile = useRef(null);
+    useEffect(() => {
+        if (canOpen) activate(chatPeer);
+        else deactivate();
+        if (!profileId && !chatPeer && previousProfile.current && view === "inbox") {
+            const previous = previousProfile.current;
+            if (/^[a-f0-9]{24}$/.test(previous)) {
+                document.querySelector(`[data-profile="${previous}"]`)?.focus({ preventScroll: true });
+            }
+        }
+        previousProfile.current = profileId;
+    }, [canOpen, chatPeer, profileId, view]);
+    const handleBackToSidebar = () => {
+        const previous = activePeer.current;
+        setView("inbox");
+        requestAnimationFrame(() => document.querySelector(`.inbox-row[data-peer="${previous}"]`)?.focus());
     };
 
     return (
-        <div className={`chat-page ${showChat ? "mobile-chat-open" : "mobile-sidebar-open"}`}>
+        <div className={`chat-page ${showChat || profileId ? "mobile-chat-open" : "mobile-sidebar-open"}`}>
 
             
             <ProfileMenu user={user} onOpen={open} active={panel || view} connected={connected}
@@ -669,13 +683,14 @@ function Chat() {
             {panel === "settings" && <SettingsModal onClose={closePanel} onOpen={open} canReview={user.canReviewMessages}/>}
             {panel === "logout" && <SignOutDialog onClose={closePanel}/>}
             {view === "feed" ? <Suspense fallback={<p role="status">Loading feed…</p>}>
-                <CommunityFeed viewer={user.id} onFind={findPeople}/>
+                <CommunityFeed viewer={user.id} onFind={findPeople} onProfile={openProfile}/>
             </Suspense> : <>
             <Sidebar onOpen={open} user={user} activeTab={activeTab}
                 setActiveTab={(tab) => { setActiveTab(tab); setActionError(""); }}
                 users={sidebarUsers}
                 selectedUser={selectedUser}
-                onSelectUser={selectUser}
+                onSelectUser={selectUser} onProfile={openProfile} profileId={profileId}
+                hasMore={discoverHasMore} onRetrySearch={refreshDiscover}
                 searchText={discoverQuery}
                 setSearchText={setDiscoverQuery}
                 lastMessages={lastMessages}
@@ -690,7 +705,11 @@ function Chat() {
                 pendingCount={pendingCount}
             />
 
-            <ChatWindow key={selectedUser || "empty"}
+            {profileId ? <Suspense fallback={<main className="person-view" role="status">Opening profile…</main>}>
+                <UserProfileView key={profileId} id={profileId} onBack={backFromProfile}
+                    onAction={handleConnectionAction} onMessage={selectUser}
+                    onBlocked={() => { setView("inbox"); revokeDiscover(); }}/>
+            </Suspense> : <ChatWindow key={selectedUser || "empty"} onProfile={() => openProfile(selectedUser)}
                 emptyActions={{ contact: enrichedConnections[0], onChat: selectUser, onFind: findPeople, onOpen: open }}
                 selectedUser={selectedUser}
                 headerUsername={selectedUsername}
@@ -716,7 +735,7 @@ function Chat() {
                 onTyping={emitTyping}
                 onStopTyping={emitStopTyping}
                 onReact={emitMessageReaction}
-            />
+            />}
 
             </>}
 
