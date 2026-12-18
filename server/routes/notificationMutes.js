@@ -7,6 +7,29 @@ const { isId } = require("../services/postAccess");
 
 const router = express.Router();
 router.use(protect, (_req, res, next) => { res.set("Cache-Control", "private, no-store"); next(); });
+
+router.get("/", async (req, res) => {
+    const recipient = req.user.userId;
+    const [mutes, hidden] = await Promise.all([
+        Mute.find({ recipient }).select("actor").lean(),
+        Connection.hiddenUserIds(recipient)
+    ]);
+    const hiddenSet = new Set(hidden.map(String));
+    const actorIds = mutes.map(row => row.actor).filter(id => !hiddenSet.has(String(id)));
+    if (!actorIds.length) return res.json({ muted: [] });
+    const users = await User.find({ _id: { $in: actorIds } })
+        .select("_id username profilePicture")
+        .sort({ username: 1, _id: 1 })
+        .lean();
+    res.json({
+        muted: users.map(user => ({
+            userId: String(user._id),
+            username: user.username,
+            profilePicture: user.profilePicture || ""
+        }))
+    });
+});
+
 router.param("peer", async (req, res, next, peer) => {
     const recipient = req.user.userId;
     if (!isId(peer) || peer.toLowerCase() === String(recipient)) return res.status(400).json({ message: "Choose another account." });
