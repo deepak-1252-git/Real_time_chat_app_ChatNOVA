@@ -44,6 +44,7 @@ export function postsApi(path, options = {}) {
 async function reactionPage(path, query, signal) {
     const readAt = performance.now();
     query.set("include", "likes");
+    query.set("byline", "1");
     query.set("saved", "me");
     const response = await socialRequest(path + "?" + query, { signal });
     return { ...await response.json(), readAt };
@@ -61,8 +62,9 @@ export function profilePostPage(owner, before, signal) {
 
 export async function savedPostPage(before, signal) {
     const readAt = performance.now();
-    const query = before ? "?" + new URLSearchParams({ before }) : "";
-    const response = await postsApi("saved" + query, { signal });
+    const query = new URLSearchParams({ include: "likes", byline: "1" });
+    if (before) query.set("before", before);
+    const response = await postsApi("saved?" + query, { signal });
     return { ...await response.json(), readAt };
 }
 

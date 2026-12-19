@@ -12,7 +12,7 @@ export default function Modal({ label, className, onDismiss, children }) {
     }, []);
     return createPortal(
         <dialog ref={dialog} className={className} aria-label={label}
-            onCancel={event => { event.preventDefault(); onDismiss(); }}
+            onCancel={event => { event.preventDefault(); event.stopPropagation(); onDismiss(); }}
             onPointerDown={event => { backdrop.current = event.target === event.currentTarget; }}
             onClick={event => {
                 if (backdrop.current && event.target === event.currentTarget) onDismiss();

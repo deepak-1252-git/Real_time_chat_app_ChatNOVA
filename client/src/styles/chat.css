@@ -760,3 +760,17 @@ body {
         right: 0;
     }
 }
+
+.message-text .shared-post-link {
+    display: inline-flex;
+    align-items: center;
+    min-height: 44px;
+    gap: 9px;
+    padding-inline: 4px;
+    max-width: 100%;
+    font-weight: 600;
+    text-decoration: underline;
+    text-underline-offset: 3px;
+    color: inherit;
+}
+.message-text .shared-post-link svg { flex: none; }

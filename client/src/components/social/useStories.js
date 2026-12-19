@@ -20,7 +20,8 @@ export function useStories(path) {
         },
         [path]
     );
-    const [result, refresh] = usePrivateRead(["stories", path], read);
+    const single = /^[a-f0-9]{24}$/i.test(path);
+    const [result, refresh] = usePrivateRead(["stories", path], read, { freshOnOpen: single });
     const [, tick] = useState(0);
     const rows = result?.value?.rows.filter((item) => item.until > performance.now());
     const deadline = rows?.length ? Math.min(...rows.map((item) => item.until)) : null;
@@ -38,6 +39,7 @@ export function useStories(path) {
     return {
         rows,
         next: result?.value?.next,
+        unavailable: result?.status === 404 || result?.status === 410 || result?.status === 403,
         retry: result?.retry,
         refresh,
         message: result?.message || (navigator.onLine ? "Loading stories…" : "Reconnect to view stories.")

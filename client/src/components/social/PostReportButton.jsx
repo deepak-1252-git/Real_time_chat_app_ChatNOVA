@@ -1,3 +1,4 @@
+import { Flag } from "lucide-react";
 import { useRef, useState } from "react";
 import ReportDialog from "../safety/MessageReportDialog";
 import PostPhoto from "./PostPhoto";
@@ -16,7 +17,7 @@ export default function PostReportButton({ post }) {
         return response.json();
     }
     return <>
-        <button type="button" ref={trigger} aria-haspopup="dialog" onClick={() => setOpen(true)}>Report post</button>
+        <button type="button" ref={trigger} aria-haspopup="dialog" onClick={() => setOpen(true)}><Flag size={18}/> Report post</button>
         {open && <ReportDialog source="post" onReport={report} onClose={close}>
             <figure className="report-post-preview"><PostPhoto post={post} />
                 <figcaption dir="auto">{post.alt}</figcaption></figure>

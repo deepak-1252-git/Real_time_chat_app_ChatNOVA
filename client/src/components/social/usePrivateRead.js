@@ -3,8 +3,9 @@ import { useQuery } from "@tanstack/react-query";
 import { denied } from "../../cache/client";
 
 // Keys always include resource identity and pagination. Never show another page as a placeholder.
-export function usePrivateRead(queryKey, read) {
-    const { data, error, refetch } = useQuery({
+export function usePrivateRead(queryKey, read, { freshOnOpen = false } = {}) {
+    const { data, error, refetch, isFetchedAfterMount, isFetching, isPaused } = useQuery({
+        ...(freshOnOpen && { refetchOnMount: "always", gcTime: 0 }),
         queryKey,
         queryFn: async ({ signal }) => {
             const controller = new AbortController();
@@ -26,6 +27,12 @@ export function usePrivateRead(queryKey, read) {
             }
         }
     });
+    // A story can become unavailable while the viewer is closed. Wait for
+    // its authenticated metadata before mounting the cached photo.
+    if (freshOnOpen) {
+        if (!isFetchedAfterMount && (isFetching || isPaused)) return [null, () => refetch()];
+        if (error) return [{ message: error.message, retry: true }, () => refetch()];
+    }
     const result = data?.unavailable ? { message: data.reason, status: data.status, retry: data.status !== 404 } :
         data !== undefined ? { value: data } : error ? { message: error.message, retry: true } : null;
     return [result, () => refetch()];

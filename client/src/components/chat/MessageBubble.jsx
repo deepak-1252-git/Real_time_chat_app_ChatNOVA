@@ -1,6 +1,7 @@
 import { ChatAttachment } from "./ChatPhoto";
 import { useRef, useState } from "react";
-import { Flag } from "lucide-react";
+import { sharedPostPath } from "../../auth/postLinks";
+import { Flag, Image, ArrowUpRight } from "lucide-react";
 import MessageReportDialog from "../safety/MessageReportDialog";
 const QUICK_REACTIONS = ["👍", "❤️", "😂", "😮", "😢", "🔥"];
 
@@ -11,6 +12,7 @@ function MessageBubble({ message, isMine, currentUserId, onReact }) {
         setReportOpen(false);
         requestAnimationFrame(() => reportTrigger.current?.focus({ preventScroll: true }));
     }
+    const shared = sharedPostPath(message.message);
     const reactions = Array.isArray(message.reactions) ? message.reactions : [];
     const groupedReactions = QUICK_REACTIONS.map((emoji) => ({
         emoji,
@@ -52,7 +54,9 @@ function MessageBubble({ message, isMine, currentUserId, onReact }) {
             <div className={`message-bubble ${isMine ? "mine" : "theirs"}`}>
 
                 {(message.photo || message.voiceMs) ? <ChatAttachment peer={isMine ? message.receiverId : message.senderId} id={message._id} voiceMs={message.voiceMs} /> : <div className="message-text">
-                    {message.message}
+                    {shared ? <a className="shared-post-link" href={shared} target="_blank" rel="noopener noreferrer">
+                        <Image size={20} aria-hidden="true" /> View shared post <ArrowUpRight size={16} aria-hidden="true" />
+                    </a> : message.message}
                 </div>}
 
                 <div className="message-time">

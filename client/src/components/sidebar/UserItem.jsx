@@ -1,3 +1,4 @@
+import { sharedPostPath } from "../../auth/postLinks";
 import { useState } from "react";
 import Avatar from "../globalcomp/Avatar";
 import FormatLastSeen from "../globalcomp/LastSeen";
@@ -68,7 +69,7 @@ function UserItem({
                     <span className="last-message">
                         {isTyping ?
                             <span className="typing-indicator">typing...</span>
-                            : lastMessage?.message || "Start a conversation"}
+                            : sharedPostPath(lastMessage?.message) ? "Shared a post" : lastMessage?.message || "Start a conversation"}
                     </span>
                     {unreadCount > 0 && (
                         <span className="unread-badge">

@@ -47,9 +47,8 @@ export default function PostSaveButton({ post, readAt, refresh, onRemoved }) {
     }
 
     return <div className="post-like">
-        <button type="button" aria-label="Save post" aria-pressed={saved} aria-disabled={busy} onClick={toggle}>
-            <Bookmark size={18} aria-hidden="true" fill={saved ? "currentColor" : "none"} />
-            {busy ? (saved ? "Removing…" : "Saving…") : saved ? "Saved" : "Save"}
+        <button type="button" className="post-icon post-bookmark" title={saved ? "Remove from saved" : "Save"} aria-label="Save post" aria-pressed={saved} aria-disabled={busy} onClick={toggle}>
+            <Bookmark size={22} aria-hidden="true" fill={saved ? "currentColor" : "none"} />
         </button>
         {error && <p role="status">{error}</p>}
     </div>;

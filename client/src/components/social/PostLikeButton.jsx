@@ -46,9 +46,8 @@ export default function PostLikeButton({ post, readAt, refresh }) {
         }
     }
     return <div className="post-like">
-        <button type="button" aria-label="Like post" aria-pressed={state.liked} aria-disabled={busy} onClick={change}>
-            <Heart size={18} aria-hidden="true" fill={state.liked ? "currentColor" : "none"} />
-            {state.liked ? "Liked" : "Like"}
+        <button type="button" className="post-icon post-heart" title={state.liked ? "Unlike" : "Like"} aria-label="Like post" aria-pressed={state.liked} aria-disabled={busy} onClick={change}>
+            <Heart size={23} aria-hidden="true" fill={state.liked ? "currentColor" : "none"} />
         </button>
         <span aria-live="polite" aria-atomic="true">{state.count} {state.count === 1 ? "like" : "likes"}</span>
         {message && <p role="status">{message}</p>}

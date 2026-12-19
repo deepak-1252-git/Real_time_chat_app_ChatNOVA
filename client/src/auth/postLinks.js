@@ -33,3 +33,10 @@ export function postLoginPath(pathname, expired = false, search = "") {
     if (id) query.set("post", id.toLowerCase());
     return query.size ? "/login?" + query : "/login";
 }
+
+// Only exact internal post paths are interactive in chat. Leave other text alone.
+export function sharedPostPath(text) {
+    if (typeof text !== "string" || !text.startsWith("/posts/")) return null;
+    const path = postPath(text.slice(7));
+    return path === text ? path : null;
+}
