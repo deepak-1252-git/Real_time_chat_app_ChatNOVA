@@ -31,7 +31,7 @@ module.exports = function publishPhoto(Model, { story = false } = {}) {
             }
             const { audience, caption: raw = story ? "" : undefined, alt, commentsEnabled } = req.body || {};
             // Multipart normalizes line breaks to CRLF. Count and store them like the textarea.
-            const caption = story && typeof raw === "string" ? raw.replace(/\r\n?/g, "\n") : raw;
+            const caption = typeof raw === "string" ? raw.replace(/\r\n?/g, "\n") : raw;
             if (story && commentsEnabled !== undefined) return res.status(400).json({ message: "Invalid story field." });
             if (commentsEnabled !== undefined && !["true", "false"].includes(commentsEnabled)) {
                 return res.status(400).json({ message: "Choose whether to allow comments." });
@@ -82,8 +82,8 @@ module.exports = function publishPhoto(Model, { story = false } = {}) {
                 if (used.has(slot)) continue;
                 if (!photo) {
                     if (direct) photo = await assets.verify(asset);
-                    else try { photo = { photo: await preparePhoto(req.file.buffer, req.file.mimetype, { story }) }; }
-                    catch { return res.status(422).json({ message: story ? "Choose a valid 9:16 story photo up to 25 megapixels." : "Choose a valid still JPEG or PNG up to 25 megapixels." }); }
+                    else try { photo = { photo: await preparePhoto(req.file.buffer, req.file.mimetype, { story, post: !story }) }; }
+                    catch { return res.status(422).json({ message: story ? "Choose a valid 9:16 story photo up to 25 megapixels." : "Choose a valid 4:5 post photo up to 25 megapixels." }); }
                 }
                 try {
                     const row = await Model.create({ author, requestId, digest, ...content, ...photo, hour, slot });

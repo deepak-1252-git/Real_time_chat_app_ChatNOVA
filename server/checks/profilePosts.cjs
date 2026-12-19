@@ -21,7 +21,7 @@ async function checkProfilePosts({ db, request, baseURL }) {
         }));
         const api = (actor, path, method = "GET", body) => request(path, method, body, tokens[actor]);
         const root = "/api/v1/posts/";
-        const image = await sharp({ create: { width: 1200, height: 400, channels: 3, background: "#619" } })
+        const image = await sharp({ create: { width: 1200, height: 1500, channels: 3, background: "#619" } })
             .png().withMetadata().toBuffer();
         async function publish(key, audience = "everyone", photo = image, caption = "Garden") {
             const form = new FormData();
@@ -33,10 +33,13 @@ async function checkProfilePosts({ db, request, baseURL }) {
         assert.equal((await publish(randomUUID(), "public")).status, 400);
         assert.equal((await publish(randomUUID(), "everyone", Buffer.alloc(100))).status, 422);
         assert.equal((await publish(randomUUID(), "everyone", Buffer.alloc(10_000_001))).status, 413);
-        const key = randomUUID(), created = await publish(key);
+        const wide = await sharp(image).resize(1200, 400).png().toBuffer();
+        assert.equal((await publish(randomUUID(), "everyone", wide)).status, 422);
+        const caption = Array(3).fill("A".repeat(166)).join("\n");
+        const key = randomUUID(), created = await publish(key, "everyone", image, caption);
         assert.equal(created.status, 201);
         const { id } = await created.json();
-        assert.equal((await (await publish(key)).json()).id, id);
+        assert.equal((await (await publish(key, "everyone", image, caption)).json()).id, id);
         assert.equal((await publish(key, "self")).status, 400);
         assert.equal(await posts.countDocuments({ author }), 1);
         assert.equal((await publish(randomUUID(), "followers")).status, 400);
@@ -76,6 +79,8 @@ async function checkProfilePosts({ db, request, baseURL }) {
         assert.equal(file.status, 200); assert.match(file.headers.get("cache-control"), /no-store/);
         assert.equal(file.headers.get("content-type"), "image/jpeg");
         const metadata = await sharp(Buffer.from(await file.arrayBuffer())).metadata();
+        assert.equal(list.items[0].caption, caption);
+        assert.equal(metadata.height, 1500);
         assert.equal(metadata.width, 1200); assert.equal(metadata.exif, undefined);
         assert.equal((await api(1, "/api/messages/" + author)).status, 403);
         assert.equal((await api(1, root + id, "DELETE")).status, 404);
@@ -115,7 +120,7 @@ async function checkProfilePosts({ db, request, baseURL }) {
         assert.equal((await api(0, root + id, "DELETE")).status, 204);
         await denied(0, detail); await denied(1, detail);
         await denied(0, id); await denied(0, id + "/photo");
-        assert.equal((await publish(key)).status, 409);
+        assert.equal((await publish(key, "everyone", image, caption)).status, 409);
         assert.equal((await posts.findOne({ requestId: key })).photo, undefined);
         for (let i = 0; i < 4; i++) assert.equal((await publish(randomUUID())).status, 201);
         assert.equal((await publish(randomUUID())).status, 429);

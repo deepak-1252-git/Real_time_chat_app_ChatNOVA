@@ -69,6 +69,10 @@ async function verify(asset) {
     if (asset.kind === "story" && info.width * 16 !== info.height * 9) {
         throw error(422, "Crop the story photo to 9:16.");
     }
+    // Legacy posts migrated by the backfill job retain their original dimensions.
+    if (asset.kind === "post" && asset.direct !== false && info.width * 5 !== info.height * 4) {
+        throw error(422, "Crop the post photo to 4:5.");
+    }
     const bytes = await download(asset);
     try {
         if (voice) return { voiceMs: prepareVoice(bytes).voiceMs };

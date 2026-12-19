@@ -21,7 +21,7 @@ async function checkPostComments({ db, request, baseURL }) {
             const res = await request("/api/auth/login", "POST", { email: account.email, password });
             assert.equal(res.status, 200); return (await res.json()).token;
         }));
-        const image = await require("sharp")({ create: { width: 2, height: 2, channels: 3, background: "green" } }).png().toBuffer();
+        const image = await require("sharp")({ create: { width: 4, height: 5, channels: 3, background: "green" } }).png().toBuffer();
         const publishId = randomUUID();
         async function publish(setting) {
             const form = new FormData();

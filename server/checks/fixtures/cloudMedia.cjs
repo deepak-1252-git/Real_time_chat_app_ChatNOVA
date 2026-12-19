@@ -107,10 +107,11 @@ test("authenticated media with disposable MongoDB and an isolated Cloudinary dou
     });
     const jpeg = await sharp({ create: { width: 120, height: 90, channels: 3, background: "#307c54" } }).jpeg().toBuffer();
     const portrait = await sharp(jpeg).resize(90,160).jpeg().toBuffer();
+    const postPhoto = await sharp(jpeg).resize(120, 150).jpeg().toBuffer();
     const key = () => Date.now() + "." + randomUUID();
     const sign = (kind, data = jpeg, peer = String(ids[1])) => ({ kind, key: kind === "post" ? randomUUID() : key(),
         bytes: data.length, digest: cloud.digest(data), peer });
-    async function upload(kind, bytes = kind === "story" ? portrait : jpeg) {
+    async function upload(kind, bytes = kind === "story" ? portrait : kind === "post" ? postPhoto : jpeg) {
         const input = sign(kind, bytes);
         const response = await api(0, "media/sign", input);
         assert.equal(response.status, 200);
@@ -121,6 +122,7 @@ test("authenticated media with disposable MongoDB and an isolated Cloudinary dou
         assert.equal(fields.context, "reservation=" + ticket.assetId);
         const info = store(fields.public_id, ticket.assetId, bytes, kind === "voice");
         if (bytes === portrait) Object.assign(info, { width: 90, height: 160 });
+        if (bytes === postPhoto) Object.assign(info, { width: 120, height: 150 });
         const social = kind === "post" || kind === "story";
         const root = social ? (kind === "story" ? "v1/stories/" : "v1/posts/") : "messages/" + (kind === "voice" ? "voice/" : "photos/");
         const body = { assetId: ticket.assetId, ...(social && { caption: "Test", alt: "Forest",
@@ -209,6 +211,11 @@ test("authenticated media with disposable MongoDB and an isolated Cloudinary dou
         assert.equal((await api(0, "v1/stories/" + id, null, "DELETE")).status, 204);
         await cleanup();
     });
+    await t.test("new posts require a 4:5 upload and reject wide photos before publication", async () => {
+        const wide = await upload("post", jpeg);
+        assert.equal((await wide.publish()).status, 422);
+        assert.equal(await Post.countDocuments({ requestId: wide.input.key }), 0);
+    });
     await t.test("story visibility, post reports and retrying failed Cloudinary destruction", async () => {
         post = await upload("post"); story = await upload("story");
         for (const item of [story, post]) {
@@ -217,7 +224,7 @@ test("authenticated media with disposable MongoDB and an isolated Cloudinary dou
             item.id = (await created.json()).id;
             assert.equal((await item.publish()).status, 200);
             const data = await api(1, item.root + item.id + "/photo");
-            assert.deepEqual(Buffer.from(await data.arrayBuffer()), item === story ? portrait : jpeg);
+            assert.deepEqual(Buffer.from(await data.arrayBuffer()), item === story ? portrait : postPhoto);
             const body = await (await api(1, item.root + item.id)).text();
             assert.ok(!body.includes("mediaAsset") && !body.includes("publicId"));
         }
@@ -235,7 +242,7 @@ test("authenticated media with disposable MongoDB and an isolated Cloudinary dou
         assert.equal(await Asset.countDocuments({ refId: post.id }), 0);
         assert.ok(!files.has(post.info.public_id));
         const copy = await Report.findOne({ reportedPost: post.id }).select("+photoEvidence");
-        assert.deepEqual(Buffer.from(copy.photoEvidence), jpeg);
+        assert.deepEqual(Buffer.from(copy.photoEvidence), postPhoto);
         assert.equal((await api(0, story.root + story.id, null, "DELETE")).status, 204);
         await cleanup();
         assert.ok(!files.has(story.info.public_id));
