@@ -1,3 +1,4 @@
+import { useMobileBack } from "../../hooks/useMobileBack";
 import { authFetch, accountDeleted } from "../../auth/webSession";
 import { useEffect, useState } from "react";
 import { useNavigate } from "react-router-dom";
@@ -19,6 +20,7 @@ function DeleteAccountModal({ onClose, googleOnly }) {
     const [error, setError] = useState("");
     const navigate = useNavigate();
 
+    useMobileBack(true, () => { if (!loading) onClose(); });
     useEffect(() => {
         const handleKeyDown = (event) => {
             if (event.key === "Escape" && !loading) onClose();

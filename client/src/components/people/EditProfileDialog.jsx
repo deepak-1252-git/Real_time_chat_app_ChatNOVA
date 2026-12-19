@@ -1,3 +1,4 @@
+import { useDialogBack } from "../../hooks/useMobileBack";
 import { useEffect, useId, useRef, useState } from "react";
 import { Camera, X } from "lucide-react";
 import { authFetch } from "../../auth/webSession";
@@ -7,6 +8,7 @@ import IntroEditor from "../social/IntroEditor";
 
 export default function EditProfileDialog({ profile, onClose, onSaved }) {
     const dialog = useRef(null);
+    useDialogBack(dialog);
     const nameId = useId();
     const bioId = useId();
     const [username, setUsername] = useState(profile?.username || "");

@@ -148,7 +148,7 @@
     line-height: 1.4;
 }
 .story-controls textarea[aria-invalid="true"] { border-color: var(--error-ink); }
-@media (max-width: 640px) {
+@media (width < 768px) {
     .story-composer[open]:has(.story-edit), .story-composer[open]:has(.story-camera) {
         width: 100vw;
         height: 100dvh;

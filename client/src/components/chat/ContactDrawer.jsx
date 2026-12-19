@@ -1,3 +1,4 @@
+import { useDialogBack } from "../../hooks/useMobileBack";
 import { useEffect, useRef } from "react";
 import { ArrowLeft, Phone, UserCircle, X } from "lucide-react";
 import Avatar from "../globalcomp/Avatar";
@@ -17,6 +18,7 @@ export default function ContactDrawer({
     onClose
 }) {
     const dialog = useRef(null);
+    useDialogBack(dialog);
     useEffect(() => {
         const el = dialog.current;
         const query = window.matchMedia("(max-width: 1023px)");

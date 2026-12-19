@@ -69,7 +69,7 @@
     line-height: 1.55;
     overflow-wrap: anywhere;
 }
-.person-edit-dialog, .person-compose-dialog { width: min(468px, calc(100vw - 28px)); overflow-y: auto; }
+.person-edit-dialog { width: min(468px, calc(100vw - 28px)); overflow-y: auto; }
 .person-dialog::backdrop { background: rgb(7 30 25 / 54%); }
 .person-dialog header, .person-posts-heading { justify-content: space-between; gap: 8px; }
 .person-dialog h2 { font-size: 18px; margin: 0; }

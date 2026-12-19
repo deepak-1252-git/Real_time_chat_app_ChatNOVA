@@ -1,3 +1,4 @@
+import { useMobileBack } from "../../hooks/useMobileBack";
 import { authFetch } from "../../auth/webSession";
 import { useEffect, useRef, useState } from "react";
 
@@ -9,6 +10,7 @@ function ChangePasswordModal({ onClose }) {
     const [notice, setNotice] = useState("");
     const currentPasswordRef = useRef(null);
 
+    useMobileBack(true, () => { if (!busy) onClose(); });
     useEffect(() => {
         currentPasswordRef.current?.focus();
         const handleKeyDown = (event) => {

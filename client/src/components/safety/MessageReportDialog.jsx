@@ -1,3 +1,4 @@
+import { useDialogBack } from "../../hooks/useMobileBack";
 import { useEffect, useId, useRef, useState } from "react";
 import { createPortal } from "react-dom";
 import { contentReportReasons } from "./reportSource";
@@ -15,6 +16,7 @@ const reportCopy = {
 export default function ReportDialog({ message, source = "direct", onReport, onClose, children }) {
     const [title, disclosure] = reportCopy[source];
     const dialog = useRef(null);
+    useDialogBack(dialog);
     const [reason, setReason] = useState("spam");
     const [details, setDetails] = useState("");
     const [busy, setBusy] = useState(false);

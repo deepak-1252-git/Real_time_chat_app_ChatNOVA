@@ -1,3 +1,4 @@
+import { useMobileBack } from "../../hooks/useMobileBack";
 import { useEffect, useRef } from "react";
 import { createPortal } from "react-dom";
 import { X, MessageCircle, UserRound, Clock } from "lucide-react";
@@ -14,6 +15,7 @@ function UserProfilePreview({
     onViewProfile
 }) {
     const dialog = useRef(null);
+    useMobileBack(Boolean(user), onClose);
     const close = useRef(onClose);
     useEffect(() => { close.current = onClose; }, [onClose]);
     useEffect(() => {

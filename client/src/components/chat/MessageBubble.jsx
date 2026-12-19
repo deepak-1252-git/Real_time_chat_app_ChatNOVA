@@ -1,3 +1,4 @@
+import Modal from "../media/Modal";
 import { ChatAttachment } from "./ChatPhoto";
 import { useRef, useState } from "react";
 import { sharedPostPath } from "../../auth/postLinks";
@@ -7,6 +8,7 @@ const QUICK_REACTIONS = ["👍", "❤️", "😂", "😮", "😢", "🔥"];
 
 function MessageBubble({ message, isMine, currentUserId, onReact }) {
     const [reportOpen, setReportOpen] = useState(false);
+    const [choosing, setChoosing] = useState(false);
     const reportTrigger = useRef(null);
     function closeReport() {
         setReportOpen(false);
@@ -18,6 +20,13 @@ function MessageBubble({ message, isMine, currentUserId, onReact }) {
         emoji,
         users: reactions.filter((reaction) => reaction.emoji === emoji)
     })).filter((group) => group.users.length > 0);
+
+    const options = QUICK_REACTIONS.map(emoji => (
+        <button type="button" key={emoji} aria-label={`React ${emoji}`}
+            onClick={() => { setChoosing(false); onReact?.(message._id, emoji); }}>
+            {emoji}
+        </button>
+    ));
 
     return (
         <div data-message-id={message._id} className={`message-row ${isMine ? "mine" : "theirs"}`}>
@@ -31,22 +40,15 @@ function MessageBubble({ message, isMine, currentUserId, onReact }) {
                         className="reaction-add-button"
                         aria-label="Add reaction"
                         title="Add reaction"
+                        onClick={() => { if (window.matchMedia("(width < 768px)").matches) setChoosing(true); }}
                     >
                         ☺
                     </button>
 
-                    <div className="reaction-options">
-                        {QUICK_REACTIONS.map((emoji) => (
-                            <button
-                                type="button"
-                                key={emoji}
-                                onClick={() => onReact?.(message._id, emoji)}
-                                aria-label={`React ${emoji}`}
-                            >
-                                {emoji}
-                            </button>
-                        ))}
-                    </div>
+                    <div className="reaction-options">{options}</div>
+                    {choosing && <Modal className="reaction-sheet" label="Add reaction" onDismiss={() => setChoosing(false)}>
+                        <div>{options}</div>
+                    </Modal>}
                 </div>
 
             </div>

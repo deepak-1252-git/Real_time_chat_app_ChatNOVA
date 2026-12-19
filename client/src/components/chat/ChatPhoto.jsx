@@ -6,26 +6,16 @@ import { authFetch } from "../../auth/webSession";
 import "../../styles/chat-photo.css";
 import { voiceTime } from "./voiceRecording";
 import PhotoEditor from "../media/PhotoEditor";
+import Modal from "../media/Modal";
+import { generation } from "../../cache/client";
 import { sendAttachment, validPhoto } from "../media/transfer";
 import VoicePlayer from "./VoicePlayer";
 
 const endpoint = import.meta.env.VITE_API_URL + "/api/messages/photos/";
 export function PhotoComposer({ peer, connected, onSent }) {
     const picker = useRef(null);
-    const dialog = useRef(null);
-    const editor = useRef(null);
-    const key = useRef(null);
     const [draft, setDraft] = useState(null);
     const [error, setError] = useState("");
-    const [busy, setBusy] = useState(false);
-    const request = useRef(null);
-    useEffect(() => () => request.current?.abort(), []);
-    useEffect(() => {
-        if (!draft) return;
-        const el = dialog.current;
-        el.showModal();
-        return () => el.close();
-    }, [draft]);
     function choose(e) {
         const file = e.target.files?.[0];
         e.target.value = "";
@@ -34,40 +24,64 @@ export function PhotoComposer({ peer, connected, onSent }) {
         if (!validPhoto(file)) {
             setError("Choose a JPEG or PNG up to 10 MB."); return;
         }
-        key.current = null;
         setDraft(file);
-    }
-    async function send() {
-        if (!draft || request.current) return;
-        const abort = new AbortController();
-        request.current = abort; setBusy(true); setError("");
-        const timer = setTimeout(() => abort.abort(), 90000);
-        try {
-            const photo = await editor.current.exportPhoto();
-            key.current ??= Date.now() + "." + crypto.randomUUID();
-            const data = await sendAttachment("photo", peer, key.current, photo, abort.signal);
-            if (abort.signal.aborted) return;
-            onSent(data.message);
-            setDraft(null);
-        } catch (err) {
-            setError(err.name === "AbortError" ? "Confirmation timed out. Retry this photo." : err.message || "Could not send photo.");
-        } finally { clearTimeout(timer); request.current = null; setBusy(false); }
     }
     return <>
         <input hidden type="file" accept="image/jpeg,image/png" aria-label="Choose photo file" ref={picker} onChange={choose} />
         <button type="button" className="input-action" disabled={!connected} aria-label="Attach photo" title="Attach photo"
             onClick={() => picker.current?.click()}><ImagePlus size={20} /></button>
         {error && !draft && <span className="photo-input-error" role="alert">{error} <button type="button" onClick={() => setError("")}>Dismiss</button></span>}
-        {draft && <dialog ref={dialog} className="photo-compose" aria-labelledby="compose-photo-title"
-            onCancel={event => { event.preventDefault(); if (!busy) { setDraft(null); setError(""); } }}>
-            <h2 id="compose-photo-title">Send photo</h2>
-            <PhotoEditor file={draft} disabled={busy} ref={editor} onEdit={() => { key.current = null; setError(""); }}/>
-            <p>This photo expires with the chat message after 24 hours.</p>
-            {error && <p role="alert">{error}</p>}
-            <footer><button type="button" disabled={busy} onClick={() => { setDraft(null); setError(""); }}>Cancel</button>
-                <button type="button" disabled={busy || !connected} onClick={send}>{busy ? "Sending…" : "Send photo"}</button></footer>
-        </dialog>}
+        {draft && <SendPhotoDialog file={draft} peer={peer} connected={connected}
+            onClose={() => setDraft(null)} onSent={message => { setDraft(null); onSent(message); }}/>}
     </>;
+}
+
+export function SendPhotoDialog({ file, peer, recipient, connected, onSent, onClose }) {
+    const editor = useRef(null);
+    const draft = useRef({});
+    const request = useRef(null);
+    const [error, setError] = useState("");
+    const [busy, setBusy] = useState(false);
+    useEffect(() => () => { request.current?.abort(); request.current = null; }, []);
+
+    async function send() {
+        if (!connected || request.current) return;
+        const abort = new AbortController();
+        const session = generation();
+        request.current = abort;
+        setBusy(true);
+        setError("");
+        const timer = setTimeout(() => abort.abort(), 90000);
+        try {
+            draft.current.photo ??= await editor.current.exportPhoto();
+            abort.signal.throwIfAborted();
+            if (generation() !== session) return;
+            draft.current.key ??= Date.now() + "." + crypto.randomUUID();
+            const data = await sendAttachment("photo", peer, draft.current.key, draft.current.photo, abort.signal);
+            abort.signal.throwIfAborted();
+            if (generation() !== session) return;
+            if (!data.message?._id) throw new Error("Send not confirmed. Retry this photo.");
+            onSent(data.message);
+        } catch (err) {
+            if (request.current === abort) setError(err.name === "AbortError" ? "Confirmation timed out. Retry this photo."
+                : err.message || "Could not send photo.");
+        } finally {
+            clearTimeout(timer);
+            if (request.current === abort) { request.current = null; setBusy(false); }
+        }
+    }
+    const title = recipient ? "Send photo to " + recipient : "Send photo";
+    return <Modal className="photo-compose" label={title} onDismiss={() => !busy && onClose()}>
+        <h2>{title}</h2>
+        <PhotoEditor file={file} disabled={busy} ref={editor} onEdit={() => { draft.current = {}; setError(""); }}/>
+        <p>This photo expires with the chat message after 24 hours.</p>
+        {!connected && <p role="status">Reconnect to send this photo.</p>}
+        {error && <p role="alert">{error}</p>}
+        <footer>
+            <button type="button" disabled={busy} onClick={onClose}>Cancel</button>
+            <button type="button" disabled={busy || !connected} onClick={send}>{busy ? "Sending…" : "Send photo"}</button>
+        </footer>
+    </Modal>;
 }
 
 function VisibleAttachment({ peer, id, voiceMs }) {

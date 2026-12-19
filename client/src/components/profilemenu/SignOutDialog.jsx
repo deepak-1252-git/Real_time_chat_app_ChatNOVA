@@ -1,3 +1,4 @@
+import { useDialogBack } from "../../hooks/useMobileBack";
 import { useEffect, useRef, useState } from "react";
 import { useNavigate } from "react-router-dom";
 import { signOut } from "../../auth/webSession";
@@ -5,6 +6,7 @@ import socket from "../../socket";
 
 export default function SignOutDialog({ onClose }) {
     const dialog = useRef(null);
+    useDialogBack(dialog);
     const [busy, setBusy] = useState(false);
     const [error, setError] = useState("");
     const navigate = useNavigate();

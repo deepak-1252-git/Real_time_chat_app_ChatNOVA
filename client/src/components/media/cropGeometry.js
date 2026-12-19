@@ -16,7 +16,7 @@ export function moveCrop(image, ratio, view, dx, dy) {
     return { zoom: view.zoom, cx: moved.x + moved.width / 2, cy: moved.y + moved.height / 2 };
 }
 
-export function drawCrop(canvas, image, ratio, view, limit) {
+export function drawCrop(canvas, image, ratio, view, limit, paint) {
     const rect = cropRect(image, ratio, view);
     const scale = Math.max(1, Math.floor(Math.min(rect.width / ratio[0], limit / Math.max(...ratio))));
     const width = ratio[0] * scale, height = ratio[1] * scale;
@@ -29,4 +29,5 @@ export function drawCrop(canvas, image, ratio, view, limit) {
     context.fillRect(0, 0, width, height);
     context.imageSmoothingQuality = "high";
     context.drawImage(image, rect.x, rect.y, rect.width, rect.height, 0, 0, width, height);
+    paint?.(context, width, height);
 }

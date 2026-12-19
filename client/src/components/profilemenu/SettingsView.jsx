@@ -1,3 +1,4 @@
+import { useMobileBack } from "../../hooks/useMobileBack";
 import { useCallback, useEffect, useRef, useState } from "react";
 import {
     ArrowLeft, Bell, ChevronRight, Flag, Laptop, LifeBuoy, Lock,
@@ -103,6 +104,7 @@ function MutedAccounts() {
 export default function SettingsView({ onBack, onOpen, canReview }) {
     const [section, setSection] = useState("account");
     const [mobileDetail, setMobileDetail] = useState(false);
+    useMobileBack(mobileDetail, () => setMobileDetail(false));
     const [settings, setSettings] = useState(DEFAULT_SETTINGS);
     const [loading, setLoading] = useState(true);
     const [savingKey, setSavingKey] = useState("");

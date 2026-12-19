@@ -106,8 +106,12 @@ body[data-chatnova-theme]
     --intro-line: var(--border-subtle);
 }
 .chat-page {
+    display: flex;
+    width: 100%;
     height: 100vh;
     height: 100dvh;
+    overflow: hidden;
+    background: var(--wash);
     position: relative;
     color: var(--ink);
     font-size: 14px;
@@ -644,161 +648,6 @@ dialog::backdrop {
         inset: 0 0 0 auto;
         width: min(360px, 100%);
         height: 100dvh;
-    }
-}
-@media (max-width: 767px) {
-    .chat-page {
-        flex-direction: row;
-    }
-    .chat-page > .nova-rail {
-        position: absolute;
-        left: 14px;
-        right: 14px;
-        bottom: max(14px, env(safe-area-inset-bottom));
-        width: auto;
-        height: 58px;
-        padding: 5px 9px;
-        border: 1px solid var(--border-subtle);
-        border-radius: 999px;
-        background: color-mix(in srgb, var(--bg-panel) 88%, transparent);
-        box-shadow: 0 12px 32px -8px #0b3b2e39;
-        backdrop-filter: blur(18px);
-        overflow: visible;
-    }
-    .nova-rail .nav-main {
-        display: flex;
-        justify-content: space-around;
-        width: 100%;
-    }
-    .nova-rail .nav-main:before,
-    .nova-rail .nav-self,
-    .nova-rail .nav-tools {
-        display: none;
-    }
-    .nova-rail .nav-action {
-        color: var(--text-muted);
-    }
-    .nova-rail .nav-action[aria-current] {
-        background: var(--brand-soft);
-        color: var(--brand);
-    }
-    .chat-page.mobile-chat-open > .nova-rail,
-    .chat-page.mobile-chat-open > .chat-sidebar,
-    .chat-page.mobile-sidebar-open > .chat-window {
-        display: none;
-    }
-    .chat-page.mobile-sidebar-open > .chat-sidebar {
-        display: flex;
-        width: 100%;
-        flex: 1;
-        height: 100%;
-        padding-bottom: 85px;
-    }
-    .chat-page.mobile-chat-open > .chat-window {
-        display: flex;
-        width: 100%;
-        height: 100%;
-    }
-    .chat-sidebar .inbox-heading {
-        padding: 8px 14px;
-    }
-    .inbox-heading .inbox-wordmark {
-        display: none;
-    }
-    .inbox-heading h1 {
-        font-size: 16px;
-        margin: 0;
-    }
-    .mobile-self,
-    .mobile-settings {
-        display: inline-grid;
-        place-items: center;
-    }
-    .mobile-self {
-        padding: 0;
-        background: none;
-        border: 0;
-        border-radius: 50%;
-    }
-    .mobile-settings {
-        padding: 0;
-        width: 31px;
-    }
-    .mobile-self .status-dot {
-        display: none;
-    }
-    .chat-page .back-button {
-        display: grid;
-        flex: none;
-        width: 32px;
-    }
-    .chat-page .chat-window .chat-header {
-        height: 50px;
-        padding: 4px 8px;
-        gap: 4px;
-    }
-    .chat-page .chat-user-info {
-        flex: 1;
-        min-width: 0;
-        gap: 7px;
-    }
-    .chat-user-info .chat-user-avatar {
-        width: 32px !important;
-        height: 32px !important;
-        min-width: 32px !important;
-        min-height: 32px !important;
-    }
-    .chat-page .chat-user-info h3 {
-        font-size: 13px;
-    }
-    .chat-page .chat-user-status {
-        font-size: 10px;
-    }
-    .chat-page .chat-actions {
-        gap: 0;
-    }
-    .chat-page .chat-actions button {
-        width: 32px;
-        height: 36px;
-    }
-    .chat-page .chat-window .message-list {
-        padding: 12px;
-    }
-    .chat-page .chat-window .message-input-area {
-        padding-inline: 8px;
-        gap: 3px;
-    }
-    .chat-page .input-action {
-        width: 32px;
-    }
-    .contact-drawer[open] {
-        width: 100%;
-    }
-    .profile-modal-backdrop {
-        align-items: flex-end;
-        padding: 0;
-    }
-    body[data-chatnova-theme] .profile-modal-backdrop > .profile-modal,
-    .chat-page dialog:is(.group-dialog, .social-center, .nova-dialog),
-    .nova-dialog {
-        inset: auto 0 0;
-        box-sizing: border-box;
-        width: 100%;
-        max-width: 100%;
-        margin: auto auto 0;
-        border-radius: 26px 26px 0 0;
-        max-height: 86dvh;
-        padding-bottom: max(18px, env(safe-area-inset-bottom));
-    }
-    .profile-modal-backdrop > .profile-modal::before,
-    .chat-page dialog:is(.group-dialog, .social-center, .nova-dialog)::before {
-        content: "";
-        display: block;
-        width: 34px;
-        height: 4px;
-        background: var(--border-strong);
-        border-radius: 8px;
-        margin: 0 auto 12px;
     }
 }
 @media (prefers-reduced-motion: reduce) {

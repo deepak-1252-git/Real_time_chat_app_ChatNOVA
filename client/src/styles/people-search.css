@@ -47,7 +47,7 @@
 .people-empty svg { display: block; margin: 14px auto; color: var(--brand); }
 .people-empty p { margin: 6px 0; }
 .people-more, .people-results [role="alert"] button { display: block; margin: 8px auto; min-height: 44px; border: 0; font-weight: 600; color: var(--brand); background: transparent; }
-@media (max-width: 767px) {
+@media (width < 768px) {
     .people-search input { font-size: 16px; }
     .people-search { margin: 0 14px 10px; }
 }

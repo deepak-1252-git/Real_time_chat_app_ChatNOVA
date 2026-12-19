@@ -6,8 +6,24 @@ export default class MessageList extends Component {
     lastScrollTop = 0;
 
     componentDidMount() {
-        this.list.current.scrollTop = this.list.current.scrollHeight;
-        this.lastScrollTop = this.list.current.scrollTop;
+        const el = this.list.current;
+        el.scrollTop = el.scrollHeight;
+        this.lastScrollTop = el.scrollTop;
+        // Keep the latest message above a rising keyboard only when the
+        // reader was already at the end of the conversation.
+        let height = el.clientHeight;
+        this.observer = new ResizeObserver(() => {
+            if (el.clientHeight < height && el.scrollHeight - height - el.scrollTop < 64) {
+                el.scrollTop = el.scrollHeight;
+                this.lastScrollTop = el.scrollTop;
+            }
+            height = el.clientHeight;
+        });
+        this.observer.observe(el);
+    }
+
+    componentWillUnmount() {
+        this.observer.disconnect();
     }
 
     getSnapshotBeforeUpdate(previous) {

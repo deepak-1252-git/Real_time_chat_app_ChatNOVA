@@ -1,6 +1,6 @@
-import { useEffect, useRef, useState } from "react";
+import { useState } from "react";
 import { Link } from "react-router-dom";
-import { Bookmark, Camera, ChevronLeft, ChevronRight, Grid3X3, Heart, LockKeyhole, Plus, X } from "lucide-react";
+import { Bookmark, Camera, ChevronLeft, ChevronRight, Grid3X3, Heart, LockKeyhole, Plus } from "lucide-react";
 import { useMedia } from "../../cache/useMedia";
 import { postPath } from "../../auth/postLinks";
 import { usePrivateRead } from "../social/usePrivateRead";
@@ -20,23 +20,6 @@ function Thumbnail({ post, owner, isOwner }) {
         </span>}
         {url && post.reaction && <span className="person-likes"><Heart size={15} aria-hidden="true"/>{post.reaction.count}</span>}
     </Link>;
-}
-
-function ComposerDialog({ onPublished, onClose }) {
-    const dialog = useRef(null);
-    useEffect(() => {
-        const node = dialog.current;
-        node?.showModal();
-        return () => node?.close();
-    }, []);
-    return <dialog ref={dialog} aria-labelledby="new-post-title" className="person-dialog person-compose-dialog"
-        onCancel={event => { event.preventDefault(); onClose(); }}>
-        <header>
-            <h2 id="new-post-title">New photo post</h2>
-            <button type="button" aria-label="Close composer" onClick={onClose}><X size={18}/></button>
-        </header>
-        <PostComposer onPublished={onPublished} onClose={onClose}/>
-    </dialog>;
 }
 
 export default function ProfileGrid({ owner, count, isOwner = false, viewerId = "", onChanged }) {
@@ -69,7 +52,7 @@ export default function ProfileGrid({ owner, count, isOwner = false, viewerId = 
                 </button>
             </div> : <h2><Grid3X3 size={17} aria-hidden="true"/> Posts <span>{count}</span></h2>}
             <div className="person-posts-tools">
-                {isOwner && <button type="button" className="person-new-post" onClick={() => setCompose(true)}>
+                {isOwner && <button type="button" className="person-new-post" aria-haspopup="dialog" onClick={() => setCompose(true)}>
                     <Plus size={16} aria-hidden="true"/> New post
                 </button>}
                 {tab === "posts" && (before || page?.next) && <nav aria-label="Profile post pages">
@@ -82,7 +65,7 @@ export default function ProfileGrid({ owner, count, isOwner = false, viewerId = 
                 </nav>}
             </div>
         </div>
-        {compose && <ComposerDialog onPublished={handlePublished} onClose={() => setCompose(false)}/>}
+        {compose && <PostComposer onPublished={handlePublished} onClose={() => setCompose(false)}/>}
         {isOwner && tab === "saved" ? <SavedPosts viewer={viewerId}/> : <>
             {!page && <p role="status">{result?.message || "Loading posts…"}</p>}
             {result?.retry && <button type="button" onClick={retry}>Retry posts</button>}

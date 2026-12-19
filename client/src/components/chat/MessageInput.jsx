@@ -1,3 +1,5 @@
+import Modal from "../media/Modal";
+import { usePhone } from "../../hooks/useMobileBack";
 import { useRef, useEffect, useState } from "react";
 import { VoiceComposer } from "./VoiceComposer";
 import { PhotoComposer } from "./ChatPhoto";
@@ -13,6 +15,7 @@ function MessageInput({
     onTyping,
     onStopTyping
 }) {
+    const phone = usePhone();
     const typingTimeoutRef = useRef(null);
     const callbacksRef = useRef({});
     const inputRef = useRef(null);
@@ -27,7 +30,7 @@ function MessageInput({
     }, [onTyping, onStopTyping]);
 
     useEffect(() => {
-        if (!showEmojiPicker) return;
+        if (!showEmojiPicker || phone) return;
 
         const handleOutsideClick = (event) => {
             if (!emojiPickerRef.current?.contains(event.target)) {
@@ -40,7 +43,7 @@ function MessageInput({
         return () => {
             document.removeEventListener("pointerdown", handleOutsideClick);
         };
-    }, [showEmojiPicker]);
+    }, [showEmojiPicker, phone]);
 
     useEffect(() => {
         return () => {
@@ -107,6 +110,7 @@ function MessageInput({
             message.slice(end);
 
         setMessage(updatedMessage);
+        if (phone) setShowEmojiPicker(false);
 
         requestAnimationFrame(() => {
             input?.focus();
@@ -131,6 +135,12 @@ function MessageInput({
         }
     };
 
+    const picker = <Suspense fallback={<span role="status">Loading emoji…</span>}>
+        <EmojiPicker onEmojiClick={handleEmojiClick} height={phone ? "min(380px, 72dvh)" : 350}
+            theme={document.body.dataset.chatnovaTheme} width="100%" searchPlaceHolder="Search emoji..." autoFocusSearch={!phone}
+            previewConfig={{ showPreview: false }} />
+    </Suspense>;
+
     return (
         <div className="message-input-area">
 
@@ -151,19 +161,11 @@ function MessageInput({
                     <Smile size={21} />
                 </button>
 
-                {showEmojiPicker && (
-                    <div className="emoji-picker-popup">
-                        <Suspense fallback={<span role="status">Loading emoji…</span>}><EmojiPicker
-                            onEmojiClick={handleEmojiClick}
-                            height={350}
-                            width="100%"
-                            searchPlaceHolder="    Search emoji..."
-                            previewConfig={{
-                                showPreview: false
-                            }}
-                        /></Suspense>
-                    </div>
-                )}
+                {showEmojiPicker && (phone
+                    ? <Modal label="Choose emoji" className="emoji-sheet" onDismiss={() => setShowEmojiPicker(false)}>
+                        {picker}
+                    </Modal>
+                    : <div className="emoji-picker-popup">{picker}</div>)}
 
             </div>
 

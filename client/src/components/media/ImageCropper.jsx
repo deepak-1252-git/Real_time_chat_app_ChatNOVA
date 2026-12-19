@@ -5,7 +5,7 @@ import { validPhoto } from "./transfer";
 
 const arrows = { ArrowLeft: [-1, 0], ArrowRight: [1, 0], ArrowUp: [0, -1], ArrowDown: [0, 1] };
 
-export default function ImageCropper({ file, ratio, view, onChange, onReady, onError, disabled, ref }) {
+export default function ImageCropper({ file, ratio, view, onChange, onReady, onError, disabled, paint, previewLabel = "Story preview", ref }) {
     const canvas = useRef(null);
     const drag = useRef(null);
     const [image, setImage] = useState(null);
@@ -31,23 +31,23 @@ export default function ImageCropper({ file, ratio, view, onChange, onReady, onE
         if (!image) return;
         const frame = requestAnimationFrame(() => {
             try {
-                drawCrop(canvas.current, image, ratio, view, 960);
+                drawCrop(canvas.current, image, ratio, view, 960, paint);
                 onReady(true);
             } catch { onError("Could not display this image. Choose another photo."); }
         });
         return () => cancelAnimationFrame(frame);
-    }, [image, ratio, view, onReady, onError]);
+    }, [image, ratio, view, paint, onReady, onError]);
 
     useImperativeHandle(ref, () => ({
         async exportPhoto() {
             if (!image) throw new Error("Wait for the photo to load.");
             const target = document.createElement("canvas");
-            drawCrop(target, image, ratio, view, 1920);
+            drawCrop(target, image, ratio, view, 1920, paint);
             const blob = await new Promise(resolve => target.toBlob(resolve, "image/jpeg", 0.88));
             if (!validPhoto(blob)) throw new Error("Could not prepare this photo. Try a smaller image.");
             return blob;
         }
-    }), [image, ratio, view]);
+    }), [image, ratio, view, paint]);
 
     function begin(event) {
         if (!image || disabled || !event.isPrimary || event.button !== 0) return;
@@ -67,7 +67,7 @@ export default function ImageCropper({ file, ratio, view, onChange, onReady, onE
         onChange(moveCrop(image, ratio, view, step[0] / 20, step[1] / 20));
     }
 
-    return <canvas ref={canvas} aria-label={disabled ? "Story preview" : "Drag photo or use arrow keys to position it"}
+    return <canvas ref={canvas} aria-label={disabled ? previewLabel : "Drag photo or use arrow keys to position it"}
         tabIndex={disabled ? -1 : 0} data-editable={!disabled}
         onPointerDown={begin} onPointerMove={move} onLostPointerCapture={() => { drag.current = null; }}
         onKeyDown={pan} />;

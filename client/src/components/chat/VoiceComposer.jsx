@@ -1,3 +1,4 @@
+import { useDialogBack } from "../../hooks/useMobileBack";
 import { useEffect, useRef, useState } from "react";
 import { Mic } from "lucide-react";
 import { sendAttachment } from "../media/transfer";
@@ -5,6 +6,7 @@ import { startVoiceRecording, voiceTime } from "./voiceRecording";
 
 function RecorderDialog({ peer, connected, onSent, onClose }) {
     const dialog = useRef(null);
+    useDialogBack(dialog);
     const capture = useRef(null);
     const stop = useRef(null);
     const request = useRef(null);

@@ -5,6 +5,7 @@ import { cache } from "./cache/client";
 import App from './App.jsx'
 
 import "./styles/emerald.css"
+import "./styles/mobile.css"
 document.body.dataset.chatnovaTheme = localStorage.getItem("chatnova_theme") || "light";
 
 createRoot(document.getElementById('root')).render(

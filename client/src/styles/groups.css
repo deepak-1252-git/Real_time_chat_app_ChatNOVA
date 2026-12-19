@@ -97,13 +97,13 @@ body[data-chatnova-theme=dark] .group-danger { color: #ffb6a8; }
 .group-thread > p, .group-empty { text-align: center; color: var(--text-secondary); margin: 12px; }
 .group-thread > p[role="alert"] { color: var(--error-ink); }
 .group-thread > p button { display: inline-flex; }
-.group-empty { margin: auto 18px 0; }
+.group-empty { min-height: 0; overflow-y: auto; margin: auto 18px 0; }
 .group-empty .group-avatar { width: 58px; height: 58px; border-radius: 18px; margin: auto; }
 .group-empty h3 { margin: 12px 0 6px; color: var(--ink); font-size: 18px; }
 .group-empty p { margin: 0; font-size: 13px; }
 .group-state { justify-content: center; align-items: center; }
 
-@media (max-width: 767px) {
+@media (width < 768px) {
     .group-bar { padding: 7px 8px; gap: 3px; }
     .group-bar button span { display: none; }
     .group-bar div { margin-inline-start: 8px; }
@@ -117,5 +117,5 @@ body[data-chatnova-theme=dark] .group-danger { color: #ffb6a8; }
     .group-info p { display: none; }
     .group-info { padding-top: 0; }
     .group-empty .group-avatar { display: none; }
-    .group-text-form { padding-block: 6px; }
+    .group-text-form { padding-block: 6px max(6px, env(safe-area-inset-bottom)); }
 }

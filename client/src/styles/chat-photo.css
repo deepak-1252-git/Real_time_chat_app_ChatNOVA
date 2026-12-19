@@ -1,11 +1,12 @@
 .photo-compose { box-sizing: border-box; width: min(28rem, calc(100% - 2rem)); max-height: 88dvh; overflow-y: auto; margin: auto; padding: 18px; border: 1px solid #92a5a5; border-radius: 14px; background: #fff; color: #122c33; }
 .photo-compose::backdrop { background: rgb(8 24 31 / 65%); }
-.photo-compose h2 { font-size: 1.2rem; margin: 0 0 10px; }
+.photo-compose h2 { font-size: 1.2rem; margin: 0 0 10px; overflow-wrap: anywhere; }
 .photo-compose img, .chat-photo img { display: block; border-radius: 9px; object-fit: contain; max-width: 100%; }
 .photo-compose img { max-height: 45dvh; margin: auto; }
 .chat-photo img { max-height: 45dvh; width: min(100%, 320px); min-width: min(30vw, 180px); }
 .photo-compose footer, .chat-photo button { display: flex; align-items: center; gap: 8px; }
 .photo-compose footer { justify-content: flex-end; }
+.photo-compose footer button, .photo-compose .media-editor [role="group"] button { min-height: 44px; }
 .photo-compose button, .chat-photo button { padding: 6px 12px; min-height: 40px; color: inherit; background: transparent; border: 1px solid currentColor; border-radius: 9px; cursor: pointer; font: inherit; }
 .photo-compose footer button:last-child { background: #14594d; color: white; }
 body[data-chatnova-theme="dark"] .photo-compose { background: #192b36; color: #f1f6f6; color-scheme: dark; }
@@ -40,7 +41,7 @@ body[data-chatnova-theme="dark"] .photo-compose { background: #192b36; color: #f
 .voice-wave:focus-within, .voice-toggle:focus-visible { outline: 2px solid currentColor; outline-offset: 2px; border-radius: 8px; }
 .voice-player time { font-variant-numeric: tabular-nums; font-size: 12px; white-space: nowrap; }
 .chat-page .message-bubble:has(.chat-photo) { min-width: 0; box-sizing: border-box; }
-@media (max-width: 480px) {
+@media (width < 768px) {
     .chat-photo.inline-photo, .chat-photo .photo-thumbnail, .chat-photo .photo-thumbnail img { height: 162px; }
     .voice-player { gap: 7px; }
 }

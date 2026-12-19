@@ -322,8 +322,15 @@
     background: transparent;
     color: var(--brand);
 }
-@media (max-width: 767px) {
+@media (width < 768px) {
+    .auth-top { height: calc(54px + env(safe-area-inset-top)); padding-top: env(safe-area-inset-top); }
+    .nova-auth :is(button, a, .check-row) { min-height: 44px; min-width: 44px; }
+    .nova-auth a { display: inline-flex; align-items: center; }
+    .auth-pane input:not([type="checkbox"]) { font-size: 16px; }
+    .auth-pane :is(.auth-input, .signup-password-field) input[type] { padding-right: 50px; }
+    .auth-input > button { right: 1px; }
     .auth-stage {
+        min-height: calc(100dvh - 54px - env(safe-area-inset-top));
         padding: 0;
         display: flex;
         align-items: stretch;
@@ -339,7 +346,7 @@
         display: none;
     }
     .auth-pane {
-        padding: 24px;
+        padding: 16px 24px max(16px, env(safe-area-inset-bottom));
         flex: 1;
     }
 }

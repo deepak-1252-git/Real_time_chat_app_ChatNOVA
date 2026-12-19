@@ -31,8 +31,10 @@ export default function ProfilePosts({ owner }) {
         setCompose(false); setCursors([]); setRevision(n => n + 1); setNotice("Post published.");
     }
     return <section className="profile-posts" aria-label="Photo posts">
-        {owner === "me" && (compose ? <PostComposer onPublished={published} onClose={() => setCompose(false)} /> :
-            <button type="button" onClick={() => { setNotice(""); setCompose(true); }}>Create photo post</button>)}
+        {owner === "me" && <>
+            <button type="button" aria-haspopup="dialog" onClick={() => { setNotice(""); setCompose(true); }}>Create photo post</button>
+            {compose && <PostComposer onPublished={published} onClose={() => setCompose(false)} />}
+        </>}
         {notice && <p role="status">{notice}</p>}
         <PostsPage key={owner + before + revision} owner={owner} before={before}
             onNewer={() => setCursors(values => values.slice(0, -1))} onOlder={cursor => setCursors(values => [...values, cursor])} />

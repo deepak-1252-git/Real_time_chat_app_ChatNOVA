@@ -1,3 +1,5 @@
+import { hasMobileLayer } from "../hooks/useMobileBack";
+import { useVisualViewport } from "../hooks/useVisualViewport";
 import { useLocation, useNavigate, useSearchParams } from "react-router-dom";
 import SignOutDialog from "../components/profilemenu/SignOutDialog";
 import { useGroupInbox } from "../components/groups/useGroupInbox";
@@ -44,6 +46,7 @@ const GroupPane = lazy(() => import("../components/groups/GroupPane"));
 const GroupManager = lazy(() => import("../components/groups/GroupManager"));
 
 const UserProfileView = lazy(() => import("../components/people/UserProfileView"));
+const CameraDialog = lazy(() => import("../components/media/CameraDialog"));
 const CommunityFeed = lazy(() => import("../components/social/CommunityFeed"));
 const ActivityInbox = lazy(() => import("../components/activity/ActivityInbox"));
 const SettingsView = lazy(() => import("../components/profilemenu/SettingsView"));
@@ -51,6 +54,7 @@ const MyReports = lazy(() => import("../components/safety/MyReports"));
 const Review = lazy(() => import("./Review"));
 
 function Chat() {
+    useVisualViewport();
     const [selectedUser, setSelectedUser] = useState(null);
     const [viewParams, setViewParams] = useSearchParams();
     const location = useLocation();
@@ -88,7 +92,7 @@ function Chat() {
             const already = (name === "profile" && isOwnProfile) || (name === "activity" && isActivityView)
                 || (name === "settings" && isSettingsView) || (name === "reports" && isReportsView)
                 || (name === "review" && isReviewView);
-            if (!already) setViewParams({ view: name }, { state: { fromApp: true } });
+            if (!already) setViewParams({ view: name }, { replace: hasMobileLayer(), state: { fromApp: true } });
             return;
         }
         if (name === "inbox" || name === "feed") {
@@ -110,8 +114,8 @@ function Chat() {
         setActiveTab("meet");
         setInboxQuery("");
         if (groupId !== id) setViewParams({ group: id }, {
-            replace: Boolean(groupId),
-            state: { fromInbox: groupId ? Boolean(location.state?.fromInbox) : view === "inbox" && !hasSubView && !selectedUser }
+            replace: hasMobileLayer() || Boolean(groupId || selectedUser),
+            state: { fromInbox: groupId || selectedUser ? Boolean(location.state?.fromInbox) : view === "inbox" && !hasSubView && !selectedUser }
         });
     }
     function backFromGroup() {
@@ -140,7 +144,6 @@ function Chat() {
         activePeer.current = null;
         setActiveChat(null);
         setSelectedUser(null);
-        setShowChat(false);
         setActionError("This conversation is no longer available.");
     });
     useMessageExpiry(messages, lastMessages);
@@ -156,7 +159,6 @@ function Chat() {
         evictThread(id);
         setDrafts(omit);
     };
-    const [showChat, setShowChat] = useState(false);
     const [typingUsers, setTypingUsers] = useState({});
     const [presenceByUser, setPresenceByUser] = useState({});
     const [discoverQuery, setDiscoverQuery] = useState(location.state?.peopleSearch || "");
@@ -347,7 +349,6 @@ function Chat() {
             activePeer.current = null;
             setActiveChat(null);
             setSelectedUser(null);
-            setShowChat(false);
         }
     }, [caller, callPeer, cleanupCall]);
     const { connections, incoming, outgoing, refresh: refreshConnections, pendingCount, loading: connectionsLoading, error: connectionsError, request: sendConnectionRequest, accept: acceptConnection, reject: rejectConnection, remove: removeConnection } = useConnections({
@@ -668,19 +669,24 @@ function Chat() {
     // only if the signed-in user's accepted connections still contain the peer.
     function openProfile(id) {
         if (id === user?.id || id === "me") {
-            if (!isOwnProfile) setViewParams({ view: "profile" }, { state: { fromApp: true } });
+            if (!isOwnProfile) setViewParams({ view: "profile" }, { replace: hasMobileLayer(), state: { fromApp: true } });
             return;
         }
         if (profileId === id) return;
         const state = { fromApp: true, ...(activeTab === "discover" && { peopleSearch: discoverQuery }) };
-        setViewParams({ user: id }, { state });
+        setViewParams({ user: id }, { replace: hasMobileLayer(), state });
     }
     function backFromProfile() {
         if (location.state?.fromApp) navigate(-1);
         else setView("inbox");
     }
     function selectUser(userId) {
-        setViewParams({}, { replace: !hasSubView, state: { chatPeer: String(userId) } });
+        const switching = Boolean(selectedUser || groupId);
+        const fromInbox = switching ? Boolean(location.state?.fromInbox) : view === "inbox" && !hasSubView;
+        setViewParams({}, {
+            replace: switching || hasMobileLayer(),
+            state: { chatPeer: String(userId), fromInbox }
+        });
     }
     const activate = useEffectEvent(async userId => {
         if (activePeer.current === userId) return;
@@ -688,7 +694,6 @@ function Chat() {
         activePeer.current = userId;
         setSelectedUser(userId);
         setActiveChat(userId);
-        setShowChat(true);
         if (inboxReady && !unreadCounts[userId]) return;
         markRead(userId);
         markMessagesRead?.(userId);
@@ -703,7 +708,6 @@ function Chat() {
         activePeer.current = null;
         setActiveChat(null);
         setSelectedUser(null);
-        setShowChat(false);
     });
     const chatPeer = view === "inbox" && !groupId && !hasSubView ? location.state?.chatPeer : null;
     const canOpen = Boolean(chatPeer && connections.some(person => person.userId === chatPeer));
@@ -721,18 +725,29 @@ function Chat() {
     }, [canOpen, chatPeer, profileId, showingProfile, groupId, view]);
     const handleBackToSidebar = () => {
         const previous = activePeer.current;
-        setView("inbox");
+        if (location.state?.fromInbox) navigate(-1);
+        else setView("inbox");
         requestAnimationFrame(() => document.querySelector(`.inbox-row[data-peer="${previous}"]`)?.focus());
     };
 
+    const detail = Boolean(canOpen || groupId || hasSubView);
+    const showTabs = !detail || isOwnProfile || isActivityView;
     return (
-        <div className={`chat-page ${showChat || hasSubView || groupId ? "mobile-chat-open" : "mobile-sidebar-open"}`}>
-
-            
+        <div className={`chat-page ${detail ? "mobile-chat-open" : "mobile-sidebar-open"}`}
+            data-tabs={showTabs}>
             <ProfileMenu user={user} onOpen={open} active={panel || (isOwnProfile ? "profile" : isActivityView ? "activity" : (isSettingsView || isReportsView) ? "settings" : isReviewView ? "review" : view)} connected={connected}
                 unread={groupInbox.total + Object.values(unreadCounts).reduce((total, count) => total + count, 0)}
                 activityUnread={activityUnread} />
             <Suspense fallback={<p className="call-result" role="status">Opening…</p>}>
+                {panel === "camera" && <CameraDialog contacts={enrichedConnections} loading={connectionsLoading}
+                    error={connectionsError} onRetry={refreshConnections} connected={connected} onClose={closePanel}
+                    onSent={message => {
+                        handleMessageSent(message);
+                        setPanel(null);
+                        setActiveTab("meet");
+                        setInboxQuery("");
+                        selectUser(message.receiverId);
+                    }}/>}
                 {panel === "groups" && <GroupManager target={manageId} onSelect={selectGroup} contacts={enrichedConnections} onClose={closePanel}/>}
             </Suspense>
             {panel === "logout" && <SignOutDialog onClose={closePanel}/>}

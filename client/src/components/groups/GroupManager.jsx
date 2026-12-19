@@ -1,3 +1,4 @@
+import { useDialogBack } from "../../hooks/useMobileBack";
 import { useEffect, useRef, useState } from "react";
 import { ChevronDown, UsersRound, X } from "lucide-react";
 import { groupRequest } from "./groupRequest";
@@ -65,6 +66,7 @@ function GroupCard({ group, expanded, toggle, contacts, busy, action, openThread
 
 export default function GroupManager({ contacts, onClose, target, onSelect }) {
     const dialog = useRef(null);
+    useDialogBack(dialog);
     const openThread = group => onSelect(group.id);
     const write = useRef(null);
     const [trail, setTrail] = useState([""]);

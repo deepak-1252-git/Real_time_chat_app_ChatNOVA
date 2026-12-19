@@ -1,57 +1,5 @@
-.chat-page {
-    --ink: #18352e;
-    --muted: #526c62;
-    --line: #d7e4dc;
-    --panel: #fff;
-    --wash: #f3f7f4;
-    --mint: #e2f3e9;
-    --accent: #086045;
-    --blue: #235ac1;
-    height: 100dvh;
-    color: var(--ink);
-    background: var(--wash);
-}
-
-body[data-chatnova-theme="dark"] .chat-page {
-    --ink: #e6f2ec;
-    --muted: #afc5bb;
-    --line: #354840;
-    --panel: #1a2722;
-    --wash: #121d19;
-    --mint: #294736;
-    --accent: #98dfb7;
-    --blue: #2555a7;
-}
-
-.chat-page>.profile-menu {
-    height: 100%;
-    background: #114e3c;
-    color: #f4fff9;
-    border: 0;
-    width: 72px;
-    flex: none;
-}
-
-.chat-page .profile-dropdown button {
-    color: #effff6;
-}
-
-.chat-page .profile-dropdown button:hover {
-    background: #296952;
-}
-
-.chat-page .profile-menu h2 {
-    max-width: 66px;
-    overflow: hidden;
-    text-overflow: ellipsis;
-    font-size: .72rem;
-}
-
 .chat-page>.chat-sidebar {
     height: 100%;
-    width: clamp(300px, 29vw, 400px);
-    background: var(--panel);
-    border-color: var(--line);
     color: var(--ink);
     min-width: 0;
     flex: none;
@@ -64,10 +12,6 @@ body[data-chatnova-theme="dark"] .chat-page {
     color: var(--ink);
 }
 
-.inbox-heading {
-    padding: 28px 22px 9px;
-}
-
 .inbox-wordmark {
     display: inline-flex;
     gap: 7px;
@@ -75,21 +19,6 @@ body[data-chatnova-theme="dark"] .chat-page {
     font-size: .83rem;
     font-weight: 750;
     color: var(--accent);
-}
-
-.inbox-wordmark i {
-    width: 12px;
-    height: 12px;
-    border-radius: 4px 4px 4px 0;
-    background: var(--accent);
-}
-
-.inbox-heading h1 {
-    margin: 14px 0 2px;
-    color: var(--ink);
-    font-size: 2.1rem;
-    line-height: 1.1;
-    letter-spacing: -.045em;
 }
 
 .chat-sidebar .user-search {
@@ -237,10 +166,6 @@ body[data-chatnova-theme="dark"] .chat-page {
     border-color: var(--line);
 }
 
-.chat-page .chat-header {
-    height: 76px;
-}
-
 .chat-page .chat-header h3 {
     color: var(--ink);
 }
@@ -366,54 +291,6 @@ body[data-chatnova-theme="dark"] .chat-page {
 .chat-page :is(button, input):focus-visible {
     outline: 2px solid var(--accent);
     outline-offset: -2px;
-}
-
-@media (max-width: 650px) {
-    .chat-page>.profile-menu {
-        width: 100%;
-        height: auto;
-        min-height: 52px;
-        padding-bottom: env(safe-area-inset-bottom);
-    }
-
-    .chat-page>.chat-sidebar {
-        width: 100%;
-        height: auto;
-        min-height: 0;
-        flex: 1;
-    }
-
-    .chat-page>.chat-window {
-        width: 100%;
-        height: 100%;
-    }
-
-    .inbox-heading {
-        padding-top: 18px;
-    }
-
-    .chat-page .chat-header {
-        height: 62px;
-        padding: 0 4px;
-        gap: 2px;
-    }
-
-    .chat-page .chat-actions {
-        gap: 0;
-    }
-
-    .chat-page .chat-user-info,
-    .chat-page .chat-user-heading {
-        min-width: 0;
-    }
-
-    .chat-page .chat-actions button {
-        width: 40px;
-    }
-
-    .chat-page .message-input-area {
-        padding: 8px 10px max(8px, env(safe-area-inset-bottom));
-    }
 }
 
 @media (prefers-reduced-motion: reduce) {

@@ -1,3 +1,4 @@
+import { useDialogBack, usePhone } from "../../hooks/useMobileBack";
 import { useEffect, useRef, useState } from "react";
 import { ArrowLeft, Ban, Bell, Check, Clock3, Ellipsis, Flag, LogOut, MessageCircle, Pencil, Settings, UserMinus, UserPlus, Users, X } from "lucide-react";
 import { snapshotFetch } from "../../cache/conditional";
@@ -19,13 +20,14 @@ async function readProfile(id, signal) {
     return response.json();
 }
 
-function OwnerOptions({ onOpen }) {
+function useProfileOptions() {
     const [open, setOpen] = useState(false);
     const root = useRef(null);
     const trigger = useRef(null);
+    const phone = usePhone();
 
     useEffect(() => {
-        if (!open) return;
+        if (!open || phone) return;
         function outside(event) { if (!root.current?.contains(event.target)) setOpen(false); }
         function escape(event) {
             if (event.key === "Escape") { setOpen(false); trigger.current?.focus(); }
@@ -38,8 +40,31 @@ function OwnerOptions({ onOpen }) {
             document.removeEventListener("focusin", outside);
             document.removeEventListener("keydown", escape);
         };
-    }, [open]);
+    }, [open, phone]);
 
+    return { open, setOpen, root, trigger, phone };
+}
+
+function OptionsMenu({ phone, label, onClose, children }) {
+    const dialog = useRef(null);
+    useDialogBack(dialog, phone);
+    useEffect(() => {
+        if (!phone) return;
+        const node = dialog.current;
+        node.showModal();
+        return () => node.close();
+    }, [phone]);
+
+    if (!phone) return <div className="person-menu" role="group" aria-label={label}>{children}</div>;
+    return <dialog ref={dialog} className="person-menu" aria-label={label}
+        onCancel={event => { event.preventDefault(); onClose(); }}
+        onClick={event => { if (event.target === event.currentTarget) onClose(); }}>
+        {children}
+    </dialog>;
+}
+
+function OwnerOptions({ onOpen }) {
+    const { open, setOpen, root, trigger, phone } = useProfileOptions();
     function choose(target) {
         setOpen(false);
         onOpen?.(target, trigger.current);
@@ -48,35 +73,18 @@ function OwnerOptions({ onOpen }) {
     return <div className="person-options" ref={root}>
         <button type="button" aria-label="Profile options" aria-expanded={open} ref={trigger}
             onClick={() => setOpen(!open)}><Ellipsis size={22}/></button>
-        {open && <div className="person-menu" role="group" aria-label="Account actions">
+        {open && <OptionsMenu phone={phone} onClose={() => setOpen(false)} label="Account actions">
             <button type="button" onClick={() => choose("settings")}><Settings size={17}/> Settings</button>
             <button type="button" className="person-danger" onClick={() => choose("logout")}><LogOut size={17}/> Sign out</button>
-        </div>}
+        </OptionsMenu>}
     </div>;
 }
 
 function ProfileOptions({ person, onRemove, onBlocked, busy }) {
-    const [open, setOpen] = useState(false);
+    const { open, setOpen, root, trigger, phone } = useProfileOptions();
     const [action, setAction] = useState("");
-    const root = useRef(null);
-    const trigger = useRef(null);
     const dialog = useRef(null);
-
-    useEffect(() => {
-        if (!open) return;
-        function outside(event) { if (!root.current?.contains(event.target)) setOpen(false); }
-        function escape(event) {
-            if (event.key === "Escape") { setOpen(false); trigger.current?.focus(); }
-        }
-        document.addEventListener("pointerdown", outside);
-        document.addEventListener("focusin", outside);
-        document.addEventListener("keydown", escape);
-        return () => {
-            document.removeEventListener("pointerdown", outside);
-            document.removeEventListener("focusin", outside);
-            document.removeEventListener("keydown", escape);
-        };
-    }, [open]);
+    useDialogBack(dialog, Boolean(action));
     useEffect(() => {
         if (!action) return;
         const node = dialog.current;
@@ -89,13 +97,13 @@ function ProfileOptions({ person, onRemove, onBlocked, busy }) {
     return <div className="person-options" ref={root}>
         <button type="button" aria-label="Profile options" aria-expanded={open} ref={trigger}
             onClick={() => setOpen(!open)} disabled={busy}><Ellipsis size={22}/></button>
-        {open && <div className="person-menu" role="group" aria-label="Profile actions">
+        {open && <OptionsMenu phone={phone} onClose={() => setOpen(false)} label="Profile actions">
             {person.relation === "connected" && <button type="button" onClick={() => choose("remove")}>
                 <UserMinus size={17}/> Remove connection</button>}
             <button type="button" onClick={() => choose("alerts")}><Bell size={17}/> Alert sounds</button>
             <button type="button" onClick={() => choose("report")}><Flag size={17}/> Report account</button>
             <button type="button" className="person-danger" onClick={() => choose("block")}><Ban size={17}/> Block account</button>
-        </div>}
+        </OptionsMenu>}
         {action && <dialog ref={dialog} aria-labelledby="person-action-title" className="person-dialog"
             onCancel={event => { event.preventDefault(); dismiss(); }}>
             <header>

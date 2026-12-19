@@ -1,3 +1,4 @@
+import { useDialogBack } from "../../hooks/useMobileBack";
 import { useCallback, useEffect, useRef, useState } from "react";
 import { Laptop, Smartphone, X } from "lucide-react";
 import { authFetch } from "../../auth/webSession";
@@ -26,6 +27,7 @@ function DeviceRow({ session, current = false, children }) {
 
 export default function DeviceSessions({ onClose, inline = false }) {
     const root = useRef(null);
+    useDialogBack(root, !inline);
     const request = useRef(null);
     const listHeading = useRef(null);
     const cancelButton = useRef(null);

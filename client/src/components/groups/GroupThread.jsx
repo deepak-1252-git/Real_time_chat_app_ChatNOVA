@@ -99,6 +99,15 @@ export default function GroupThread({ thread, onBack, onManage, covered, connect
         if (data && list.current && atEnd) list.current.scrollTop = list.current.scrollHeight;
     }, [data, atEnd]);
 
+    const showingMessages = !revoked && Boolean(page?.messages.length);
+    useLayoutEffect(() => {
+        const el = list.current;
+        if (!showingMessages || !atEnd || !el) return;
+        const observer = new ResizeObserver(() => { el.scrollTop = el.scrollHeight; });
+        observer.observe(el);
+        return () => observer.disconnect();
+    }, [showingMessages, atEnd]);
+
     function closeReport() {
         setReportId(null);
         requestAnimationFrame(() => (trigger.current?.isConnected ? trigger.current : back.current)?.focus({ preventScroll: true }));

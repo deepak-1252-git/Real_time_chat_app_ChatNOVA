@@ -167,7 +167,7 @@ export default function CommunityFeed({ viewer, onFind, onProfile }) {
                         <UserSearch size={18}/><span>Find people</span>
                     </button>
                     <button
-                        className="new-post"
+                        className="new-post" type="button" aria-haspopup="dialog"
                         onClick={() => {
                             setCompose(true);
                             setNotice("");
@@ -176,23 +176,13 @@ export default function CommunityFeed({ viewer, onFind, onProfile }) {
                         <Plus size={16} /> Add post
                     </button>
                 </div>
-                {compose && (
-                    <section className="feed-compose">
-                        <div className="feed-section-title">
-                            <h2>New post</h2>
-                        </div>
-                        <PostComposer
-                            onClose={() => setCompose(false)}
-                            onPublished={() => {
-                                setCompose(false);
-                                setMine(true);
-                                setSearch("");
-                                setRevision((n) => n + 1);
-                                setNotice("Post published.");
-                            }}
-                        />
-                    </section>
-                )}
+                {compose && <PostComposer onClose={() => setCompose(false)} onPublished={() => {
+                    setCompose(false);
+                    setMine(true);
+                    setSearch("");
+                    setRevision(n => n + 1);
+                    setNotice("Post published.");
+                }} />}
                 {notice && (
                     <p role="status">
                         {notice}{" "}

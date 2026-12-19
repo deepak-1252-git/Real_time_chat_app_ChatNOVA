@@ -1,3 +1,4 @@
+import { useDialogBack } from "../../hooks/useMobileBack";
 import { useEffect, useRef, useState } from "react";
 import { Mic } from "lucide-react";
 import "./device-check.css";
@@ -60,6 +61,7 @@ function Preview({ stream, video }) {
 
 export default function CallDeviceCheck({ setup, onCancel, onJoin }) {
     const dialog = useRef(null);
+    useDialogBack(dialog);
     const owned = useRef(null);
     const [stream, setStream] = useState(null);
     const [phase, setPhase] = useState("idle");

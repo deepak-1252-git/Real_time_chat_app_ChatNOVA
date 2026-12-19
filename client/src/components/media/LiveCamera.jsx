@@ -15,7 +15,7 @@ export default function LiveCamera({ onPhoto, onError, onGallery }) {
         const stop = () => {
             stopped = true;
             stream?.getTracks().forEach(track => track.stop());
-            player.srcObject = null;
+            if (player.srcObject === stream) player.srcObject = null;
         };
         function interrupted() {
             if (stopped) return;
