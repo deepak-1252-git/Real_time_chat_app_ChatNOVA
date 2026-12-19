@@ -7,12 +7,9 @@ const PostSave = require("../models/PostSave");
 const PostLike = require("../models/PostLike");
 const Post = require("../models/Post");
 const User = require("../models/userModel");
-const { encodeCursor, decodeCursor } = require("../services/historyCursor");
+const { feedCursors, shuffle, pageSize, windowSize } = require("../services/feedOrder");
 
 const router = express.Router();
-const pageSize = 6;
-const anchorScope = "community-feed/head";
-const pageScope = "community-feed/page";
 
 function timeBoundary(cursor, direction, inclusive = false) {
     if (!cursor) return {};
@@ -23,47 +20,70 @@ function timeBoundary(cursor, direction, inclusive = false) {
     ] };
 }
 
-function visiblePosts(blocked, boundary, probe = false) {
+// Every read, including pending IDs and the new-post probe, applies current
+// visibility and excludes accounts that no longer exist.
+function visiblePosts(blocked, filter, limit, byId = false, byline = false) {
     return Post.aggregate([
-        { $match: { deleted: false, audience: PUBLIC, author: { $nin: blocked }, ...boundary } },
-        { $sort: { createdAt: -1, _id: -1 } },
-        { $project: probe ? { author: 1 } : { author: 1, caption: 1, alt: 1, audience: 1, createdAt: 1 } },
+        { $match: { deleted: false, audience: PUBLIC, author: { $nin: blocked }, ...filter } },
+        ...(!byId ? [{ $sort: { createdAt: -1, _id: -1 } }] : []),
+        { $project: limit === 1 && !byId ? { author: 1 } : { author: 1, caption: 1, alt: 1, audience: 1, createdAt: 1 } },
         { $lookup: {
             from: User.collection.name, localField: "author", foreignField: "_id",
-            pipeline: [{ $project: { username: 1 } }], as: "person"
+            pipeline: [{ $project: { username: 1, ...(byline && { profilePicture: 1 }) } }], as: "person"
         } },
-        { $unwind: "$person" }, { $limit: probe ? 1 : pageSize + 1 },
-        { $set: { username: "$person.username" } }, { $unset: "person" }
+        { $unwind: "$person" }, { $limit: limit },
+        { $set: { username: "$person.username", ...(byline && { profilePicture: "$person.profilePicture" }) } }, { $unset: "person" }
     ]);
+}
+
+async function readPage(blocked, cursors, anchor, { upper, lower, remaining }, byline) {
+    const rows = [];
+    let oldest = lower && { createdAt: lower.createdAt, _id: lower.id };
+    if (remaining?.length) {
+        const ids = remaining.map(id => new Types.ObjectId(id));
+        const pending = await visiblePosts(blocked, { _id: { $in: ids } }, ids.length, true, byline);
+        const byId = new Map(pending.map(row => [String(row._id), row]));
+        for (const id of remaining) if (byId.has(id)) rows.push(byId.get(id));
+    }
+    let hasOlder = false;
+    if (rows.length <= pageSize) {
+        const boundary = lower ? timeBoundary(lower, "$lt") : timeBoundary(upper, "$lt", true);
+        if (rows.length === pageSize) {
+            hasOlder = (await visiblePosts(blocked, boundary, 1)).length > 0;
+        } else {
+            const batch = await visiblePosts(blocked, boundary, windowSize + 1, false, byline);
+            hasOlder = batch.length > windowSize;
+            if (hasOlder) batch.pop();
+            if (batch.length) {
+                anchor ??= cursors.head(batch[0]);
+                oldest = batch.at(-1);
+                rows.push(...shuffle(batch, cursors.seed));
+            }
+        }
+    }
+    const items = rows.slice(0, pageSize);
+    const next = hasOlder || rows.length > pageSize ?
+        cursors.next(anchor, oldest, rows.slice(pageSize)) : null;
+    return { items, next, anchor: anchor ?? null };
 }
 
 router.use((_req, res, next) => { res.set("Cache-Control", "private, no-store"); next(); }, protect);
 
 router.get("/", async (req, res) => {
     const viewer = new Types.ObjectId(req.user.userId);
-    const anchor = decodeCursor(req.query.anchor, viewer, anchorScope);
-    const before = decodeCursor(req.query.before, viewer, pageScope);
-    if ((req.query.anchor !== undefined && !anchor) || (req.query.before !== undefined && (!before || !anchor))) {
-        return res.status(400).json({ message: "Invalid feed page. Reopen the feed." });
-    }
-    // Enforce both bounds when navigating with cursors from different visits.
-    const filters = [];
-    if (anchor) filters.push(timeBoundary(anchor, "$lt", true));
-    if (before) filters.push(timeBoundary(before, "$lt"));
+    const cursors = feedCursors(req.user);
+    const cursor = cursors.parse(req.query.anchor, req.query.before);
+    if (!cursor) return res.status(400).json({ message: "Invalid feed page. Reopen the feed." });
+
     require("../services/contentChanged").watch(req, "feed");
     const blocked = await Connection.peersWithStatus(viewer, "blocked");
-    const [rows, newer] = await Promise.all([
-        visiblePosts(blocked, filters.length ? { $and: filters } : {}),
-        anchor ? visiblePosts(blocked, timeBoundary(anchor, "$gt"), true) : []
+    const [page, newer] = await Promise.all([
+        readPage(blocked, cursors, req.query.anchor, cursor, req.query.byline === "1"),
+        cursor.upper ? visiblePosts(blocked, timeBoundary(cursor.upper, "$gt"), 1) : []
     ]);
-    const items = rows.slice(0, pageSize);
-    let page = req.query.include === "likes" ? await PostLike.summaries(items, viewer) : items;
-    if (req.query.saved === "me") page = await PostSave.withSaved(page, viewer);
-    res.json({
-        items: page, anchor: req.query.anchor ?? (items.length ? encodeCursor(items[0], viewer, anchorScope) : null),
-        next: rows.length > pageSize ? encodeCursor(items.at(-1), viewer, pageScope) : null,
-        hasNew: newer.length > 0
-    });
+    if (req.query.include === "likes") page.items = await PostLike.summaries(page.items, viewer);
+    if (req.query.saved === "me") page.items = await PostSave.withSaved(page.items, viewer);
+    res.json({ ...page, hasNew: newer.length > 0 });
 });
 
 router.use((err, _req, res, next) => {

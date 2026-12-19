@@ -21,6 +21,7 @@ router.use((_req, res, next) => {
 }, protect);
 
 router.use(require("./savedPosts"));
+router.post("/:id/share", require("./sharePost"));
 router.use("/:id/comments", require("./postComments"));
 router.post("/:id/reports", (req, res) => submitMessageReport(req, res, async () => {
     const row = await readablePost(req.user.userId, req.params.id, "author createdAt caption alt photo mediaAsset");
@@ -43,8 +44,17 @@ router.get("/by/:author", async (req, res) => {
         filter.$or = [{ createdAt: { $lt: cursor.createdAt } }, { createdAt: cursor.createdAt, _id: { $lt: cursor.id } }];
     }
     require("../services/contentChanged").watch(req, "posts:" + author);
-    const rows = await Post.find(filter).select(publicFields).sort({ createdAt: -1, _id: -1 }).limit(7).lean();
+    const byline = req.query.byline === "1";
+    const [rows, person] = await Promise.all([
+        Post.find(filter).select(publicFields).sort({ createdAt: -1, _id: -1 }).limit(7).lean(),
+        byline ? User.findById(author).select("username profilePicture").lean() : null
+    ]);
+    if (byline && !person) return unavailable(res);
     const items = rows.slice(0, 6);
+    if (person) for (const row of items) {
+        row.username = person.username;
+        row.profilePicture = person.profilePicture;
+    }
     let page = req.query.include === "likes" ? await PostLike.summaries(items, viewer) : items;
     if (req.query.saved === "me") page = await PostSave.withSaved(page, viewer);
     res.json({ items: page, next: rows.length > items.length ? encodeCursor(items.at(-1), viewer, scope) : null });
@@ -61,12 +71,13 @@ async function readPost(req, res, image) {
     if (req.query.view !== "detail") return res.json(row);
     const viewer = req.user.userId;
     const [author, [withReaction], saved] = await Promise.all([
-        User.findById(row.author).select("username").lean(),
+        User.findById(row.author).select("username profilePicture").lean(),
         PostLike.summaries([row.toObject()], viewer),
         PostSave.exists({ post: row._id, viewer })
     ]);
     if (!author) return unavailable(res);
-    res.json({ ...withReaction, username: author.username, saved: Boolean(saved), isOwner: String(row.author) === String(viewer) });
+    res.json({ ...withReaction, username: author.username,
+        ...(req.query.byline === "1" && { profilePicture: author.profilePicture }), saved: Boolean(saved), isOwner: String(row.author) === String(viewer) });
 }
 
 async function postReaction(req, res) {

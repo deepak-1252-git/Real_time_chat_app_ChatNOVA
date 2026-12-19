@@ -1,5 +1,6 @@
 const express = require("express");
 const { Types } = require("mongoose");
+const PostLike = require("../models/PostLike");
 const PostSave = require("../models/PostSave");
 const Post = require("../models/Post");
 const User = require("../models/userModel");
@@ -16,6 +17,7 @@ const pageSize = 6;
 router.get("/saved", async (req, res) => {
     const viewer = new Types.ObjectId(req.user.userId);
     const filter = { viewer };
+    const byline = req.query.byline === "1";
     if (req.query.before !== undefined) {
         const cursor = decodeCursor(req.query.before, viewer, scope);
         if (!cursor) return res.status(400).json({ message: "Invalid saved posts page." });
@@ -30,15 +32,16 @@ router.get("/saved", async (req, res) => {
             as: "item" } }, { $unwind: "$item" },
         { $match: { $expr: { $eq: ["$author", "$item.author"] } } },
         { $lookup: { from: User.collection.name, localField: "author", foreignField: "_id",
-            pipeline: [{ $project: { username: 1 } }], as: "person" } }, { $unwind: "$person" },
+            pipeline: [{ $project: { username: 1, ...(byline && { profilePicture: 1 }) } }], as: "person" } }, { $unwind: "$person" },
         { $lookup: { from: Connection.collection.name, localField: "pairKey", foreignField: "pairKey",
             pipeline: [{ $match: { status: "blocked" } }, { $project: { _id: 1 } }], as: "block" } },
         { $match: { ...postAudience(viewer, "author", "item.audience"), "block.0": { $exists: false } } },
         { $limit: pageSize + 1 },
-        { $project: { createdAt: 1, item: 1, username: "$person.username" } }
+        { $project: { createdAt: 1, item: 1, username: "$person.username", ...(byline && { profilePicture: "$person.profilePicture" }) } }
     ]);
     const page = rows.slice(0, pageSize);
-    res.json({ items: page.map(row => ({ ...row.item, username: row.username, saved: true })),
+    const items = page.map(row => ({ ...row.item, username: row.username, ...(byline && { profilePicture: row.profilePicture }), saved: true }));
+    res.json({ items: req.query.include === "likes" ? await PostLike.summaries(items, viewer) : items,
         next: rows.length > pageSize ? encodeCursor(page.at(-1), viewer, scope) : null });
 });
 
