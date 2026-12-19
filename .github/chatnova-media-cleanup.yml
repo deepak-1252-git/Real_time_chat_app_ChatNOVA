@@ -1,0 +1,28 @@
+name: ChatNOVA media cleanup
+on:
+  schedule:
+    - cron: "4,14,24,34,44,54 * * * *"
+  workflow_dispatch:
+permissions: {}
+concurrency:
+  group: chatnova-media-cleanup
+  cancel-in-progress: false
+jobs:
+  cleanup:
+    if: ${{ vars.MEDIA_API_ORIGIN != '' }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 4
+    steps:
+      - name: Wake the API and drain due media
+        env:
+          ORIGIN: ${{ vars.MEDIA_API_ORIGIN }}
+          CRON_TOKEN: ${{ secrets.MEDIA_CRON_SECRET }}
+        shell: bash
+        run: |
+          set -euo pipefail
+          [[ "$ORIGIN" =~ ^https://[a-zA-Z0-9.-]+(:[0-9]+)?/?$ ]]
+          [[ ${#CRON_TOKEN} -ge 32 ]]
+          curl --proto '=https' --silent --show-error --fail --max-time 175 \
+            --header "Authorization: Bearer $CRON_TOKEN" \
+            --request POST "${ORIGIN%/}/api/media/cleanup" |
+            jq -e 'if (.retry == 0 and .remaining != true) then . else error("Media cleanup needs attention") end'
