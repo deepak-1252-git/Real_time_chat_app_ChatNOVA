@@ -1,3 +1,4 @@
+import { android } from "../android/bridge";
 import { useEffect, useState } from "react";
 import { Link, useLocation, useNavigate } from "react-router-dom";
 import { Eye, EyeOff } from "lucide-react";
@@ -42,7 +43,7 @@ export default function Register({ confirm = false }) {
         setBusy(true);
         setError("");
         try {
-            await signInWithGoogle(credential, false);
+            await signInWithGoogle(credential, android);
             navigate("/chat", { replace: true });
         } catch (err) {
             setError(err.message || "Could not sign in. Please try again.");

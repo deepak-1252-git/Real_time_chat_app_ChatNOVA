@@ -1,3 +1,4 @@
+import { android, androidRequest, nativeSession } from "../android/bridge";
 import { clearSessionCache } from "../cache/client";
 import { postLoginPath } from "./postLinks";
 import { clearOutboxStorage } from "./outboxStorage";
@@ -13,7 +14,8 @@ function withSessionLock(action) {
     return navigator.locks ? navigator.locks.request("chatnova-web-session", action) : action();
 }
 
-function webRequest(action, body, signal) {
+function sessionRequest(action, body, signal) {
+    if (android) return androidRequest(action, body);
     return fetch(`${sessionApi}/api/auth/web/${action}`, {
         method: "POST", credentials: "include", cache: "no-store", signal,
         headers: { "X-ChatNOVA-Web": "1", "Content-Type": "application/json" },
@@ -28,6 +30,7 @@ function keepAccess(data) {
 }
 
 function clearLocal() {
+    if (android) void nativeSession.clear().catch(() => {});
     clearSessionCache();
     clearOutboxStorage();
     access = null;
@@ -48,9 +51,9 @@ export function accountDeleted() {
 
 export function remoteSignOutHandler() {
     const initialMarker = localStorage.getItem(marker);
-    const legacy = localStorage.getItem("token");
+    const legacy = android ? null : localStorage.getItem("token");
     return () => {
-        if (initialMarker !== localStorage.getItem(marker) || legacy !== localStorage.getItem("token")) return;
+        if (initialMarker !== localStorage.getItem(marker) || (!android && legacy !== localStorage.getItem("token"))) return;
         clearLocal();
         publish("remote-logout");
         // Leaving the document also releases active calls and outstanding media requests.
@@ -79,7 +82,7 @@ export async function beginGoogle() {
         const request = new AbortController();
         const timer = window.setTimeout(() => request.abort(), 12000);
         try {
-            const response = await webRequest("google/begin", {}, request.signal);
+            const response = await sessionRequest("google/begin", {}, request.signal);
             if (response.ok) return await response.json();
         } catch {
             // Keep network failures separate from the email form.
@@ -92,7 +95,7 @@ export async function beginGoogle() {
 
 async function openSession(action, body) {
     return withSessionLock(async () => {
-        const response = await webRequest(action, body);
+        const response = await sessionRequest(action, body);
         const data = await response.json();
         if (!response.ok) throw new Error(data.message || "Could not sign in.");
         clearSessionCache();
@@ -106,7 +109,7 @@ async function openSession(action, body) {
 
 export async function signOut() {
     return withSessionLock(async () => {
-        const response = await webRequest("logout");
+        const response = await sessionRequest("logout");
         if (!response.ok) throw new Error("Could not sign out. Try again.");
         clearLocal();
         publish("logout");
@@ -118,7 +121,7 @@ export function getAccess(force = false) {
     if (pending) return pending;
     if (ended) return Promise.resolve(null);
     const epoch = localStorage.getItem(marker);
-    const legacy = localStorage.getItem("token");
+    const legacy = android ? null : localStorage.getItem("token");
     if (!force && legacy) return Promise.resolve({ token: legacy, legacy: true });
 
     pending = withSessionLock(async () => {
@@ -131,7 +134,7 @@ export function getAccess(force = false) {
             if (probe.ok) return { token: legacy, legacy: true };
             if (probe.status !== 401) throw new Error("Session temporarily unavailable");
         }
-        const response = await webRequest("refresh");
+        const response = await sessionRequest("refresh");
         if (epoch !== localStorage.getItem(marker)) throw new Error("Session changed");
         if (response.status === 401) {
             const hadCredentials = Boolean(access || legacy);

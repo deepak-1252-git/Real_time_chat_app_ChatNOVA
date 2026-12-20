@@ -1,0 +1,12 @@
+{
+  "appId": "com.chatnova.app",
+  "appName": "ChatNOVA",
+  "webDir": "dist",
+  "server": { "hostname": "localhost", "androidScheme": "https", "cleartext": false },
+  "android": { "allowMixedContent": false, "loggingBehavior": "none" },
+  "plugins": {
+    "NativeSession": { "origin": "https://real-time-chat-app-59yw.onrender.com" },
+    "SplashScreen": { "launchShowDuration": 750, "backgroundColor": "#059669", "showSpinner": false },
+    "PushNotifications": { "presentationOptions": [] }
+  }
+}

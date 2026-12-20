@@ -1,10 +1,11 @@
+import { android } from "../android/bridge";
 import { postLoginPath } from "../auth/postLinks";
 import { useQuery } from "@tanstack/react-query";
 import { myProfile } from "../cache/profile";
 import { observeSession } from "../cache/events";
 import { clearSessionCache } from "../cache/client";
-import { useEffect, useState } from "react";
-import { Navigate, Outlet, useLocation } from "react-router-dom";
+import { useEffect, useEffectEvent, useState } from "react";
+import { Navigate, Outlet, useLocation, useNavigate } from "react-router-dom";
 import "../styles/appLoader.css";
 
 function AppLoader() {
@@ -14,6 +15,17 @@ function AppLoader() {
     ...myProfile, staleTime: Infinity, enabled: !ended, retryOnMount: true
   });
   const id = data?.id;
+  const navigate = useNavigate();
+  const openNotification = useEffectEvent(path => navigate(path));
+  useEffect(() => {
+    if (!android || !id || ended) return;
+    let active = true;
+    let stop;
+    import("../android/notifications").then(({ watchPush }) => {
+      if (active) stop = watchPush(id, openNotification);
+    });
+    return () => { active = false; stop?.(); };
+  }, [id, ended]);
   useEffect(() => {
     const onSignedOut = () => setEnded(true);
     const restore = event => {

@@ -1,3 +1,4 @@
+import { android, nativeSession } from "../../android/bridge";
 import { useEffect, useRef, useState } from "react";
 import { beginGoogle } from "../../auth/webSession";
 import "../../styles/google-signin.css";
@@ -30,7 +31,37 @@ function googleSDK() {
     return loading;
 }
 
-export default function GoogleSignIn({ onCredential, disabled = false, begin = beginGoogle }) {
+export default function GoogleSignIn(props) {
+    return android ? <AndroidGoogle {...props} /> : <BrowserGoogle {...props} />;
+}
+
+function AndroidGoogle({ onCredential, disabled, begin = beginGoogle }) {
+    const [busy, setBusy] = useState(false);
+    const [error, setError] = useState("");
+    async function choose() {
+        setBusy(true);
+        setError("");
+        try {
+            const { clientId, nonce } = await begin();
+            const { credential } = await nativeSession.google({ clientId, nonce });
+            await onCredential(credential);
+        } catch (err) {
+            setError(err.message || "Google sign-in was cancelled.");
+        } finally {
+            setBusy(false);
+        }
+    }
+    return <div className="google-signin">
+        {begin === beginGoogle && <div className="auth-or">or</div>}
+        <button type="button" disabled={disabled || busy} onClick={choose}>
+            {busy ? "Waiting for Google…" : begin === beginGoogle ? "Continue with Google" : "Verify with Google"}
+        </button>
+        {error && <p role="alert">{error}</p>}
+        {begin === beginGoogle && <small>New here? Continuing creates a ChatNOVA account and accepts the Terms &amp; Conditions.</small>}
+    </div>;
+}
+
+function BrowserGoogle({ onCredential, disabled = false, begin = beginGoogle }) {
     const [attempt, setAttempt] = useState(0);
     const [error, setError] = useState("");
     const [ready, setReady] = useState(false);

@@ -1,3 +1,4 @@
+import { android } from "../android/bridge";
 import { postPath, storyPath, profilePath, groupPath } from "../auth/postLinks";
 import { signIn, signInWithGoogle } from "../auth/webSession";
 import { useState } from "react";
@@ -18,7 +19,7 @@ function Login() {
     const [password, setPassword] = useState("");
     const [loading, setLoading] = useState(false);
     const [error, setError] = useState("");
-    const [rememberMe, setRememberMe] = useState(false);
+    const [rememberMe, setRememberMe] = useState(android);
 
     const [visible, setVisible] = useState(false);
     const authenticate = async (credential) => {
@@ -29,7 +30,7 @@ function Login() {
             else await signIn(email, password, rememberMe);
             const destination = post || story || profile || group;
             if (destination) navigate(destination, { replace: true });
-            else navigate("/chat");
+            else navigate("/chat", { replace: android });
         } catch (error) {
             setError(error.message || "Could not sign in. Please try again.");
         } finally {

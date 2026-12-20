@@ -1,3 +1,5 @@
+import { android } from "../../android/bridge";
+import AndroidAlerts from "../../android/AndroidAlerts";
 import { useMobileBack } from "../../hooks/useMobileBack";
 import { useCallback, useEffect, useRef, useState } from "react";
 import {
@@ -326,6 +328,7 @@ export default function SettingsView({ onBack, onOpen, canReview }) {
                     </div>}
 
                     {section === "notifications" && <div className="settings-stack">
+                        {android && <AndroidAlerts />}
                         <div className="settings-card">
                             <div className="settings-row">
                                 <div>

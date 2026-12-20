@@ -1,4 +1,5 @@
 import { useLayoutEffect, useRef, useSyncExternalStore } from "react";
+import { android } from "../android/bridge";
 import { createMobileHistory } from "./mobileHistory.js";
 
 const phone = window.matchMedia("(width < 768px)");
@@ -19,6 +20,8 @@ export function useMobileBack(active, dismiss) {
     useLayoutEffect(() => { callback.current = dismiss; });
     useLayoutEffect(() => {
         if (!active) return;
+        // Android Back also applies to landscape and tablet dialogs.
+        if (android) return mobileHistory.register(() => callback.current());
         let unregister;
         function update() {
             unregister?.();
