@@ -375,7 +375,7 @@ const changeMyPassword = async (req, res) => {
 async function beginGoogleDeletion(req, res) {
     res.set("Cache-Control", "no-store");
     if (!process.env.GOOGLE_CLIENT_ID) return res.status(503).json({ message: "Google verification is unavailable." });
-    if (!req.user.web || !req.user.sessionId) return res.status(403).json({ message: "Sign in on the web to continue." });
+    if ((!req.user.web && !req.user.mobile) || !req.user.sessionId) return res.status(403).json({ message: "Sign in again to continue." });
     try {
         const eligible = await User.exists({ _id: req.user.userId, password: null, googleSubject: { $type: "string" } });
         if (!eligible) return res.status(403).json({ message: "Use your current password to confirm deletion." });
@@ -404,7 +404,7 @@ const deleteMyAccount = async (req, res) => {
                 return res.status(401).json({ success: false, message: "Password is incorrect. Account was not deleted." });
             }
         } else {
-            if (!req.user.web || !req.user.sessionId || !user.googleSubject || !googleCredential) {
+            if ((!req.user.web && !req.user.mobile) || !req.user.sessionId || !user.googleSubject || !googleCredential) {
                 return res.status(403).json({ success: false, message: "Verify your Google account to confirm deletion." });
             }
             const identity = await verifyIdentity(googleCredential, "delete/" + req.user.sessionId);

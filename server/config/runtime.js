@@ -40,6 +40,9 @@ function readRuntimeConfig(env) {
     if (!["true", "false"].includes(legacyLogin)) {
         throw new Error("LEGACY_LOGIN_ENABLED must be true or false.");
     }
+    if (env.FCM_PROJECT_ID && !/^[a-z][a-z0-9-]{4,28}[a-z0-9]$/.test(env.FCM_PROJECT_ID)) {
+        throw new Error("Use the Firebase project ID in FCM_PROJECT_ID.");
+    }
     const webOrigins = new Set(parseWebOrigins(env.FRONTEND_URL, env.NODE_ENV === "production"));
     const trustedProxies = (env.TRUSTED_PROXY_IPS || "").split(",").map(s => s.trim()).filter(Boolean);
     if (trustedProxies.some(ip => !isIP(ip))) throw new Error("TRUSTED_PROXY_IPS accepts exact proxy IP addresses.");
@@ -52,7 +55,8 @@ function readRuntimeConfig(env) {
         throw new Error("MAILPIT_PORT must be a valid loopback port.");
     }
     // Native clients and probes may omit Origin. All protected actions still require authentication.
-    return { reviewers: readReviewers(env.REVIEWER_TOTP_KEYS), trustedProxies, signupOrigin: [...webOrigins][0], mail: { production, port: mailPort }, port, webAccessSeconds, legacyLoginEnabled: legacyLogin === "true", mongoUri: env.MONGO_URI, isAllowedOrigin: (origin) => origin === undefined || webOrigins.has(origin) };
+    return { reviewers: readReviewers(env.REVIEWER_TOTP_KEYS), trustedProxies, signupOrigin: [...webOrigins][0], mail: { production, port: mailPort }, port, webAccessSeconds, legacyLoginEnabled: legacyLogin === "true", mongoUri: env.MONGO_URI, isWebOrigin: origin => webOrigins.has(origin),
+        isAllowedOrigin: origin => origin === undefined || origin === "https://localhost" || webOrigins.has(origin) };
 }
 
 module.exports = { readRuntimeConfig };

@@ -70,7 +70,7 @@ test("ChatNOVA integration checks through HTTP and Socket.IO", { timeout: 180000
     function startNode(port, trustedProxy = "") {
         // An empty cwd prevents dotenv from loading a developer's deployment credentials.
         const env = { PORT: String(port), NODE_ENV: "test", MEDIA_STORAGE: "mongo", MONGO_URI: uri, JWT_SECRET: secret,
-            GOOGLE_CLIENT_ID: clientId, CHATNOVA_TEST_GOOGLE_PEM: publicKey.export({ type: "spki", format: "pem" }),
+            FCM_PROJECT_ID: "chatnova-qa", GOOGLE_CLIENT_ID: clientId, CHATNOVA_TEST_GOOGLE_PEM: publicKey.export({ type: "spki", format: "pem" }),
             FRONTEND_URL: origin, MAIL_PROVIDER: "mailpit", MAILPIT_HOST: "127.0.0.1",
             MAILPIT_PORT: String(inbox.port), REVIEWER_TOTP_KEYS: reviewerKeys, TRUSTED_PROXY_IPS: trustedProxy };
         for (const key of ["SystemRoot", "WINDIR", "PATH", "TEMP", "TMP", "TMPDIR"]) {
@@ -297,6 +297,8 @@ test("ChatNOVA integration checks through HTTP and Socket.IO", { timeout: 180000
         await sessions.updateOne({ _id: id }, { $set: { expiresAt: new Date(Date.now() - 1000) } });
         assert.equal((await web("refresh", {}, cookiePair(refresh))).status, 401);
     });
+    await t.test("Android sessions, push ownership, Google nonce and logout", () =>
+        require("./androidSessions.cjs")({ baseURL, db, request, web, user, connect, clientId, privateKey }));
     const third = await login();
     assert.equal((await request("/api/users/me", "DELETE", { password: user.password }, third.token)).status, 200);
     assert.equal(await sessions.countDocuments(), 0);

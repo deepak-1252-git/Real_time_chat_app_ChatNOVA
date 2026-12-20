@@ -153,18 +153,18 @@ io.on("connection", (socket) => {
         }, remaining);
         expiryTimer.unref();
         const lead = Math.min(60000, config.webAccessSeconds * 1000 / 3);
-        if (identity.web && remaining > lead) {
+        if ((identity.web || identity.mobile) && remaining > lead) {
             renewTimer = setTimeout(() => socket.emit("sessionRenewalDue"), remaining - lead);
             renewTimer.unref();
         }
     }
     scheduleExpiry(identity.expiresAt);
     socket.once("disconnect", () => { clearTimeout(expiryTimer); clearTimeout(renewTimer); });
-    if (identity.web) {
+    if (identity.web || identity.mobile) {
         socket.on("renewSession", async (token) => {
             try {
                 const auth = await authenticateAccessToken(token);
-                if (!socket.connected || !auth?.web || auth.userId !== identity.userId ||
+                if (!socket.connected || !auth || auth.web !== identity.web || auth.mobile !== identity.mobile || auth.userId !== identity.userId ||
                     auth.sessionId !== identity.sessionId || auth.expiresAt <= identity.expiresAt) return;
                 identity.expiresAt = auth.expiresAt;
                 scheduleExpiry(auth.expiresAt);

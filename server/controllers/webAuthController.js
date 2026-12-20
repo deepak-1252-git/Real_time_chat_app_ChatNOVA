@@ -16,7 +16,7 @@ function readCookie(req) {
 
 function webOrigin(req, res, next) {
     res.set("Cache-Control", "no-store");
-    if (!req.get("origin") || !req.app.locals.runtime.isAllowedOrigin(req.get("origin")) ||
+    if (!req.get("origin") || !req.app.locals.runtime.isWebOrigin(req.get("origin")) ||
         req.get("X-ChatNOVA-Web") !== "1") {
         return res.status(403).json({ success: false, message: "Web origin check failed" });
     }

@@ -68,20 +68,19 @@ async function resolveAccount({ email, sub }) {
     return null;
 }
 
-async function finish(req, res) {
+async function finishLogin(req, res, binding, complete) {
     if (!process.env.GOOGLE_CLIENT_ID) return unavailable(res);
-    const browser = readBrowser(req);
-    if (!browser) return res.status(400).json({ message: "Reopen Google sign-in and try again." });
+    if (!binding) return res.status(400).json({ message: "Reopen Google sign-in and try again." });
     try {
         if (!await allowed("google-finish/" + req.ip, 600)) {
             return res.status(429).json({ message: "Too many Google sign-in attempts. Try again later." });
         }
-        const identity = await verifyIdentity(req.body?.credential, "login/" + browser);
+        const identity = await verifyIdentity(req.body?.credential, binding);
         if (!identity) return res.status(401).json({ message: "Google could not verify this sign-in. Try again." });
         if (!identity.authoritative) return res.status(403).json({ message: "Use email and password for this address." });
         const user = await resolveAccount(identity);
         if (!user) return res.status(403).json({ message: "Use your existing sign-in method for this account." });
-        return await completeWebLogin(req, res, {
+        return await complete(req, res, {
             id: user.id, email: user.email, username: user.username,
             status: user.status, profilePicture: user.profilePicture
         }, user.authVersion);
@@ -90,4 +89,9 @@ async function finish(req, res) {
     }
 }
 
-module.exports = { begin, finish };
+function finish(req, res) {
+    const browser = readBrowser(req);
+    return finishLogin(req, res, browser && "login/" + browser, completeWebLogin);
+}
+
+module.exports = { begin, finish, finishLogin };

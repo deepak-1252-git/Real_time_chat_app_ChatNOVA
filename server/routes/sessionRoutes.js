@@ -58,7 +58,7 @@ router.delete("/:id", async (req, res) => {
     }
     try {
         const owned = { _id: id, userId: req.user.userId };
-        const changed = await DeviceSession.updateOne({ ...owned, revokedAt: null }, { $set: { revokedAt: new Date() } });
+        const changed = await DeviceSession.updateOne({ ...owned, revokedAt: null }, { $set: { revokedAt: new Date() }, $unset: { pushToken: 1 } });
         // A retry after a committed write can safely repeat the live disconnect for the same owner.
         if (changed.matchedCount || await DeviceSession.exists(owned)) req.app.locals.disconnectSession(id.toLowerCase(), true);
         return res.status(204).end();

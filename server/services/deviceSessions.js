@@ -53,6 +53,7 @@ function verifyClaims(token) {
     if (claims.iss === ISSUER && claims.aud === AUDIENCE && mongoose.isObjectIdOrHexString(claims.sid)) {
         const auth = { userId: claims.userId, sessionId: claims.sid, expiresAt: claims.exp * 1000 };
         if (claims.kind === "web-access") auth.web = true;
+        if (claims.kind === "mobile-access") auth.mobile = true;
         return auth;
     }
     // Step 01 signed exactly these three claims. Preserve only its original lifetime.

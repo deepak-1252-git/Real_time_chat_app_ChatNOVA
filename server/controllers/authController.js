@@ -7,8 +7,8 @@ const User = require("../models/userModel");
 const LOGIN_ATTEMPTS_PER_IP = 600;
 const LOGIN_ATTEMPTS_PER_IP_AND_EMAIL = 20;
 
-const login = async (req, res, web) => {
-    if (!web && !req.app.locals.runtime.legacyLoginEnabled) {
+const login = async (req, res, complete) => {
+    if (!complete && !req.app.locals.runtime.legacyLoginEnabled) {
         return res.status(410).json({ success: false, message: "Update ChatNOVA to sign in." });
     }
     try {
@@ -55,7 +55,7 @@ const login = async (req, res, web) => {
 
         const profile = { id: user._id, username: user.username, email: user.email, status: user.status,
             profilePicture: user.profilePicture };
-        if (web) return await completeWebLogin(req, res, profile, user.authVersion);
+        if (complete) return await complete(req, res, profile, user.authVersion);
         const token = await issueDeviceSession(user._id, req.get("user-agent"), user.authVersion);
         res.set("Cache-Control", "no-store").json({ success: true, message: "Login successful", user: profile, token });
 
@@ -71,5 +71,6 @@ const login = async (req, res, web) => {
 
 module.exports = {
     loginUser: (req, res) => login(req, res, false),
-    loginWebUser: (req, res) => login(req, res, true)
+    loginWebUser: (req, res) => login(req, res, completeWebLogin),
+    loginWithSession: login
 };

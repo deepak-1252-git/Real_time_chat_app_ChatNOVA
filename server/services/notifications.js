@@ -3,6 +3,7 @@ const Connection = require("../models/Connection");
 const Mute = require("../models/NotificationMute");
 const Notification = require("../models/Notification");
 const User = require("../models/userModel");
+const { sendPush } = require("./mobilePush");
 const { quietNow } = require("./notificationSounds");
 
 const SYSTEM_TYPES = new Set(["report_update", "security"]);
@@ -50,6 +51,7 @@ async function recordNotification({ io, recipient, actor = null, type, target = 
 
         const quiet = quietNow(user.preferences?.quietHours, new Date());
         io?.to("user:" + recipientId).emit("contentChanged", { kind: "activity", quiet });
+        if (!quiet && type !== "security") void sendPush(recipientId, "activity");
         return doc;
     } catch {
         // Notifications are best-effort and must never fail primary actions.

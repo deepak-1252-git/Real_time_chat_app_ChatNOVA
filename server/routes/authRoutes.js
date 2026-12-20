@@ -11,6 +11,7 @@ router.post("/register", (_req, res) => res.status(410).json({ message: "Update 
 router.post("/login", loginUser);
 
 const { webOrigin, refresh, logout } = require("../controllers/webAuthController");
+router.use("/mobile", require("./mobileAuth"));
 router.use("/web", webOrigin);
 router.post("/web/login", loginWebUser);
 const google = require("../controllers/googleWebLogin");

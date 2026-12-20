@@ -1,3 +1,4 @@
+const { sendPush, pushEnabled } = require("./mobilePush");
 const Connection = require("../models/Connection");
 const Mute = require("../models/NotificationMute");
 const User = require("../models/userModel");
@@ -25,7 +26,8 @@ function quietNow(hours, date) {
 
 async function emitAlertTone(io, kind, actor, recipient, connectionId) {
     const room = "user:" + recipient;
-    if (!io?.sockets.adapter.rooms.has(room)) return;
+    const online = io?.sockets.adapter.rooms.has(room);
+    if (!online && !(kind === "message" && pushEnabled())) return;
     try {
         const [user, muted] = await Promise.all([
             User.findById(recipient).select("preferences").lean(),
@@ -33,13 +35,16 @@ async function emitAlertTone(io, kind, actor, recipient, connectionId) {
         ]);
         if (!user || muted) return;
         const prefs = user.preferences || {};
-        if (prefs.notificationSound === false || prefs[kind === "message" ? "messageSounds" : "requestSounds"] === false ||
-            quietNow(prefs.quietHours, new Date())) return;
+        if (quietNow(prefs.quietHours, new Date())) return;
+        const playSound = online && prefs.notificationSound !== false &&
+            prefs[kind === "message" ? "messageSounds" : "requestSounds"] !== false;
+        if (!playSound && !(kind === "message" && pushEnabled())) return;
         const pairKey = Connection.makePairKey(actor, recipient);
         const allowed = kind === "message" ? { pairKey, status: "accepted" } :
             { _id: connectionId, pairKey, requester: actor, recipient, status: "pending" };
         if (!await Connection.exists(allowed)) return;
-        io.to(room).emit("notificationTone", { kind, actor: String(actor), tone: prefs.notificationSoundType || "default" });
+        if (kind === "message") void sendPush(recipient, "message");
+        if (playSound) io.to(room).emit("notificationTone", { kind, actor: String(actor), tone: prefs.notificationSoundType || "default" });
     } catch {
         // A sound is best-effort. Message delivery and request persistence are independent.
         console.warn("Could not check notification sound preferences.");

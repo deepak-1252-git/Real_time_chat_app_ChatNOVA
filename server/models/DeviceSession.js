@@ -5,6 +5,8 @@ const deviceSessionSchema = new mongoose.Schema({
     platform: { type: String, required: true },
     browser: String,
     authVersion: { type: Number, default: 0 },
+    mobile: Boolean,
+    pushToken: { type: String, select: false },
     refreshVersion: Number,
     refreshDigest: String,
     rotatedAt: Date,
@@ -14,6 +16,7 @@ const deviceSessionSchema = new mongoose.Schema({
 }, { timestamps: true });
 
 deviceSessionSchema.index({ userId: 1, revokedAt: 1, _id: -1 });
+deviceSessionSchema.index({ pushToken: 1 }, { unique: true, sparse: true });
 deviceSessionSchema.index({ expiresAt: 1 }, { expireAfterSeconds: 0 });
 
 module.exports = mongoose.model("DeviceSession", deviceSessionSchema);
