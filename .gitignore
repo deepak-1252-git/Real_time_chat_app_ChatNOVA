@@ -1,0 +1,32 @@
+# Private release material
+*.jks
+*.keystore
+*.p12
+*.pfx
+key.properties
+keystore.properties
+google-services.json
+
+# Local config at the project root and in subprojects
+.env
+.env.*
+!.env.example
+.vercel/
+node_modules/
+local.properties
+
+# Keep service credentials out of Git, including the Firebase download filename
+firebase-admin*.json
+*firebase-adminsdk*.json
+serviceAccount*.json
+service-account*.json
+*.pem
+*.key
+ChatNOVA-Keys/
+
+# Release assets belong on GitHub Releases. The signed metadata goes to Render.
+*.apk
+*.aab
+*.apk.json
+*.apk.sha256
+ChatNOVA*.zip
