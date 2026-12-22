@@ -37,6 +37,7 @@ router.get("/by/:author", async (req, res) => {
     if (!isId(author)) return unavailable(res);
     const filter = await visibleTo(viewer, author);
     if (!filter) return unavailable(res);
+    const size = req.query.limit === "20" ? 20 : 6;
     const scope = "posts/" + author;
     if (req.query.before !== undefined) {
         const cursor = decodeCursor(req.query.before, viewer, scope);
@@ -46,11 +47,11 @@ router.get("/by/:author", async (req, res) => {
     require("../services/contentChanged").watch(req, "posts:" + author);
     const byline = req.query.byline === "1";
     const [rows, person] = await Promise.all([
-        Post.find(filter).select(publicFields).sort({ createdAt: -1, _id: -1 }).limit(7).lean(),
+        Post.find(filter).select(publicFields).sort({ createdAt: -1, _id: -1 }).limit(size + 1).lean(),
         byline ? User.findById(author).select("username profilePicture").lean() : null
     ]);
     if (byline && !person) return unavailable(res);
-    const items = rows.slice(0, 6);
+    const items = rows.slice(0, size);
     if (person) for (const row of items) {
         row.username = person.username;
         row.profilePicture = person.profilePicture;

@@ -22,7 +22,26 @@ async function unusedPort() {
     return port;
 }
 
-test("ChatNOVA integration checks through HTTP and Socket.IO", { timeout: 180000 }, async (t) => {
+// Cold starts can include all Mongo indexes and the first load of native media
+// modules. Check both workers explicitly instead of racing the second login.
+async function waitForReady(child, url) {
+    const deadline = Date.now() + 60000;
+    let status = "no response";
+    while (Date.now() < deadline && child.exitCode === null && child.signalCode === null) {
+        try {
+            const response = await fetch(url + "/health/ready", { signal: AbortSignal.timeout(3000) });
+            status = response.status;
+            await response.body?.cancel();
+            if (response.ok) return;
+        } catch (error) { status = error.cause?.code || error.name; }
+        await delay(150);
+    }
+    assert.fail("Local API did not become ready at " + url + " (" + (child.signalCode ?? child.exitCode ?? status) + ")");
+}
+
+// This limit covers the whole serial suite, including two API bootstraps.
+// Individual expiry, single-use and socket deadlines are tested independently.
+test("ChatNOVA integration checks through HTTP and Socket.IO", { timeout: 1200000 }, async (t) => {
     const dbPort = process.env.CHATNOVA_TEST_MONGO_PORT || "27017";
     assert.match(dbPort, /^\d{1,5}$/);
     assert.ok(Number(dbPort) >= 1 && Number(dbPort) <= 65535, "Test MongoDB port must be 1–65535");
@@ -102,32 +121,25 @@ test("ChatNOVA integration checks through HTTP and Socket.IO", { timeout: 180000
         });
     }
 
-    let ready = false;
-    for (let i = 0; i < 80 && server.exitCode === null; i++) {
-        try { ready = (await request("/health/ready", "GET")).ok; } catch {}
-        if (ready) break;
-        await delay(100);
-    }
-    assert.ok(ready, "test service must become ready");
+    await waitForReady(server, baseURL);
     const user = { username: "SessionTest", email: "session@example.test", password: randomBytes(20).toString("hex") };
     async function register(account) {
         assert.equal((await request("/api/auth/signup/start", "POST", { email: account.email })).status, 202);
-        const url = await inbox.wait(account.email);
-        const token = new URLSearchParams(url.hash.slice(1)).get("token");
+        const code = await inbox.wait(account.email);
+        const verification = await request("/api/auth/signup/verify", "POST", { email: account.email, code });
+        assert.equal(verification.status, 200);
+        const { token } = await verification.json();
         assert.equal((await request("/api/auth/signup/confirm", "POST", { ...account, token })).status, 201);
     }
     await t.test("mailbox verification, resend, expiry and one-time confirmation", async () =>
-        require("./signupChecks.cjs")({ request, inbox, db, origin }));
+        require("./signupChecks.cjs")({ request, inbox, db }));
     await t.test("recovery and password login across two API nodes", async (nodes) => {
         const otherPort = await unusedPort();
         const url = "http://127.0.0.1:" + otherPort;
         const other = startNode(otherPort, "127.0.0.1");
         const closed = once(other, "exit");
         try {
-            for (let i = 0; i < 90; i++) {
-                try { if ((await fetch(url + "/health/ready")).ok) break; } catch {}
-                await delay(100);
-            }
+            await waitForReady(other, url);
             await nodes.test("password quota is shared by web and legacy login across workers", async () => {
                 const body = { email: "login-budget@example.test", password: "unused-test-value" };
                 // Both requests represent the same loopback peer. Only the second worker trusts its proxy.
@@ -159,6 +171,8 @@ test("ChatNOVA integration checks through HTTP and Socket.IO", { timeout: 180000
         require("./privateGroups.cjs")({ request, db }));
     await t.test("group inbox, live reads, audience, paging, retries, expiry, blocks and deletion", () =>
         require("./groupTexts.cjs")({ request, db, connect }));
+    await t.test("membership-scoped media, mute, reactions, deletion, replay and expiry", () =>
+        require("./conversationActions.cjs")({ db, request, connect, baseURL, origin }));
     await t.test("private group report receipts, visibility, mixed quota and evidence cleanup", () =>
         require("./groupMessageReports.cjs")({ request, db }));
     await t.test("private photo and voice delivery, replay, validation, expiry and block", () =>

@@ -15,7 +15,7 @@ async function preparePhoto(bytes, type, { story = false, post = false } = {}) {
     // A multiple of five keeps large 4:5 crops exact after resizing.
     const limit = post ? 2045 : 2048;
     const output = await input.rotate().resize({ width: limit, height: limit, fit: "inside", withoutEnlargement: true })
-        .flatten({ background: "#ffffff" }).jpeg({ quality: 78 }).toBuffer();
+        .flatten({ background: "#ffffff" }).jpeg({ quality: story || post ? 90 : 78 }).toBuffer();
     if (output.length > 10_000_000) throw Error();
     return output;
 }

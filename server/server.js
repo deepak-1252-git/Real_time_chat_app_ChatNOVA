@@ -54,6 +54,7 @@ app.use("/api/auth/web", cors({ ...corsOptions, credentials: true }));
 app.use(cors({ ...corsOptions, exposedHeaders: ["WWW-Authenticate", "ETag"] }));
 app.use(express.json());
 
+app.get("/api/app/version", require("./routes/appVersion").appVersion);
 app.get("/health/live", (_req, res) => res.set("Cache-Control", "no-store").json({ status: "live" }));
 app.get("/health/ready", (_req, res) => {
     const ready = isDatabaseReady();
@@ -226,6 +227,7 @@ io.on("connection", (socket) => {
 
     // ------------------new--------------------------
 
+    require("./services/groupAccess").bindTyping(io, socket);
     socket.on("typing", async ({ recipientId } = {}) => {
         try {
             if (!(await hasAcceptedConnection(socket.userId, recipientId))) return rejectSocketAction(socket);
@@ -251,7 +253,8 @@ io.on("connection", (socket) => {
                 return acknowledge({ success: false, message: "Invalid reaction" });
             }
 
-            const targetMessage = await Message.findById(messageId).select("sender receiver");
+            const active = { _id: messageId, deleted: { $ne: true }, createdAt: { $gt: new Date(Date.now() - 86400000) } };
+            const targetMessage = await Message.findOne(active).select("sender receiver");
             if (!targetMessage) {
                 return acknowledge({ success: false, message: "Message not found" });
             }
@@ -276,25 +279,26 @@ io.on("connection", (socket) => {
 
             let updatedMessage;
             if (currentReaction?.emoji === emoji) {
-                updatedMessage = await Message.findByIdAndUpdate(
-                    messageId,
+                updatedMessage = await Message.findOneAndUpdate(
+                    active,
                     { $pull: { reactions: { user: socket.userId } } },
                     { returnDocument: "after" }
                 ).select("_id reactions");
             } else if (currentReaction) {
                 updatedMessage = await Message.findOneAndUpdate(
-                    { _id: messageId, "reactions.user": socket.userId },
+                    { ...active, "reactions.user": socket.userId },
                     { $set: { "reactions.$.emoji": emoji } },
                     { returnDocument: "after" }
                 ).select("_id reactions");
             } else {
-                updatedMessage = await Message.findByIdAndUpdate(
-                    messageId,
+                updatedMessage = await Message.findOneAndUpdate(
+                    active,
                     { $push: { reactions: { user: socket.userId, emoji } } },
                     { returnDocument: "after" }
                 ).select("_id reactions");
             }
 
+            if (!updatedMessage) return acknowledge({ success: false, message: "Message unavailable" });
             const reactionData = {
                 messageId: String(updatedMessage._id),
                 reactions: updatedMessage.reactions.map((reaction) => ({

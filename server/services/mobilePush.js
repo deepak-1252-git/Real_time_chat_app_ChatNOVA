@@ -5,17 +5,35 @@ const User = require("../models/userModel");
 const pushEnabled = () => Boolean(process.env.FCM_PROJECT_ID);
 let auth;
 
-function payload(token, kind) {
-    const message = kind === "message";
+const alerts = new Map([
+    ["message", ["messages", "inbox", "You have a new message."]],
+    ["group", ["messages", "group", "New group message."]],
+    ["connection_request", ["requests", "requests", "New connection request."]],
+    ["group_add", ["requests", "requests", "New group invitation."]],
+    ["missed_call", ["calls", "activity", "Missed call."]],
+    ["activity", ["activity", "activity", "You have new activity."]]
+]);
+
+// Only opaque account / thread IDs and fixed labels leave the service.
+// Do not forward message bodies, call links, profile data or user-defined labels.
+function payload(token, kind, recipient, target) {
+    const [channel, screen, body] = alerts.get(kind) || alerts.get("activity");
+    const data = { screen };
+    const id = /^[a-f0-9]{24}$/;
+    if (id.test(String(recipient))) data.account = String(recipient);
+    if (channel === "messages" && id.test(String(target))) data.target = String(target);
     return { message: {
-        token,
-        notification: { title: "ChatNOVA", body: message ? "You have a new message." : "You have new activity." },
-        data: { screen: message ? "inbox" : "activity" },
-        android: { priority: "high", ttl: "300s", notification: { tag: message ? "inbox" : "activity" } }
+        token, data,
+        notification: { title: "ChatNOVA", body },
+        android: {
+            priority: channel === "activity" ? "normal" : "high", ttl: "300s",
+            notification: { channel_id: channel, tag: channel + (data.target ? "-" + data.target : ""),
+                ...(channel !== "activity" && { default_sound: true }) }
+        }
     } };
 }
 
-async function sendPush(recipient, kind) {
+async function sendPush(recipient, kind, target) {
     if (!pushEnabled()) return;
     try {
         const user = await User.findById(recipient).select("authVersion").lean();
@@ -29,7 +47,7 @@ async function sendPush(recipient, kind) {
         const url = "https://fcm.googleapis.com/v1/projects/" + process.env.FCM_PROJECT_ID + "/messages:send";
         await Promise.all(sessions.map(async ({ _id, pushToken }) => {
             try {
-                await client.request({ method: "POST", url, data: payload(pushToken, kind), timeout: 8000 });
+                await client.request({ method: "POST", url, data: payload(pushToken, kind, recipient, target), timeout: 8000 });
             } catch (error) {
                 if (error.response?.data?.error?.details?.some(item => item.errorCode === "UNREGISTERED")) {
                     await DeviceSession.updateOne({ _id, pushToken }, { $unset: { pushToken: 1 } });

@@ -4,6 +4,7 @@ const Message = require("../models/Message");
 const Connection = require("../models/Connection");
 const protect = require("../middleware/authMiddleware");
 const { encodeCursor, decodeCursor } = require("../services/historyCursor");
+const { readAllGroups, day } = require("../services/groupInbox");
 const PAGE_SIZE = 50;
 const router = express.Router();
 
@@ -17,6 +18,7 @@ const requireAcceptedConnection = async (currentUserId, otherUserId, res) => {
     return true;
 };
 
+router.use("/:peer/actions", protect, require("./directActions"));
 router.use("/photos", require("./chatPhotos"));
 router.use("/voice", require("./chatVoice"));
 
@@ -36,7 +38,7 @@ router.get("/unread", protect, async (req, res) => {
         const self = new mongoose.Types.ObjectId(currentUserId);
         const cutoff = new Date(Date.now() - 86400000);
         const rows = await Message.aggregate([
-            { $match: { createdAt: { $gt: cutoff }, $or: [
+            { $match: { deleted: { $ne: true }, createdAt: { $gt: cutoff }, $or: [
                 { sender: self, receiver: { $in: connectedIds } },
                 { receiver: self, sender: { $in: connectedIds } }
             ] } },
@@ -70,6 +72,32 @@ router.get("/unread", protect, async (req, res) => {
 
     }
 
+});
+
+// The account and cutoff come from the authenticated request. A message
+// arriving later stays unread even while the group's last page is being read.
+router.put("/read-all", protect, async (req, res) => {
+    const viewer = String(req.user.userId);
+    const through = new Date();
+    const io = req.app.locals.io;
+    res.set("Cache-Control", "no-store");
+    try {
+        const peers = await Connection.peersWithStatus(viewer, "accepted");
+        const filter = { receiver: viewer, sender: { $in: peers }, isRead: false,
+            createdAt: { $gt: new Date(+through - day), $lte: through } };
+        const senders = await Message.distinct("sender", filter);
+        if (senders.length) {
+            await Message.updateMany({ ...filter, sender: { $in: senders } },
+                { $set: { isRead: true, isDelivered: true } });
+            for (const sender of senders) io?.to("user:" + sender).emit("messages-read", { readerId: viewer, through });
+        }
+        await readAllGroups(viewer, through);
+        res.sendStatus(204);
+    } catch {
+        res.status(503).json({ message: "Couldn’t mark every conversation as read. Please retry." });
+    } finally {
+        io?.to("user:" + viewer).emit("inboxReadChanged");
+    }
 });
 
 router.put("/read/:userId", protect, async (req, res) => {
@@ -172,9 +200,10 @@ router.get("/:userId", protect, async (req, res) => {
             changed = await Message.find({ ...filter, updatedAt: { $gte: since.createdAt } })
                 .limit(PAGE_SIZE + 1).lean();
         }
-        const delta = changed !== null && changed.length <= PAGE_SIZE;
+        // A deletion invalidates an incremental window, including older loaded pages.
+        const delta = changed !== null && changed.length <= PAGE_SIZE && !changed.some(row => row.deleted);
         const batch = delta ? changed :
-            await Message.find(filter).sort({ createdAt: -1, _id: -1 }).limit(PAGE_SIZE + 1).lean();
+            await Message.find({ ...filter, deleted: { $ne: true } }).sort({ createdAt: -1, _id: -1 }).limit(PAGE_SIZE + 1).lean();
         const messages = delta ? batch : batch.slice(0, PAGE_SIZE).reverse();
         const nextCursor = batch.length > PAGE_SIZE ? encodeCursor(messages[0], currentUserId, userId) : null;
         const sync = encodeCursor({ createdAt: started, _id: userId.toLowerCase() }, currentUserId, scope);

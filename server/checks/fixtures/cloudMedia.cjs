@@ -85,7 +85,7 @@ test("authenticated media with disposable MongoDB and an isolated Cloudinary dou
     } });
     const app = express();
     app.use(express.json());
-    for (const [prefix, router] of Object.entries({ media: "media", messages: "messageRoutes", "v1/posts": "posts",
+    for (const [prefix, router] of Object.entries({ media: "media", groups: "groupRoutes", messages: "messageRoutes", "v1/posts": "posts",
         "v1/stories": "stories", safety: "safetyRoutes", users: "userRoutes" })) {
         app.use("/api/" + prefix, require("../../routes/" + router));
     }
@@ -284,6 +284,28 @@ test("authenticated media with disposable MongoDB and an isolated Cloudinary dou
         assert.ok(!files.has(expiring.info.public_id));
         const indexes = await Asset.collection.indexes();
         assert.ok(indexes.every(index => index.expireAfterSeconds === undefined));
+    });
+    await t.test("signed group photos are tied to the group and survive a live asset sweep", async () => {
+        const group = (await (await api(0, "groups", { name: "Photos" })).json()).id;
+        const input = { ...sign("photo"), peer: undefined, group, membership: group };
+        assert.equal((await api(2, "media/sign", input)).status, 404);
+        const ticket = await (await api(0, "media/sign", input)).json();
+        assert.ok(ticket.assetId);
+        store(ticket.fields.public_id, ticket.assetId, jpeg);
+        const body = { assetId: ticket.assetId };
+        assert.equal((await api(0, "messages/photos/" + ids[1] + "/" + input.key, body)).status, 404);
+        const path = "groups/" + group + "/messages/";
+        const result = await api(0, path + "attachments/photo/" + group + "/" + input.key, body);
+        assert.equal(result.status, 201);
+        const id = (await result.json()).id;
+        await Asset.updateOne({ _id: ticket.assetId }, { $set: { nextCheck: new Date(0) } });
+        await cleanup();
+        assert.equal((await api(1, path + id + "/attachment")).status, 404);
+        assert.deepEqual(Buffer.from(await (await api(0, path + id + "/attachment")).arrayBuffer()), jpeg);
+        assert.equal((await api(0, path + "delete", { membership: group, ids: [id] })).status, 204);
+        await cleanup();
+        assert.ok(!files.has(ticket.fields.public_id));
+        await api(0, "groups/" + group, undefined, "DELETE");
     });
     await t.test("the signed DM reservation budget holds across duplicate requests", async () => {
         const item = sign("photo", jpeg, String(ids[0]));

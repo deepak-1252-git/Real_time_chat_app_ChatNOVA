@@ -78,5 +78,15 @@ module.exports = async function checkDeviceManagement({ request, connect, login,
     const after = await list(actor.token);
     const next = await list(actor.token, "?before=" + after.nextCursor);
     assert.ok(![...after.devices, ...next.devices].some(row => row.id === targetId));
+    // Use a separate account so the caller's other test sessions stay valid.
+    const another = await (await request("/api/auth/login", "POST", foreign)).json();
+    await sessions.insertMany(Array.from({ length: 18 }, () => ({
+        ...newRecord(), userId: new ObjectId(stranger.user.id), expiresAt: new Date(Date.now() + 60000)
+    })));
+    assert.equal((await end(stranger.token, "others")).status, 204);
+    assert.equal((await end(stranger.token, "others")).status, 204);
+    assert.equal((await profile(another.token)).status, 401);
+    assert.deepEqual((await list(stranger.token)).devices, []);
+    assert.equal((await profile(actor.token)).status, 200);
     assert.equal((await request("/api/users/me", "DELETE", { password: foreign.password }, stranger.token)).status, 200);
 };

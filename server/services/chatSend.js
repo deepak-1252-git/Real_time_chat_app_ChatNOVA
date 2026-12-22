@@ -14,7 +14,7 @@ async function saveChatMessage(fields) {
         if (!fields.clientMessageId || err.code !== 11000 || !err.keyPattern?.clientMessageId) throw err;
         const record = await Message.findOne({ sender: fields.sender, clientMessageId: fields.clientMessageId }).lean();
         if (!record) throw err;
-        if (record.photo || record.voice || String(record.receiver) !== fields.receiver || record.message !== fields.message) return { conflict: true };
+        if (record.deleted || record.photo || record.voice || String(record.receiver) !== fields.receiver || record.message !== fields.message) return { conflict: true };
         return { record, inserted: false };
     }
 }

@@ -2,6 +2,7 @@ const User = require("../models/userModel");
 const DeviceSession = require("../models/DeviceSession");
 const { issueChallenge, verifyIdentity } = require("../services/googleIdentity");
 const { allowed } = require("../middleware/signupQuota");
+const { digest } = require("../services/emailCodes");
 const cloudinary = require("../config/cloudinary");
 const bcrypt = require("bcryptjs");
 const Connection = require("../models/Connection");
@@ -72,7 +73,7 @@ const getMe = async (req, res) => {
                 status: user.status,
                 lastSeen: user.lastSeen || null,
                 createdAt: user.createdAt,
-                preferences: user.preferences || { theme: "light", notificationSound: true, showOnlineStatus: true, showLastSeen: true }
+                preferences: user.preferences || { theme: "system", notificationSound: true, showOnlineStatus: true, showLastSeen: true }
             }
         });
     } catch (error) {
@@ -116,19 +117,55 @@ const updateMe = async (req, res) => {
                 return res.status(400).json({ success: false, message: "Bio must be a string" });
             }
             const bio = body.bio.trim();
-            if (bio.length > 120) {
-                return res.status(400).json({ success: false, message: "Bio must be 120 characters or fewer" });
+            if (bio.length > 240) {
+                return res.status(400).json({ success: false, message: "Bio must be 240 characters or fewer" });
             }
-            updates.bio = bio;
+            // Old clients still have an independent social intro. A unified edit
+            // replaces it and advances its revision to prevent stale writes.
+            if (body.bioAudience !== undefined) {
+                if (!["self", "everyone"].includes(body.bioAudience)) {
+                    return res.status(400).json({ success: false, message: "Invalid bio visibility." });
+                }
+                updates["socialProfile.intro"] = body.bioAudience === "self" ? bio : "";
+                updates["socialProfile.audience"] = "self";
+            }
+            updates.bio = body.bioAudience === "self" ? "" : bio;
         }
 
+        if (req.file) {
+            const buffer = req.file.buffer;
+            const isJpeg = buffer.length >= 3 && buffer[0] === 0xff && buffer[1] === 0xd8 && buffer[2] === 0xff;
+            const isPng = buffer.length >= 8 && buffer.subarray(0, 8).equals(Buffer.from([137, 80, 78, 71, 13, 10, 26, 10]));
+            const isWebp = buffer.length >= 12 && buffer.toString("ascii", 0, 4) === "RIFF" && buffer.toString("ascii", 8, 12) === "WEBP";
+            if (!isJpeg && !isPng && !isWebp) {
+                return res.status(400).json({ success: false, message: "The selected file is not a valid JPG, PNG, or WEBP image" });
+            }
+
+            const configured = process.env.CLOUDINARY_CLOUD_NAME && process.env.CLOUDINARY_API_KEY && process.env.CLOUDINARY_API_SECRET;
+            if (!configured) {
+                return res.status(503).json({ success: false, message: "Cloudinary is not configured. Add its credentials to server/.env." });
+            }
+
+            updates.profilePicture = await new Promise((resolve, reject) => {
+                const stream = cloudinary.uploader.upload_stream({
+                    folder: "chatnova/profile-pictures",
+                    resource_type: "image",
+                    transformation: [
+                        { width: 512, height: 512, crop: "limit" },
+                        { quality: "auto", fetch_format: "auto" }
+                    ]
+                }, (error, result) => error ? reject(error) : resolve(result.secure_url));
+                stream.end(buffer);
+            });
+        }
         if (Object.keys(updates).length === 0) {
             return res.status(400).json({ success: false, message: "Provide a username or bio to update" });
         }
 
         const user = await User.findByIdAndUpdate(
             req.user.userId,
-            { $set: updates },
+            { $set: updates, ...(Object.hasOwn(updates, "socialProfile.intro") &&
+                { $inc: { "socialProfile.revision": 1 } }) },
             { returnDocument: "after", runValidators: true }
         ).select("_id username email profilePicture bio status lastSeen createdAt preferences");
 
@@ -143,7 +180,11 @@ const updateMe = async (req, res) => {
             await req.app.locals.refreshPresenceForUser(user._id);
         }
 
-        require("../services/contentChanged").changed(req, { author: user._id, audience: "everyone" }, "profile");
+        const { changed } = require("../services/contentChanged");
+        changed(req, { author: user._id, audience: "everyone" }, "profile");
+        if (Object.hasOwn(updates, "socialProfile.intro")) {
+            changed(req, { author: user._id, audience: "everyone" }, "intro", true);
+        }
         return res.json({
             success: true,
             message: "Profile updated successfully",
@@ -168,67 +209,10 @@ const updateMe = async (req, res) => {
     }
 };
 
-const uploadProfilePicture = async (req, res) => {
-    try {
-        if (!req.file || !Buffer.isBuffer(req.file.buffer)) {
-            return res.status(400).json({ success: false, message: "Please choose an image to upload" });
-        }
-
-
-        const buffer = req.file.buffer;
-        const isJpeg = buffer.length >= 3 && buffer[0] === 0xff && buffer[1] === 0xd8 && buffer[2] === 0xff;
-        const isPng = buffer.length >= 8 && buffer.subarray(0, 8).equals(Buffer.from([137, 80, 78, 71, 13, 10, 26, 10]));
-        const isWebp = buffer.length >= 12 && buffer.toString("ascii", 0, 4) === "RIFF" && buffer.toString("ascii", 8, 12) === "WEBP";
-        if (!isJpeg && !isPng && !isWebp) {
-            return res.status(400).json({ success: false, message: "The selected file is not a valid JPG, PNG, or WEBP image" });
-        }
-
-        const configured = process.env.CLOUDINARY_CLOUD_NAME && process.env.CLOUDINARY_API_KEY && process.env.CLOUDINARY_API_SECRET;
-        if (!configured) {
-            return res.status(503).json({ success: false, message: "Cloudinary is not configured. Add its credentials to server/.env." });
-        }
-
-        const imageUrl = await new Promise((resolve, reject) => {
-            const stream = cloudinary.uploader.upload_stream({
-                folder: "chatnova/profile-pictures",
-                resource_type: "image",
-                transformation: [
-                    { width: 512, height: 512, crop: "limit" },
-                    { quality: "auto", fetch_format: "auto" }
-                ]
-            }, (error, result) => error ? reject(error) : resolve(result.secure_url));
-            stream.end(buffer);
-        });
-
-        const user = await User.findByIdAndUpdate(
-            req.user.userId,
-            { $set: { profilePicture: imageUrl } },
-            { returnDocument: "after", runValidators: true }
-        ).select("_id username email profilePicture bio status lastSeen createdAt preferences");
-
-        if (!user) return res.status(404).json({ success: false, message: "User not found" });
-
-        if (typeof req.app.locals.refreshOnlineUsers === "function") {
-            await req.app.locals.refreshOnlineUsers();
-        }
-        if (typeof req.app.locals.refreshPresenceForUser === "function") {
-            await req.app.locals.refreshPresenceForUser(user._id);
-        }
-
-        require("../services/contentChanged").changed(req, { author: user._id, audience: "everyone" }, "profile");
-        return res.json({
-            success: true,
-            message: "Profile picture updated successfully",
-            user: {
-                id: String(user._id), username: user.username, email: user.email,
-                profilePicture: user.profilePicture || "", bio: user.bio || "", status: user.status,
-                lastSeen: user.lastSeen || null, createdAt: user.createdAt, preferences: user.preferences
-            }
-        });
-    } catch (error) {
-        console.error("Profile picture upload error:", error);
-        return res.status(500).json({ success: false, message: "Unable to upload profile picture" });
-    }
+const uploadProfilePicture = (req, res) => {
+    if (!req.file) return res.status(400).json({ success: false, message: "Please choose an image to upload" });
+    req.body = {};
+    return updateMe(req, res);
 };
 
 const updateMySettings = async (req, res) => {
@@ -237,8 +221,8 @@ const updateMySettings = async (req, res) => {
         const updates = {};
 
         if (Object.prototype.hasOwnProperty.call(body, "theme")) {
-            if (typeof body.theme !== "string" || !["light", "dark"].includes(body.theme.trim())) {
-                return res.status(400).json({ success: false, message: "Theme must be light or dark" });
+            if (typeof body.theme !== "string" || !["light", "dark", "system"].includes(body.theme.trim())) {
+                return res.status(400).json({ success: false, message: "Theme must be light, dark or system" });
             }
             updates["preferences.theme"] = body.theme.trim();
         }
@@ -263,6 +247,12 @@ const updateMySettings = async (req, res) => {
             updates["preferences.quietHours"] = { enabled, start, end, timeZone };
         }
 
+        if (Object.hasOwn(body, "notificationVolume")) {
+            if (!["low", "medium", "high"].includes(body.notificationVolume)) {
+                return res.status(400).json({ success: false, message: "Choose Low, Medium or High volume." });
+            }
+            updates["preferences.notificationVolume"] = body.notificationVolume;
+        }
         if (Object.prototype.hasOwnProperty.call(body, "notificationSoundType")) {
             const allowedSounds = ["default", "softPop", "classic", "minimal", "digital"];
             if (typeof body.notificationSoundType !== "string" || !allowedSounds.includes(body.notificationSoundType.trim())) {
@@ -320,7 +310,7 @@ const updateMySettings = async (req, res) => {
 
 const changeMyPassword = async (req, res) => {
     try {
-        const { currentPassword, newPassword, confirmPassword } = req.body || {};
+        const { currentPassword, newPassword, confirmPassword, token } = req.body || {};
 
         if (typeof currentPassword !== "string" || typeof newPassword !== "string" || typeof confirmPassword !== "string") {
             return res.status(400).json({ success: false, message: "All password fields are required and must be text" });
@@ -353,7 +343,14 @@ const changeMyPassword = async (req, res) => {
         }
 
         if (!user.password) {
-            return res.status(409).json({ success: false, message: "Use the email link in Settings to set your first password." });
+            return res.status(409).json({ success: false, message: "Use the email code in Settings to set your first password." });
+        }
+        const invalid = () => res.status(400).json({ message: "Verify your email with a fresh code before changing your password." });
+        if (typeof token !== "string" || !/^[\w-]{43}$/.test(token)) return invalid();
+        const verified = { _id: user._id, password: user.password, "passwordChange.digest": digest(token) };
+        if (!await User.exists({ ...verified, "passwordChange.expiresAt": { $gt: new Date() } })) return invalid();
+        if (!await allowed("change-current/" + user._id, 20)) {
+            return res.status(429).json({ message: "Too many password attempts. Please try again later." });
         }
         const currentPasswordMatches = await bcrypt.compare(currentPassword, user.password);
         if (!currentPasswordMatches) {
@@ -361,9 +358,9 @@ const changeMyPassword = async (req, res) => {
         }
 
         const password = await bcrypt.hash(newPassword, 12);
-        const changed = await User.updateOne({ _id: user._id, password: user.password },
-            { $set: { password }, $unset: { recovery: 1 } });
-        if (!changed.modifiedCount) return res.status(409).json({ message: "Password changed. Sign in again." });
+        const changed = await User.updateOne({ ...verified, "passwordChange.expiresAt": { $gt: new Date() } },
+            { $set: { password }, $unset: { recovery: 1, passwordChange: 1 } });
+        if (!changed.modifiedCount) return invalid();
 
         return res.status(200).json({ success: true, message: "Password changed successfully" });
     } catch (error) {
@@ -434,7 +431,12 @@ const deleteMyAccount = async (req, res) => {
         await User.deleteOne({ _id: user._id });
         await require("../services/mediaAssets").enqueue({ $or: [{ owner: user._id }, { peer: user._id }] });
         await require("../models/NotificationMute").deleteMany({ $or: [{ recipient: user._id }, { actor: user._id }] });
-        await require("../models/Story").deleteMany({ author: user._id });
+        const Story = require("../models/Story");
+        const storyIds = await Story.distinct("_id", { author: user._id });
+        await require("../models/StoryView").deleteMany({
+            $or: [{ viewer: user._id }, { story: { $in: storyIds } }]
+        });
+        await Story.deleteMany({ author: user._id });
         await require("../models/Post").deleteMany({ author: user._id });
         await require("../models/PostComment").deleteMany({ $or: [{ postOwner: user._id }, { sender: user._id }] });
         await require("../models/PostComment").updateMany({ mentionRecipients: user._id }, { $pull: { mentionRecipients: user._id } });
@@ -444,6 +446,9 @@ const deleteMyAccount = async (req, res) => {
         await User.db.collection("follows").deleteMany({ $or: [{ follower: user._id }, { target: user._id }] });
         await require("../models/ReviewAccess").deleteOne({ _id: user._id });
         const PrivateGroup = require("../models/PrivateGroup");
+        // A group can also contain uploads belonging to other members.
+        const ownedGroups = await PrivateGroup.distinct("_id", { owner: user._id });
+        if (ownedGroups.length) await require("../services/mediaAssets").enqueue({ group: { $in: ownedGroups } });
         await PrivateGroup.deleteMany({ owner: user._id });
         await require("../models/GroupTextWindow").deleteMany({ user: user._id });
         await require("../models/GroupText").deleteMany({ $or: [{ owner: user._id }, { sender: user._id }] });

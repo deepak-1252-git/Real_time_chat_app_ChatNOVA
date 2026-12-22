@@ -4,7 +4,7 @@ const id = mongoose.Schema.Types.ObjectId;
 // Durable upload reservations and the deletion queue share a record. Never add TTL
 // here. MongoDB may have already expired the parent when a deletion is retried.
 const schema = new mongoose.Schema({
-    owner: { type: id, required: true }, peer: id, connection: id,
+    owner: { type: id, required: true }, peer: id, connection: id, group: id, membership: id,
     kind: { type: String, enum: ["post", "story", "photo", "voice"], required: true },
     refId: { type: id, required: true },
     publicId: { type: String, required: true, unique: true },

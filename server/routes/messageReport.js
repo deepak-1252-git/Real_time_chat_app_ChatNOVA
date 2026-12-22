@@ -5,7 +5,7 @@ const { submitMessageReport } = require("../services/messageReport");
 module.exports = (req, res) => submitMessageReport(req, res, async () => {
     const reporter = req.user.userId;
     const message = await Message.findOne({
-        _id: req.params.messageId, receiver: reporter, sender: { $ne: reporter },
+        _id: req.params.messageId, deleted: { $ne: true }, receiver: reporter, sender: { $ne: reporter },
         createdAt: { $gt: new Date(Date.now() - 86400000) }
     }).select("sender message createdAt voice photo").lean();
     if (!message) return null;

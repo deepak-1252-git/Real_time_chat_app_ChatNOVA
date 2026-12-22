@@ -31,9 +31,9 @@ async function recordNotification({ io, recipient, actor = null, type, target = 
         const safeLabel = typeof label === "string" ? label.trim().slice(0, 120) : "";
 
         let doc;
-        if (type === "like" && actorId && safeTarget) {
+        if (["like", "story_reaction"].includes(type) && actorId && safeTarget) {
             doc = await Notification.findOneAndUpdate(
-                { recipient: new Types.ObjectId(recipientId), actor: new Types.ObjectId(actorId), type: "like", target: safeTarget },
+                { recipient: new Types.ObjectId(recipientId), actor: new Types.ObjectId(actorId), type, target: safeTarget },
                 { $set: { read: false, createdAt: new Date(), label: safeLabel } },
                 { upsert: true, returnDocument: "after" }
             ).lean();
@@ -51,7 +51,7 @@ async function recordNotification({ io, recipient, actor = null, type, target = 
 
         const quiet = quietNow(user.preferences?.quietHours, new Date());
         io?.to("user:" + recipientId).emit("contentChanged", { kind: "activity", quiet });
-        if (!quiet && type !== "security") void sendPush(recipientId, "activity");
+        if (!quiet && type !== "security") void sendPush(recipientId, type);
         return doc;
     } catch {
         // Notifications are best-effort and must never fail primary actions.

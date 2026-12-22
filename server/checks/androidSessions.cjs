@@ -27,9 +27,21 @@ module.exports = async ({ baseURL, db, request, web, user, connect, clientId, pr
     assert.ok(saved.refreshDigest && !JSON.stringify(saved).includes(login.refreshToken));
     assert.equal((await web("refresh", {}, "cn_refresh=" + login.refreshToken)).status, 401);
     const browser = await web("login", user);
+    const browserToken = (await browser.json()).token;
+    const readTheme = async token => (await (await request("/api/users/me", "GET", null, token)).json()).user.preferences.theme;
+    const setTheme = (token, theme) => request("/api/users/me/settings", "PUT", { theme }, token);
+    const previous = await readTheme(browserToken);
+    for (const theme of ["dark", "light", "system"]) {
+        assert.equal((await setTheme(login.token, theme)).status, 200);
+        assert.equal(await readTheme(browserToken), theme);
+    }
+    assert.equal((await setTheme(browserToken, "custom")).status, 400);
+    assert.equal(await readTheme(login.token), "system");
+    assert.equal((await setTheme(browserToken, previous)).status, 200);
+    assert.equal(await readTheme(login.token), previous);
     const webRefresh = browser.headers.get("set-cookie").split(";")[0].split("=")[1];
     assert.equal((await mobile("refresh", { refreshToken: webRefresh })).status, 401);
-    assert.equal((await mobile("push", { token: "f".repeat(128) }, (await browser.json()).token, "PUT")).status, 403);
+    assert.equal((await mobile("push", { token: "f".repeat(128) }, browserToken, "PUT")).status, 403);
     const rotated = await (await mobile("refresh", { refreshToken: login.refreshToken })).json();
     assert.notEqual(rotated.refreshToken, login.refreshToken);
     assert.equal((await request("/api/users/profile", "GET", null, rotated.token)).status, 200);

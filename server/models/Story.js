@@ -7,6 +7,7 @@ const schema = new mongoose.Schema({
     requestId: { type: String, required: true },
     digest: String,
     audience: { type: String, enum: ["self", "followers", "connections"] },
+    captionEmbedded: Boolean,
     caption: String, alt: String, photo: { type: Buffer, select: false },
     hour: { type: Number, required: true }, slot: { type: Number, required: true },
     deleted: { type: Boolean, default: false },

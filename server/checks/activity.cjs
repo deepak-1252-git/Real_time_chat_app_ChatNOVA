@@ -28,6 +28,37 @@ async function checkActivity({ db, request }) {
             const login = await api(-1, "/api/auth/login", "POST", { email, password });
             assert.equal(login.status, 200); tokens.push((await login.json()).token);
         }
+        const notices = db.collection("notifications");
+        const likes = [actor, other].map((id, i) => ({ _id: new ObjectId(), actor: id, recipient: owner,
+            type: "like", target: String(owner), createdAt: at(i - 10000), read: false }));
+        await notices.insertMany(likes);
+        const grouped = await page("notifications");
+        assert.equal(grouped.items.length, 1);
+        assert.equal(grouped.items[0].actorCount, 2);
+        assert.ok(grouped.sync);
+        const resume = "notifications?since=" + encodeURIComponent(grouped.sync);
+        const same = await page(resume);
+        assert.equal(same.unchanged, true);
+        assert.equal(Object.hasOwn(same, "items"), false);
+        const otherAccount = await (await get(resume, 1)).json();
+        assert.deepEqual(otherAccount.items, []);
+        assert.ok(!otherAccount.unchanged);
+        assert.equal((await page("unread")).count, 1);
+        const mark = who => api(who, "/api/v1/activity/seen", "PUT", { items: grouped.items });
+        assert.equal((await mark(1)).status, 204);
+        assert.equal((await page("unread")).count, 1);
+        await notices.insertOne({ recipient: owner, actor: ids[4], type: "like", target: String(owner),
+            createdAt: at(-500), read: false });
+        const changed = await page(resume);
+        assert.equal(changed.items[0].actorCount, 3);
+        assert.equal(changed.items[0].read, false);
+        assert.equal((await mark(0)).status, 204);
+        assert.equal(await notices.countDocuments({recipient: owner, read: true}), 2);
+        assert.equal((await page("unread")).count, 1);
+        assert.equal((await api(0, "/api/v1/activity/seen", "PUT", { items: (await page("notifications")).items })).status, 204);
+        assert.equal((await page("unread")).count, 0);
+        const seen = await page("notifications?since=" + encodeURIComponent(changed.sync));
+        assert.equal(seen.items[0].read, true);
         assert.equal((await get("requests", -1)).status, 401);
         assert.equal((await get("comments/nope")).status, 404);
         assert.equal((await get("unknown")).status, 404);
@@ -102,6 +133,7 @@ async function checkActivity({ db, request }) {
         const all = { $in: ids };
         await comments.deleteMany({ postOwner: owner }); await posts.deleteMany({ author: owner });
         await links.deleteMany({ $or: [{ requester: all }, { recipient: all }] });
+        await db.collection("notifications").deleteMany({ recipient: { $in: ids } });
         await follows.deleteMany({ target: owner }); await db.collection("notificationmutes").deleteMany({ recipient: owner });
         await db.collection("devicesessions").deleteMany({ userId: all }); await users.deleteMany({ _id: all });
     }

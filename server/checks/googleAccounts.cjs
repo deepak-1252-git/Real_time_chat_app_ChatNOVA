@@ -111,8 +111,8 @@ module.exports = async ({ parent, db, web, request, inbox, cookiePair, clientId,
             { currentPassword: "old", newPassword: password, confirmPassword: password }, token)).status, 409);
         assert.equal((await request("/api/users/me", "DELETE", { password }, token)).status, 403);
         assert.equal((await request("/api/auth/recovery/start", "POST", { email })).status, 202);
-        const url = await inbox.wait(email);
-        const proof = Object.fromEntries(new URLSearchParams(url.hash.slice(1)));
+        const code = await inbox.wait(email);
+        const proof = await (await request("/api/auth/recovery/verify", "POST", { email, code })).json();
         assert.equal((await request("/api/auth/recovery/confirm", "POST", { ...proof, password })).status, 200);
         assert.equal((await me(token)).status, 401);
         assert.equal((await web("login", { email, password })).status, 200);

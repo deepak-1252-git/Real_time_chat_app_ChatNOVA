@@ -20,8 +20,13 @@ async function openInbox() {
     return { port: server.address().port, messages, failOnce: () => { failNext = true; }, failed: () => failed, close: () => server.close(),
         async wait(email, offset = 0) {
             for (let i = 0; i < 100; i++) {
-                const mail = messages.slice(offset).find(m => m.To[0].Email === email);
-                if (mail) return new URL(mail.Text.match(/https?:\/\/\S+/)[0]);
+                const mail = messages.slice(offset).find(m => m.To[0].Email === email && /^\d{6}$/m.test(m.Text));
+                if (mail) {
+                    assert.doesNotMatch(mail.Text + mail.HTML, /https?:\/\//);
+                    const code = mail.Text.match(/^\d{6}$/m)[0];
+                    assert.ok(mail.HTML.includes(code));
+                    return code;
+                }
                 await delay(75);
             }
             assert.fail("Verification email did not arrive");

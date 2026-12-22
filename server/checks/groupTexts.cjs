@@ -114,6 +114,11 @@ module.exports = async function checkGroupTexts({ db, request, connect }) {
         assert.equal((await summary(2)).unread, 0);
         assert.equal((await summary(0)).unread, 1);
         assert.deepEqual(hints, []);
+        const markAll = n => request("/api/messages/read-all", "PUT", undefined, tokens[n]);
+        const refresh = nextEvent(owner, "inboxReadChanged");
+        assert.equal((await markAll(0)).status, 204);
+        await refresh;
+        assert.equal((await summary(0)).unread, 0);
         assert.equal((await read(0, row.id)).status, 204);
         assert.equal((await summary(0)).unread, 0);
         reader.disconnect(); owner.disconnect();
@@ -155,6 +160,12 @@ module.exports = async function checkGroupTexts({ db, request, connect }) {
         assert.equal(new Set(all.map(r => r.id)).size, all.length);
         assert.equal(all.filter(r => r.text.startsWith("row ")).length, 35);
         assert.ok(!all.some(r => ["before membership", "while blocked", "expired", "newest"].includes(r.text)));
+        const unreadBefore = (await summary(2)).unread;
+        assert.equal((await markAll(1)).status, 204);
+        assert.equal((await summary(1)).unread, 0);
+        assert.equal((await summary(2)).unread, unreadBefore);
+        assert.equal((await send(0, "after mark all")).status, 201);
+        assert.equal((await summary(1)).unread, 1);
         const oldSeat = seats[1];
         assert.equal((await api(1, thread() + "/seats/" + oldSeat, "DELETE")).status, 204);
         assert.equal((await history(1)).status, 404);

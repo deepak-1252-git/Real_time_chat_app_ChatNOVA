@@ -53,6 +53,9 @@ module.exports = function publishPhoto(Model, { story = false } = {}) {
             }
             const content = story ? { audience: CONNECTED, caption: caption.trim() }
                 : { audience, caption: caption.trim(), alt: alt.trim() };
+            // New clients render the transform into the JPEG. Keep the original
+            // caption for accessibility, moderation and older stories.
+            if (story && req.body?.captionEmbedded === "true" && content.caption) content.captionEmbedded = true;
             // Preserve existing publish keys for the default comment setting.
             if (commentsEnabled === "false") content.commentsEnabled = false;
             const asset = direct ? await assets.pending(author, kind, requestId, req.body.assetId) : null;

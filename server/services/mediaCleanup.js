@@ -10,7 +10,7 @@ async function reconcile(asset, now) {
     const release = changes => Asset.updateOne(filter, { $set: changes, $unset: { lease: 1, leaseUntil: 1 } });
     try {
         // Recover if the process died between the parent insert and activation.
-        const row = asset.state === "deleting" ? null : await media.parent(asset.kind)
+        const row = asset.state === "deleting" ? null : await media.parent(asset.kind, asset.group)
             .findOne({ _id: asset.refId, mediaAsset: asset._id, deleted: { $ne: true } }).select("createdAt expiresAt").lean();
         const expiry = row && media.expiry(asset.kind, row);
         const replayUntil = +asset.issuedAt + 70 * minute;
@@ -46,10 +46,10 @@ async function reconcile(asset, now) {
 // rechecked individually under a lease before any destructive call.
 async function audit(rows, now) {
     const valid = new Map();
-    await Promise.all(["post", "story", "photo", "voice"].map(async kind => {
-        const ids = rows.filter(r => r.kind === kind).map(r => r.refId);
+    await Promise.all(["post", "story", "photo", "voice", "group"].map(async kind => {
+        const ids = rows.filter(r => (r.group ? "group" : r.kind) === kind).map(r => r.refId);
         if (!ids.length) return;
-        const records = await media.parent(kind).find({ _id: { $in: ids }, deleted: { $ne: true } })
+        const records = await media.parent(kind, kind === "group").find({ _id: { $in: ids }, deleted: { $ne: true } })
             .select("_id mediaAsset createdAt expiresAt").lean();
         for (const row of records) valid.set(String(row.mediaAsset), row);
     }));

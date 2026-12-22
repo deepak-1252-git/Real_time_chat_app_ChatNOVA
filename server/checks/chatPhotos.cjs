@@ -50,9 +50,20 @@ module.exports = async function checkChatPhotos({ db, request, baseURL, origin }
         }
         const checkBlockedVoice = await require("./chatVoice.cjs")({ request, baseURL, origin, tokens, ids,
             key, messages, photoKey: firstKey, sendPhoto: send });
+        const testKey = key();
+        const extra = (await (await send(testKey)).json()).message;
+        const shared = async () => (await (await request("/api/messages/" + ids[0] + "/actions/shared", "GET", null, tokens[1])).json()).photos;
+        assert.ok((await shared()).some(m => m._id === extra._id));
+        const erase = n => request("/api/messages/" + ids[1-n] + "/actions/delete", "POST", { ids: [extra._id] }, tokens[n]);
+        assert.equal((await erase(1)).status, 404);
+        assert.equal((await erase(0)).status, 204);
+        assert.equal((await download(1, extra._id)).status, 404);
+        assert.equal((await send(testKey)).status, 409);
+        assert.ok(!(await shared()).some(m => m._id === extra._id));
+        assert.equal((await messages.findOne({ clientMessageId: testKey })).photoData, undefined);
         const hour = Math.floor(Date.now()/3600000);
-        await messages.insertMany(Array.from({length:11},(_,i)=>({sender:ids[0],receiver:ids[1],
-            createdAt:new Date(),photo:true,photoHour:hour,photoSlot:i+1,message:"Photo"})));
+        await messages.insertMany(Array.from({length:10},(_,i)=>({sender:ids[0],receiver:ids[1],
+            createdAt:new Date(),photo:true,photoHour:hour,photoSlot:i+2,message:"Photo"})));
         assert.equal((await send(key())).status,429);
         await messages.updateOne({sender:ids[0],clientMessageId:firstKey},{$set:{createdAt:new Date(Date.now()-86410000)}});
         assert.equal((await download(1)).status,404);

@@ -42,6 +42,20 @@ module.exports = async function peopleProfile({ db, request }) {
         }
         assert.equal((await api(-1, endpoint(target))).status, 401);
         for (const id of ["bad", new ObjectId(), viewer]) await unavailable(0, id);
+        const edit = body => request("/api/users/me", "PUT", body, tokens[0]);
+        const preferences = body => request("/api/users/me/settings", "PUT", body, tokens[0]);
+        assert.equal((await edit({ bio: "x".repeat(241) })).status, 400);
+        assert.equal((await edit({ bio: "x".repeat(240), bioAudience: "self" })).status, 200);
+        const privateView = await read(1, viewer);
+        assert.equal(privateView.bio, "");
+        assert.equal(privateView.intro, "");
+        assert.equal((await (await api(0, endpoint("me"))).json()).intro.length, 240);
+        assert.equal((await edit({ bio: "visible", bioAudience: "everyone" })).status, 200);
+        assert.equal((await read(1, viewer)).bio, "visible");
+        assert.equal((await edit({ bio: "", bioAudience: "everyone" })).status, 200);
+        assert.equal((await (await api(0, endpoint("me"))).json()).intro, "");
+        assert.equal((await preferences({ notificationVolume: "max" })).status, 400);
+        assert.equal((await (await preferences({ notificationVolume: "high" })).json()).preferences.notificationVolume, "high");
         const first = await read();
         assert.equal(first.relation, "none"); assert.equal(first.connectionId, null);
         assert.equal(first.intro, ""); assert.equal(first.status, null); assert.equal(first.lastSeen, null);

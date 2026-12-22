@@ -48,6 +48,25 @@ router.get("/", async (req, res) => {
     }
 });
 
+// Revoke a snapshot of all other active sessions, including later pages.
+// Never trust a client-supplied ID to determine which session to preserve.
+router.delete("/others", async (req, res) => {
+    const { userId, sessionId } = req.user;
+    try {
+        const ids = await DeviceSession.distinct("_id", {
+            userId, _id: { $ne: sessionId }, revokedAt: null, expiresAt: { $gt: new Date() }
+        });
+        if (ids.length) {
+            await DeviceSession.updateMany({ userId, _id: { $in: ids }, revokedAt: null },
+                { $set: { revokedAt: new Date() }, $unset: { pushToken: 1 } });
+            for (const id of ids) req.app.locals.disconnectSession(String(id), true);
+        }
+        res.sendStatus(204);
+    } catch {
+        res.status(503).json({ message: "Could not confirm sign-out. Try again." });
+    }
+});
+
 router.delete("/:id", async (req, res) => {
     const { id } = req.params;
     if (!mongoose.isObjectIdOrHexString(id)) {

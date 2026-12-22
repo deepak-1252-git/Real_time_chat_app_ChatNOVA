@@ -34,6 +34,24 @@ module.exports = async function checkGroups({ request, db }) {
         assert.equal((await invite(1)).status, 404);
         const link = await connect(1);
         for (const r of await Promise.all([invite(1), invite(1)])) assert.equal(r.status, 204);
+        const create = invitees => api(0, "POST", "", { name: "Study group", invitees });
+        assert.equal((await create([String(ids[0])])).status, 400);
+        assert.equal((await create([String(ids[1]), String(ids[1])])).status, 400);
+        assert.equal((await create([String(ids[1]), String(ids[2])])).status, 409);
+        assert.equal((await create(Array.from({ length: 12 }, (_, i) => String(ids[i + 1])))).status, 400);
+        assert.equal(await groups.countDocuments({ name: "Study group" }), 0);
+        const extra = await connect(2);
+        const multi = await create([String(ids[1]), String(ids[2])]);
+        assert.equal(multi.status, 201);
+        const createdPath = "/" + (await multi.json()).id;
+        assert.equal((await create([])).status, 409);
+        assert.deepEqual((await (await api(0, "GET", createdPath)).json()).seats.map(s => s.status), ["invited", "invited"]);
+        for (const who of [1, 2]) {
+            assert.equal((await (await api(who, "GET", createdPath)).json()).role, "invited");
+            assert.equal((await api(who, "GET", createdPath + "/messages")).status, 404);
+        }
+        assert.equal((await api(0, "DELETE", createdPath)).status, 204);
+        await links.deleteOne({ _id: extra.insertedId });
         const roster = (await view(0)).seats;
         assert.equal(roster.length, 1); assert.equal(roster[0].status, "invited");
         const guest = await view(1);

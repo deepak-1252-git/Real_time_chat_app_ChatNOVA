@@ -28,9 +28,8 @@ const userSchema = new mongoose.Schema(
         },
         followBudget: { type: new mongoose.Schema({ bucket: Number, count: Number }, { _id: false }), select: false },
         authVersion: { type: Number, default: 0 },
-        recovery: { type: new mongoose.Schema({
-            generation: String, digest: String, expiresAt: Date, lastQueuedAt: Date, deliverAt: Date
-        }, { _id: false }), select: false },
+        recovery: { type: new mongoose.Schema(require("./emailChallenge"), { _id: false }), select: false },
+        passwordChange: { type: new mongoose.Schema(require("./emailChallenge"), { _id: false }), select: false },
         resetNoticeAt: { type: Date, select: false },
 
         password: {
@@ -46,7 +45,7 @@ const userSchema = new mongoose.Schema(
         bio: {
             type: String,
             trim: true,
-            maxlength: 120,
+            maxlength: 240,
             default: ""
         },
 
@@ -61,13 +60,14 @@ const userSchema = new mongoose.Schema(
         },
 
         preferences: {
-            theme: { type: String, enum: ["light", "dark"], default: "light" },
+            theme: { type: String, enum: ["light", "dark", "system"], default: "system" },
             notificationSound: { type: Boolean, default: true },
             messageSounds: { type: Boolean, default: true },
             requestSounds: { type: Boolean, default: true },
             quietHours: {
                 type: new mongoose.Schema({ enabled: Boolean, start: String, end: String, timeZone: String }, { _id: false })
             },
+            notificationVolume: { type: String, enum: ["low", "medium", "high"], default: "medium" },
             notificationSoundType: { type: String, enum: ["default", "softPop", "classic", "minimal", "digital"], default: "default" },
             showOnlineStatus: { type: Boolean, default: true },
             showLastSeen: { type: Boolean, default: true }
@@ -83,6 +83,7 @@ userSchema.index({ googleSubject: 1 }, {
 });
 userSchema.index({ email: 1 }, { name: "email_signup_lookup", collation: { locale: "en", strength: 2 } });
 
+userSchema.index({ "passwordChange.deliverAt": 1 }, { sparse: true });
 userSchema.index({ "recovery.deliverAt": 1 }, { sparse: true });
 userSchema.index({ resetNoticeAt: 1 }, { sparse: true });
 

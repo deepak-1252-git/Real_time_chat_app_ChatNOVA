@@ -1,3 +1,4 @@
+const { createHash } = require("node:crypto");
 const express = require("express");
 const { Types } = require("mongoose");
 const protect = require("../middleware/authMiddleware");
@@ -102,8 +103,21 @@ function visibleNotificationFilter(owner, hidden) {
     };
 }
 
+const groupKey = { $cond: [
+    { $and: [{ $eq: ["$type", "like"] }, { $ne: ["$target", ""] }] },
+    { $concat: ["like:", "$target"] }, { $toString: "$_id" }
+] };
+
 async function countUnread(owner, hidden) {
-    return Notification.countDocuments({ ...visibleNotificationFilter(owner, hidden), read: false });
+    const [result] = await Notification.aggregate([
+        { $match: { ...visibleNotificationFilter(owner, hidden), read: false } },
+        { $lookup: { from: User.collection.name, localField: "actor", foreignField: "_id",
+            pipeline: [{ $project: { _id: 1 } }], as: "person" } },
+        { $match: { $or: [{ actor: null }, { "person.0": { $exists: true } }] } },
+        { $group: { _id: groupKey } },
+        { $count: "total" }
+    ]);
+    return result?.total || 0;
 }
 
 router.get("/unread", async (req, res) => {
@@ -111,6 +125,30 @@ router.get("/unread", async (req, res) => {
     const hidden = await hiddenActors(owner);
     const count = await countUnread(owner, hidden);
     res.json({ count, hasUnread: count > 0 });
+});
+
+// Acknowledge only the versions shown on this visit. New arrivals and
+// subsequent likes on the same post must remain unread on other devices.
+router.put("/seen", async (req, res) => {
+    const owner = new Types.ObjectId(req.user.userId);
+    const entries = req.body?.items;
+    if (!Array.isArray(entries) || !entries.length || entries.length > 100 ||
+        entries.some(row => typeof row?._id !== "string" || !isId(row._id) || typeof row.createdAt !== "string" || !Number.isFinite(Date.parse(row.createdAt)))) {
+        return res.status(400).json({ message: "Invalid notification selection." });
+    }
+    const scope = visibleNotificationFilter(owner, await hiddenActors(owner));
+    const shown = await Notification.find({ ...scope, _id: { $in: entries.map(row => row._id) } })
+        .select("createdAt type target").lean();
+    const dates = new Map(entries.map(row => [row._id, Date.parse(row.createdAt)]));
+    const matches = shown.filter(row => dates.get(String(row._id)) === +row.createdAt).map(row =>
+        row.type === "like" && row.target
+            ? { type: "like", target: row.target, createdAt: { $lte: row.createdAt } }
+            : { _id: row._id, createdAt: row.createdAt });
+    if (matches.length) {
+        const result = await Notification.updateMany({ ...scope, read: false, $and: [{ $or: matches }] }, { $set: { read: true } });
+        if (result.modifiedCount) req.app.locals.io?.to("user:" + String(owner)).emit("contentChanged", { kind: "activity" });
+    }
+    res.sendStatus(204);
 });
 
 router.put("/read", async (req, res) => {
@@ -168,13 +206,7 @@ async function listNotifications(req, res) {
         { $set: {
             actorName: { $ifNull: [{ $first: "$person.username" }, ""] },
             actorPicture: { $ifNull: [{ $first: "$person.profilePicture" }, ""] },
-            groupKey: {
-                $cond: [
-                    { $and: [{ $eq: ["$type", "like"] }, { $ne: ["$target", ""] }] },
-                    { $concat: ["like:", "$target"] },
-                    { $toString: "$_id" }
-                ]
-            }
+            groupKey
         } },
         { $group: {
             _id: "$groupKey",
@@ -220,7 +252,15 @@ async function listNotifications(req, res) {
     const next = rows.length > feedPageSize
         ? anchor + "~" + encodeCursor({ createdAt: rows[feedPageSize - 1].createdAt, _id: rows[feedPageSize - 1]._id }, owner, scope + "/" + anchor)
         : null;
-    res.json({ items, next, unreadCount });
+    if (cursor) return res.json({ items, next, unreadCount });
+    // First-page groups can shrink, reorder or change read state while offline.
+    // Re-check visibility before reusing anything, including on an unchanged cursor.
+    const version = createHash("sha256").update(JSON.stringify(items)).digest("hex").slice(0, 24);
+    const syncScope = scope + "/sync";
+    const previous = decodeCursor(req.query.since, owner, syncScope);
+    const sync = encodeCursor({ createdAt: until, _id: version }, owner, syncScope);
+    if (previous?.id === version) return res.json({ unchanged: true, sync, next, unreadCount });
+    res.json({ items, sync, next, unreadCount });
 }
 
 router.get("/", listNotifications);

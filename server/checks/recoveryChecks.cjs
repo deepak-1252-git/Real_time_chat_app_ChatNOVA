@@ -38,19 +38,23 @@ module.exports = async function checkRecovery({ request, inbox, db, origin, base
     const generic = await first.json();
     for (const address of ["absent@example.test", legacy.email]) assert.deepEqual(await (await start(address)).json(), generic);
     assert.equal((await users.findOne({ email: legacy.email })).recovery, undefined);
-    const link = await inbox.wait(email);
-    assert.equal(link.origin, origin);
-    assert.equal(link.pathname, "/reset-password");
-    const tokenOf = url => new URLSearchParams(url.hash.slice(1)).get("token");
-    const token = tokenOf(link);
+    const verify = code => request("/api/auth/recovery/verify", "POST", { email, code });
+    const code = await inbox.wait(email);
     const record = (await users.findOne({ email })).recovery;
-    assert.ok(record.digest && !JSON.stringify(record).includes(token));
+    assert.ok(record.codeDigest && !record.digest && !record.code);
+    assert.equal(+record.expiresAt - +record.lastQueuedAt, 15 * 60_000);
     assert.equal((await start(email)).status, 202);
     assert.equal(+(await users.findOne({ email })).recovery.lastQueuedAt, +record.lastQueuedAt);
+    const incorrect = code === "000000" ? "000001" : "000000";
+    for (let i = 0; i < 5; i++) assert.equal((await verify(incorrect)).status, 400);
+    assert.equal((await verify(code)).status, 400);
     const resendOffset = inbox.messages.length;
     await users.updateOne({ email }, { $set: { "recovery.lastQueuedAt": new Date(0) } });
     await start(email);
-    assert.equal(tokenOf(await inbox.wait(email, resendOffset)), token);
+    const second = await inbox.wait(email, resendOffset);
+    const { token } = await (await verify(second)).json();
+    assert.ok(token);
+    assert.equal((await verify(second)).status, 400);
     const next = randomBytes(16).toString("hex");
     assert.equal((await confirm(token, next, String(legacy._id))).status, 400);
     assert.equal((await confirm(token, password)).status, 400);
@@ -59,17 +63,35 @@ module.exports = async function checkRecovery({ request, inbox, db, origin, base
     assert.equal((await confirm(token, next)).status, 400);
     const offset = inbox.messages.length;
     await start(email);
-    const fresh = tokenOf(await inbox.wait(email, offset));
-    assert.notEqual(fresh, token);
+    const fresh = (await (await verify(await inbox.wait(email, offset))).json()).token;
+    assert.ok(fresh);
     const changedPass = randomBytes(16).toString("hex");
-    assert.equal((await request("/api/users/me/password", "PUT", {
-        currentPassword: password, newPassword: changedPass, confirmPassword: changedPass
-    }, bearer)).status, 200);
+    const change = (proof, currentPassword = password, replacement = changedPass) => request("/api/users/me/password", "PUT", {
+        currentPassword, newPassword: replacement, confirmPassword: replacement, token: proof
+    }, bearer);
+    assert.equal((await change()).status, 400);
+    assert.equal((await change(fresh)).status, 400);
+    const changeOffset = inbox.messages.length;
+    const beginChange = () => request("/api/users/me/password/start", "POST", { email: legacy.email }, bearer);
+    const checkChange = value => request("/api/users/me/password/verify", "POST", { code: value }, bearer);
+    assert.equal((await beginChange()).status, 202);
+    const mailCode = await inbox.wait(email, changeOffset);
+    const challenge = (await users.findOne({ email })).passwordChange;
+    assert.equal((await beginChange()).status, 202);
+    assert.equal((await users.findOne({ email })).passwordChange.generation, challenge.generation);
+    assert.equal((await request("/api/users/me/password/verify", "POST", { code: mailCode }, unrelated)).status, 400);
+    assert.equal((await checkChange(mailCode === "123456" ? "123457" : "123456")).status, 400);
+    const proof = (await (await checkChange(mailCode)).json()).token;
+    assert.ok(proof);
+    assert.equal((await checkChange(mailCode)).status, 400);
+    assert.equal((await change(proof, "incorrect")).status, 401);
+    assert.equal((await change(proof)).status, 200);
+    assert.equal((await change(proof, changedPass, next)).status, 400);
     assert.equal((await confirm(fresh, next)).status, 400);
 
     const newestOffset = inbox.messages.length;
     await start(email);
-    const latest = tokenOf(await inbox.wait(email, newestOffset));
+    const latest = (await (await verify(await inbox.wait(email, newestOffset))).json()).token;
     // Sixth start in the same mailbox window remains generic and cannot enqueue another mail.
     await users.updateOne({ email }, { $set: { "recovery.lastQueuedAt": new Date(0) } });
     assert.deepEqual(await (await start(email)).json(), generic);

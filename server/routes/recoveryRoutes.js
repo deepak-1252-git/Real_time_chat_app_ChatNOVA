@@ -4,9 +4,9 @@ const express = require("express");
 const bcrypt = require("bcryptjs");
 const User = require("../models/userModel");
 const { allowed } = require("../middleware/signupQuota");
-const { queueRecovery, digest } = require("../services/recovery");
+const { queuePasswordCode, digest, verifyCode, sendProof } = require("../services/emailCodes");
 const router = express.Router();
-const invalid = res => res.status(400).json({ message: "This reset link is invalid, expired or already used. Request a new one." });
+const invalid = res => res.status(400).json({ message: "Verification is invalid, expired or already used. Request a new code." });
 
 router.use(async (req, res, next) => {
     res.set("Cache-Control", "no-store");
@@ -20,10 +20,16 @@ router.post("/start", async (req, res) => {
         return res.status(400).json({ message: "Enter a valid email address." });
     }
     const email = value.trim().toLowerCase();
-    if (await allowed("reset-mail/" + email, 5)) await queueRecovery(email);
+    if (await allowed("reset-mail/" + email, 5)) await queuePasswordCode("recovery", { email, emailVerifiedAt: { $type: "date" } });
     // Keep normal mailbox lookup/queue differences outside the visible response time.
     await delay(Math.max(0, 200 - (performance.now() - started)));
-    res.status(202).json({ message: "If this address belongs to a verified account, a reset link will arrive shortly." });
+    res.status(202).json({ message: "If this address belongs to a verified account, a six-digit code will arrive shortly." });
+});
+router.post("/verify", async (req, res) => {
+    const email = req.body?.email;
+    if (typeof email !== "string" || email.length > 254) return sendProof(res, null);
+    const proof = await verifyCode("recovery", { email: email.trim().toLowerCase(), emailVerifiedAt: { $type: "date" } }, req.body.code);
+    return sendProof(res, proof);
 });
 router.post("/confirm", async (req, res) => {
     const { id, token, password } = req.body || {};
@@ -37,7 +43,7 @@ router.post("/confirm", async (req, res) => {
     if (account.password && await bcrypt.compare(password, account.password)) return res.status(400).json({ message: "Choose a different password." });
     const hash = await bcrypt.hash(password, 12);
     const updated = await User.findOneAndUpdate({ ...valid, password: account.password ?? null, "recovery.expiresAt": { $gt: new Date() } },
-        { $set: { password: hash, resetNoticeAt: new Date() }, $inc: { authVersion: 1 }, $unset: { recovery: 1 } },
+        { $set: { password: hash, resetNoticeAt: new Date() }, $inc: { authVersion: 1 }, $unset: { recovery: 1, passwordChange: 1 } },
         { returnDocument: "after" }).select("authVersion").lean();
     if (!updated) return invalid(res);
     req.app.locals.disconnectRecoveredAccount(id, updated.authVersion);

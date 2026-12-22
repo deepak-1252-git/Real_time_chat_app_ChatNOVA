@@ -30,6 +30,26 @@ module.exports = async ({ db, request, token, userId }) => {
         assert.equal(summary.lastMessages[stranger], undefined);
         const history = await (await request("/api/messages/" + peer, "GET", undefined, token)).json();
         assert.deepEqual(history.messages.map(m => m.message), ["Hello", "Reply"]);
+        assert.equal((await request("/api/messages/read-all", "PUT")).status, 401);
+        for (let i = 0; i < 2; i++) {
+            assert.equal((await request("/api/messages/read-all", "PUT", { userId: String(peer) }, token)).status, 204);
+        }
+        assert.deepEqual((await fetchSummary()).unreadCounts, {});
+        const read = await messages.find({ _id: { $in: Object.values(inserted.insertedIds) }, isRead: true }).toArray();
+        assert.deepEqual(read.map(m => m.message), ["Hello"]);
+        assert.equal(read[0].isDelivered, true);
+        const remove = ids => request("/api/messages/" + peer + "/actions/delete", "POST", { ids }, token);
+        const [, incoming, outgoing] = Object.values(inserted.insertedIds).map(String);
+        assert.equal((await remove([])).status, 400);
+        assert.equal((await remove([incoming, outgoing])).status, 404);
+        assert.equal((await fetchSummary()).lastMessages[peer].message, "Reply");
+        assert.equal((await remove([outgoing])).status, 204);
+        assert.equal((await remove([outgoing])).status, 204);
+        assert.equal((await fetchSummary()).lastMessages[peer].message, "Hello");
+        const synced = await (await request("/api/messages/" + peer + "?since=" +
+            encodeURIComponent(history.sync), "GET", undefined, token)).json();
+        assert.equal(synced.delta, false);
+        assert.deepEqual(synced.messages.map(m => m.message), ["Hello"]);
         await connections.deleteOne({ _id: link.insertedId });
         assert.deepEqual((await fetchSummary()).lastMessages, {});
         assert.equal((await request("/api/messages/" + peer, "GET", undefined, token)).status, 403);

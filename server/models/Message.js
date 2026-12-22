@@ -15,6 +15,7 @@ const messageSchema = new mongoose.Schema(
         },
 
         clientMessageId: String,
+        deleted: Boolean,
         mediaAsset: { type: mongoose.Schema.Types.ObjectId, select: false },
         photo: Boolean,
         photoData: { type: Buffer, select: false },

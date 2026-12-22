@@ -28,7 +28,7 @@ module.exports = function privateMedia({ kind, label, limit, types, outputType, 
     router.get("/:id", async (req, res) => {
         const owner = String(req.user.userId);
         if (!isId(req.params.id)) return unavailable(res);
-        const filter = { _id: req.params.id, [kind]: true, createdAt: { $gt: new Date(Date.now() - 24 * hourMs) },
+        const filter = { deleted: { $ne: true }, _id: req.params.id, [kind]: true, createdAt: { $gt: new Date(Date.now() - 24 * hourMs) },
             $or: [{ sender: owner }, { receiver: owner }] };
         const row = await Message.findOne(filter).select("sender receiver").lean();
         if (!row || !await accepted(row.sender, row.receiver)) return unavailable(res);
@@ -39,7 +39,7 @@ module.exports = function privateMedia({ kind, label, limit, types, outputType, 
     });
 
     function replay(res, row, peer, digest) {
-        if (!row[kind] || String(row.receiver) !== peer || row[digestField] !== digest) {
+        if (row.deleted || !row[kind] || String(row.receiver) !== peer || row[digestField] !== digest) {
             return res.status(409).json({ message: "This send ID was used for another message." });
         }
         return res.json({ message: chatPayload(row) });

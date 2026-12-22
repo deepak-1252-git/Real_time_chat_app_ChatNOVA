@@ -74,6 +74,22 @@ async function checkStories({ db, request, baseURL }) {
         for(const who of [2,3]) { assert.deepEqual((await page(who)).items,[]); await unavailable(who,id); }
         await unavailable(1,privateId);assert.deepEqual((await page(1)).items.map(row=>row._id),[id]);
         assert.equal((await page(1,id)).item.mine,false);
+        const seen = id + "/view", list = id + "/viewers";
+        assert.equal((await api(0,seen,"PUT",{})).status,404);
+        assert.equal((await api(3,seen,"PUT",{})).status,404);
+        assert.equal((await api(1,list)).status,404);
+        assert.equal((await api(1,seen,"PUT",{reaction:"bogus"})).status,400);
+        assert.deepEqual((await page(0,list)).viewers,[]);
+        assert.equal((await api(1,seen,"PUT",{})).status,200);
+        assert.equal((await api(1,seen,"PUT",{reaction:"🔥"})).status,200);
+        assert.equal((await (await api(1,seen,"PUT",{})).json()).reaction,"🔥");
+        const viewers = (await page(0,list)).viewers;
+        assert.equal(viewers.length,1);
+        assert.equal(viewers[0].username,accounts[1].username);
+        assert.equal(viewers[0].reaction,"🔥");
+        assert.equal((await page(1,"?strip=1")).items[0].seen,true);
+        assert.equal((await api(1,seen,"PUT",{reaction:null})).status,200);
+        assert.equal((await page(0,list)).viewers[0].reaction,undefined);
         const media=await api(1,id+"/photo");assert.equal(media.headers.get("content-type"),"image/jpeg");
         assert.match(media.headers.get("cache-control"),/no-store/);
         assert.equal((await sharp(Buffer.from(await media.arrayBuffer())).metadata()).format,"jpeg");
@@ -114,14 +130,22 @@ async function checkStories({ db, request, baseURL }) {
         const saved = (await page(0,removable)).item;
         assert.equal(saved.audience,"connections");
         assert.equal(saved.alt,"Story by " + accounts[0].username);
+        const views=db.collection("storyviews");
+        assert.equal((await api(1,removable+"/view","PUT",{})).status,200);
+        assert.equal(await views.countDocuments({story:new ObjectId(removable)}),1);
         assert.equal((await api(0,removable,"DELETE")).status,204);await unavailable(1,removable);
+        assert.equal(await views.countDocuments({story:new ObjectId(removable)}),0);
         assert.equal((await publish(deleteKey)).status,409);
         const remaining=6-await stories.countDocuments({author:owner,hour:Math.floor(Date.now()/3600000)});
         for(let i=0;i<remaining;i++) assert.equal((await publish(await key())).status,201);
         assert.equal((await publish(await key())).status,429);
+        assert.equal((await api(1,rows[0]._id+"/view","PUT",{})).status,200);
+        assert.equal(await views.countDocuments({story:rows[0]._id}),1);
         assert.equal((await request("/api/users/me","DELETE",{password},tokens[0])).status,200);
         assert.equal(await stories.countDocuments({author:owner}),0);
+        assert.equal(await views.countDocuments({story:rows[0]._id}),0);
     } finally {
+        await db.collection("storyviews").deleteMany({viewer:{$in:ids}});
         const all={$in:ids}; await stories.deleteMany({author:all}); await follows.deleteMany({follower:all});
         await reports.deleteMany({reporter:all}); await blocks.deleteMany({requester:all});
         await db.collection("devicesessions").deleteMany({userId:all});await users.deleteMany({_id:all});

@@ -2,6 +2,7 @@ const mongoose = require("mongoose");
 const oid = mongoose.Schema.Types.ObjectId;
 // Read position follows the current seat. Pulling the seat also removes its marker.
 const readPosition = {
+    muted: Boolean,
     lastReadAt: Date,
     lastReadId: oid
 };

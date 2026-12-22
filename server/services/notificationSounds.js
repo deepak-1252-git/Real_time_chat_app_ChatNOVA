@@ -43,7 +43,7 @@ async function emitAlertTone(io, kind, actor, recipient, connectionId) {
         const allowed = kind === "message" ? { pairKey, status: "accepted" } :
             { _id: connectionId, pairKey, requester: actor, recipient, status: "pending" };
         if (!await Connection.exists(allowed)) return;
-        if (kind === "message") void sendPush(recipient, "message");
+        if (kind === "message") void sendPush(recipient, "message", actor);
         if (playSound) io.to(room).emit("notificationTone", { kind, actor: String(actor), tone: prefs.notificationSoundType || "default" });
     } catch {
         // A sound is best-effort. Message delivery and request persistence are independent.

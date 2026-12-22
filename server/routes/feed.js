@@ -36,7 +36,7 @@ function visiblePosts(blocked, filter, limit, byId = false, byline = false) {
     ]);
 }
 
-async function readPage(blocked, cursors, anchor, { upper, lower, remaining }, byline) {
+async function readPage(blocked, cursors, anchor, { upper, lower, remaining }, byline, size) {
     const rows = [];
     let oldest = lower && { createdAt: lower.createdAt, _id: lower.id };
     if (remaining?.length) {
@@ -46,9 +46,9 @@ async function readPage(blocked, cursors, anchor, { upper, lower, remaining }, b
         for (const id of remaining) if (byId.has(id)) rows.push(byId.get(id));
     }
     let hasOlder = false;
-    if (rows.length <= pageSize) {
+    if (rows.length <= size) {
         const boundary = lower ? timeBoundary(lower, "$lt") : timeBoundary(upper, "$lt", true);
-        if (rows.length === pageSize) {
+        if (rows.length === size) {
             hasOlder = (await visiblePosts(blocked, boundary, 1)).length > 0;
         } else {
             const batch = await visiblePosts(blocked, boundary, windowSize + 1, false, byline);
@@ -61,9 +61,9 @@ async function readPage(blocked, cursors, anchor, { upper, lower, remaining }, b
             }
         }
     }
-    const items = rows.slice(0, pageSize);
-    const next = hasOlder || rows.length > pageSize ?
-        cursors.next(anchor, oldest, rows.slice(pageSize)) : null;
+    const items = rows.slice(0, size);
+    const next = hasOlder || rows.length > size ?
+        cursors.next(anchor, oldest, rows.slice(size)) : null;
     return { items, next, anchor: anchor ?? null };
 }
 
@@ -78,7 +78,7 @@ router.get("/", async (req, res) => {
     require("../services/contentChanged").watch(req, "feed");
     const blocked = await Connection.peersWithStatus(viewer, "blocked");
     const [page, newer] = await Promise.all([
-        readPage(blocked, cursors, req.query.anchor, cursor, req.query.byline === "1"),
+        readPage(blocked, cursors, req.query.anchor, cursor, req.query.byline === "1", req.query.limit === "20" ? 20 : pageSize),
         cursor.upper ? visiblePosts(blocked, timeBoundary(cursor.upper, "$gt"), 1) : []
     ]);
     if (req.query.include === "likes") page.items = await PostLike.summaries(page.items, viewer);
