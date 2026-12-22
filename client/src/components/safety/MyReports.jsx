@@ -58,7 +58,7 @@ function AppealForm({ row, onSubmitted }) {
     </div>;
 }
 
-export default function MyReports({ onBack, onClose }) {
+export default function MyReports({ onBack, onClose, inline = false }) {
     const back = useRef(null);
     const pending = useRef(null);
     const [snapshot, setSnapshot] = useState(null);
@@ -122,10 +122,11 @@ export default function MyReports({ onBack, onClose }) {
         return () => clearTimeout(timer);
     }, [snapshot]);
 
-    return <main className="my-reports-view" aria-label="My reports">
+    const Root = inline ? "section" : "main";
+    return <Root className="my-reports-view" aria-label="My reports">
         <header className="my-reports-bar">
-            <button type="button" ref={back} aria-label="Back from my reports" onClick={leave}><ArrowLeft size={20} /></button>
-            <strong>My reports</strong>
+            {!inline && <button type="button" ref={back} aria-label="Back from my reports" onClick={leave}><ArrowLeft size={20} /></button>}
+            {!inline && <strong>My reports</strong>}
             <button type="button" className="my-reports-refresh" disabled={loading} onClick={load}>
                 <RefreshCw size={15} aria-hidden="true" /> Refresh
             </button>
@@ -157,5 +158,5 @@ export default function MyReports({ onBack, onClose }) {
                 </li>)}
             </ul>}
         </div>
-    </main>;
+    </Root>;
 }

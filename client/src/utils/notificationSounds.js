@@ -29,7 +29,11 @@ export const NOTIFICATION_SOUND_OPTIONS = [
     { value: "digital", label: "Digital Alert" }
 ];
 
-export function playNotificationSound(soundName = "default") {
+export function notificationGain(level) {
+    return level === "low" ? 0.18 : level === "high" ? 0.72 : 0.5;
+}
+
+export function playNotificationSound(soundName = "default", level = "medium") {
     const pattern = SOUND_PATTERNS[soundName] || SOUND_PATTERNS.default;
     const AudioContextClass = window.AudioContext || window.webkitAudioContext;
     if (!AudioContextClass) return;
@@ -45,7 +49,7 @@ export function playNotificationSound(soundName = "default") {
             oscillator.type = wave;
             oscillator.frequency.setValueAtTime(frequency, noteStart);
             gain.gain.setValueAtTime(0.0001, noteStart);
-            gain.gain.exponentialRampToValueAtTime(0.10, noteStart + 0.012);
+            gain.gain.exponentialRampToValueAtTime(notificationGain(level), noteStart + 0.012);
             gain.gain.exponentialRampToValueAtTime(0.0001, noteStart + duration);
             oscillator.connect(gain);
             gain.connect(context.destination);

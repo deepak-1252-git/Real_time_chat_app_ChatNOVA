@@ -1,0 +1,89 @@
+.email-code-form {
+    display: grid;
+    gap: var(--space-4);
+    min-width: 0;
+    margin-top: var(--space-2);
+    font: 14px/1.5 Inter, system-ui, sans-serif;
+}
+.email-code-form > *, .email-code-form label { min-width: 0; }
+.email-code-form label {
+    display: grid;
+    gap: var(--space-2);
+    font-size: 13px;
+    font-weight: 600;
+    color: var(--text-secondary);
+}
+.email-code-form p, .auth-pane .email-code-form p {
+    margin: 0 0 var(--space-1);
+    overflow-wrap: anywhere;
+    color: var(--text-secondary);
+    font-size: 14px;
+}
+.code-recipient {
+    display: flex;
+    align-items: center;
+    gap: var(--space-3);
+    color: var(--text-secondary);
+    overflow-wrap: anywhere;
+}
+.code-recipient svg { flex: none; color: var(--brand); }
+.code-recipient strong { display: block; color: var(--text-primary); }
+.email-code-form small { color: var(--text-secondary); font-size: 13px; }
+.email-code-form [role="alert"] { color: var(--error-ink); font-size: 13px; }
+.email-code-form input[name="code"][type="text"],
+.auth-pane .email-code-form input[name="code"][type="text"] {
+    width: 100%;
+    min-width: 0;
+    text-align: center;
+    padding: var(--space-3) 0 var(--space-3) .42em;
+    font: 650 clamp(21px, 6vw, 25px)/1.4 Inter, system-ui, sans-serif;
+    font-variant-numeric: tabular-nums;
+    letter-spacing: .42em;
+    color: var(--text-primary);
+    background: var(--bg-subtle);
+    border: 1px solid var(--border-strong);
+    border-radius: var(--radius-md);
+    caret-color: var(--brand);
+}
+.email-code-form input[name="code"]:focus { outline: 2px solid var(--brand); outline-offset: 1px; }
+.email-code-form input::placeholder { color: var(--text-muted); opacity: .7; }
+.email-code-form button { min-height: var(--touch); cursor: pointer; }
+.email-code-form button:disabled { opacity: .62; cursor: default; }
+.email-code-form button.code-primary, .auth-pane .email-code-form button.code-primary {
+    padding: var(--space-3);
+    background: var(--brand-solid);
+    color: white;
+    border: none;
+    border-radius: var(--radius-md);
+    font-weight: 650;
+}
+.code-options { display: flex; justify-content: space-between; gap: var(--space-2); flex-wrap: wrap; }
+.code-options button, .auth-pane .code-options button {
+    background: transparent;
+    padding: 0;
+    color: var(--brand);
+    font-size: 13px;
+    font-weight: 600;
+    border: 0;
+}
+.code-options button:disabled { color: var(--text-secondary); opacity: 1; }
+
+.change-password-modal .password-done {
+    width: 100%;
+    border: 0;
+    background: var(--brand-solid);
+    color: white;
+    border-radius: var(--radius-md);
+    min-height: var(--touch);
+    font: inherit;
+    cursor: pointer;
+}
+.change-password-form [role="alert"] { color: var(--error-ink); }
+.change-password-form [role="alert"] button {
+    background: none;
+    border: 0;
+    color: var(--brand);
+    cursor: pointer;
+    text-decoration: underline;
+}
+.change-password-modal .change-password-subtitle { color: var(--text-secondary); }

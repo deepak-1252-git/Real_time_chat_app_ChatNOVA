@@ -17,16 +17,11 @@
 .group-dialog select, .group-dialog input { width: 100%; min-width: 0; font-size: 1rem; }
 .group-dialog .group-create { display: grid; gap: 10px; }
 .group-actions { flex-wrap: wrap; }
-.group-list, .group-roster { list-style: none; padding: 0; margin: 14px 0 0; }
-.group-list { display: grid; gap: 8px; }
-.group-card { border: 1px solid var(--line); border-radius: 12px; overflow: hidden; }
-.group-dialog .group-summary { width: 100%; padding: 12px; display: grid; grid-template-columns: 36px minmax(0,1fr) 20px;
-    gap: 10px; text-align: start; align-items: center; border: 0; }
-.group-summary[aria-expanded=true] > svg { transform: rotate(180deg); }
+.group-roster { list-style: none; padding: 0; margin: 14px 0 0; }
 .group-avatar { width: 36px; height: 36px; border-radius: 10px; display: grid; place-items: center; color: var(--accent); background: var(--mint); }
-.group-summary strong, .group-roster strong, .group-dialog small { display: block; overflow-wrap: anywhere; }
+.group-roster strong, .group-dialog small { display: block; overflow-wrap: anywhere; }
 .group-dialog small, .group-meta { color: var(--muted); }
-.group-details { padding: 0 12px 12px; }
+.group-details { padding: 0; }
 .group-form { align-items: flex-end; flex-wrap: wrap; margin: 12px 0; }
 .group-form label { flex: 1 1 10rem; }
 .group-roster li { border-top: 1px solid var(--line); padding: 6px 0; }
@@ -54,11 +49,8 @@ body[data-chatnova-theme=dark] .group-danger { color: #ffb6a8; }
 .group-thread { display: flex; flex-direction: column; height: 100%; flex: 1; min-height: 0; min-width: 0;
     background: var(--bg-canvas); color: var(--text-primary); position: relative; }
 .group-bar { flex: none; padding: 8px 16px 8px 8px; border-bottom: 1px solid var(--line); background: var(--bg-panel); }
-.group-bar div { flex: 1; min-width: 0; margin-inline-start: 4px; }
-.group-bar h2 { font-size: 15px; line-height: 1.5; margin: 0; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
-.group-bar div span { font-size: 12px; color: var(--text-secondary); }
 .group-bar button { color: var(--text-secondary); min-height: 42px; min-width: 42px; }
-.group-bar button:last-child:not(:first-child) { background: var(--bg-subtle); }
+
 .group-info { justify-content: center; flex-wrap: wrap; padding: 8px 12px 0; gap: 4px 14px; }
 .group-info p { font-size: 11px; color: var(--brand); border: 1px solid #10b98140; margin: 0; border-radius: 20px;
     background: var(--bg-panel); padding: 5px 10px; gap: 6px; }
@@ -66,27 +58,13 @@ body[data-chatnova-theme=dark] .group-danger { color: #ffb6a8; }
 .group-info button { font-size: 12px; }
 .group-messages { min-height: 0; flex: 1; list-style: none; display: flex; flex-direction: column; gap: 12px;
     margin: 0; padding: 16px clamp(14px, 3vw, 38px); overflow-y: auto; overscroll-behavior: contain; }
-.group-messages li { position: relative; flex: none; align-self: flex-start; max-width: min(78%, 42rem); min-width: min(9rem, 78%);
-    box-sizing: border-box; color: var(--ink); border-radius: 16px 16px 16px 4px; padding: 10px 13px;
-    background: var(--bubble-in); box-shadow: 0 1px 3px #0f172a12; }
-.group-messages li.own-text { align-self: flex-end; background: var(--bubble-out); color: white; border-radius: 16px 16px 4px 16px; }
-.group-messages li header { display: flex; gap: 15px; align-items: center; justify-content: space-between; }
-.group-messages strong { color: var(--brand); font-size: 12px; overflow-wrap: anywhere; }
-.group-messages time { color: var(--text-muted); font-size: 10px; white-space: nowrap; }
-.group-messages .own-text :is(strong, time) { color: #dbfff2; }
-.group-messages p { margin: 4px 0 0; font-size: 14px; line-height: 1.55; overflow-wrap: anywhere; white-space: pre-wrap; }
-.group-messages button.group-report { position: absolute; top: 1px; left: calc(100% + 3px); width: 38px; min-height: 38px;
-    color: var(--text-muted); padding: 0; }
-@media (hover: hover) {
-    .group-messages li:not(:hover):not(:focus-within) .group-report { opacity: 0; }
-}
 .group-thread button:hover:not(:disabled), .inbox-divider button:hover, .group-more:hover {
     background: var(--brand-soft); color: var(--brand); }
 .group-thread button:focus-visible, .group-messages:focus-visible, .group-text-form textarea:focus-visible {
     outline: 2px solid var(--brand); outline-offset: -2px; }
 .group-thread button.group-latest { align-self: center; margin: 4px auto 8px; background: var(--bg-panel); border: 1px solid var(--line); }
 .group-text-form { flex: none; margin-top: auto; align-items: flex-end; border-top: 1px solid var(--line);
-    padding: 12px 16px max(12px, env(safe-area-inset-bottom)); background: var(--bg-panel); }
+    padding: 12px 16px; background: var(--bg-panel); }
 .group-text-form textarea { flex: 1; min-width: 0; min-height: 44px; box-sizing: border-box; field-sizing: content;
     max-height: min(140px, 22dvh); resize: none; padding: 10px 15px; color: var(--ink); background: var(--bg-subtle);
     font: inherit; font-size: 15px; line-height: 22px; border-radius: 17px; border: 1px solid var(--line); }
@@ -104,12 +82,9 @@ body[data-chatnova-theme=dark] .group-danger { color: #ffb6a8; }
 .group-state { justify-content: center; align-items: center; }
 
 @media (width < 768px) {
-    .group-bar { padding: 7px 8px; gap: 3px; }
-    .group-bar button span { display: none; }
-    .group-bar div { margin-inline-start: 8px; }
+    .group-bar { min-height: var(--bar-height); padding: 0 var(--space-2); gap: 3px; }
+
     .group-bar .group-avatar { width: 36px; height: 36px; border-radius: 12px; }
-    .group-messages li { max-width: calc(100% - 48px); }
-    .group-messages .own-text { max-width: 86%; }
     .group-text-form { padding-inline: 10px; }
     .group-text-form textarea { font-size: 16px; }
 }
@@ -117,5 +92,45 @@ body[data-chatnova-theme=dark] .group-danger { color: #ffb6a8; }
     .group-info p { display: none; }
     .group-info { padding-top: 0; }
     .group-empty .group-avatar { display: none; }
-    .group-text-form { padding-block: 6px max(6px, env(safe-area-inset-bottom)); }
+    .group-text-form { padding-block: 6px; }
 }
+
+.group-thread .group-bar .open-group-details {
+    flex: 1;
+    text-align: left;
+    min-width: 0;
+    gap: 10px;
+    padding: 0 10px 0 0;
+    background: transparent;
+}
+.group-caption { display: grid; flex: 1; min-width: 0; gap: 2px; }
+.group-caption strong { color: var(--text-primary); font-size: 15px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.group-caption small { color: var(--text-secondary); font-size: 12px; }
+.group-dialog .group-primary { color: white; background: var(--brand-solid); font-weight: 600; }
+.group-dialog .group-danger, .group-dialog [role="alert"] { color: var(--error-ink); }
+.group-dialog .group-actions { justify-content: flex-end; }
+.group-dialog .group-identity, .group-dialog .invite-heading, .invite-choice, .invite-search {
+    display: flex;
+    align-items: center;
+    gap: 10px;
+}
+.group-dialog .group-identity { margin: 0 0 16px; }
+.group-identity .group-avatar { flex: none; height: 44px; width: 44px; border-radius: 14px; }
+.group-identity strong { font-size: 16px; overflow-wrap: anywhere; }
+.group-identity small { margin-top: 3px; }
+.group-dialog .group-details > .group-primary { width: 100%; }
+.group-dialog .group-details > .group-actions { margin-top: 12px; }
+.group-dialog .invite-heading { justify-content: space-between; margin-top: 7px; }
+.invite-heading span { color: var(--brand); font-size: 13px; font-weight: 600; }
+.invite-search { gap: 5px; border: 1px solid var(--line); background: var(--bg-subtle); border-radius: 12px; padding-left: 12px; color: var(--text-secondary); }
+.invite-search svg { flex: none; }
+.group-dialog .invite-search input { border: 0; background: transparent; padding-left: 4px; }
+.group-dialog .invite-list { overflow: auto; min-width: 0; max-height: min(32dvh, 290px); overscroll-behavior: contain; }
+.group-dialog .invite-choice { width: 100%; text-align: left; border: 0; padding: 7px; }
+.invite-choice strong { flex: 1; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: 14px; font-weight: 570; }
+.invite-choice .status-dot { display: none; }
+.invite-choice .invite-check { width: 20px; height: 20px; display: grid; place-items: center; border-radius: 50%; border: 1px solid var(--border-strong); }
+.group-dialog .invite-choice[aria-pressed="true"] { background: var(--brand-soft); }
+.invite-choice[aria-pressed="true"] .invite-check { color: white; background: var(--brand-solid); border-color: transparent; }
+.group-dialog .group-create small { line-height: 1.5; color: var(--text-secondary); }
+.group-dialog .group-create { grid-template-columns: minmax(0,1fr); }

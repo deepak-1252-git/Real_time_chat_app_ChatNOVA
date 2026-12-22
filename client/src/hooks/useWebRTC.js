@@ -15,7 +15,6 @@ function useWebRTC({
 
     const peerConnectionRef = useRef(null);
     const localStreamRef = useRef(null);
-    const remoteStreamRef = useRef(null);
     const remoteOfferRef = useRef(null);
     const pendingIceCandidatesRef = useRef([]);
 
@@ -62,45 +61,16 @@ function useWebRTC({
                 });
             };
 
-            // peerConnection.ontrack = (event) => {
-            //     const remoteStream = event.streams[0];
-
-            //     if (!remoteStream) return;
-
-            //     console.log(
-            //         "🔥 REMOTE STREAM RECEIVED:",
-            //         remoteStream
-            //     );
-
-            //     remoteStreamRef.current = remoteStream;
-
-            //     onRemoteStream?.(remoteStream);
-            // };
-            peerConnection.ontrack = (event) => {
-                console.log("📡 REMOTE TRACK RECEIVED:", {
-                    kind: event.track.kind,
-                    id: event.track.id,
-                    enabled: event.track.enabled,
-                    muted: event.track.muted,
-                    readyState: event.track.readyState,
-                    streams: event.streams.length
-                });
-
-                let remoteStream = event.streams[0];
-
-                if (!remoteStream) {
-                    remoteStream = remoteStreamRef.current || new MediaStream();
-                    remoteStream.addTrack(event.track);
-                }
-
-                remoteStreamRef.current = remoteStream;
-
-                console.log("📹 REMOTE VIDEO TRACKS:", remoteStream.getVideoTracks());
-                console.log("🔊 REMOTE AUDIO TRACKS:", remoteStream.getAudioTracks());
-
-                onRemoteStream?.(remoteStream);
+            // Some peers send streamless audio and video in separate track events.
+            // Give each player a stable stream. Late or replacement tracks update
+            // just that player, without interrupting playback on the other one.
+            const remote = {};
+            peerConnection.ontrack = ({ track }) => {
+                if (peerConnectionRef.current !== peerConnection) return;
+                if (remote[track.kind]?.getTrackById(track.id)) return;
+                remote[track.kind] = new MediaStream([track]);
+                onRemoteStream?.({ ...remote });
             };
-
 
             peerConnection.onconnectionstatechange = () => {
                 console.log(
@@ -499,7 +469,6 @@ function useWebRTC({
             peerConnectionRef.current = null;
         }
 
-        remoteStreamRef.current = null;
         remoteOfferRef.current = null;
         pendingIceCandidatesRef.current = [];
 
@@ -523,7 +492,6 @@ function useWebRTC({
         callPeer: restartTargetUserIdRef,
         peerConnectionRef,
         localStreamRef,
-        remoteStreamRef,
         remoteOfferRef,
         pendingIceCandidatesRef,
 

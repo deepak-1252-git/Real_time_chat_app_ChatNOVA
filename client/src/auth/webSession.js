@@ -1,5 +1,5 @@
 import { android, androidRequest, nativeSession } from "../android/bridge";
-import { clearSessionCache } from "../cache/client";
+import { clearSessionCache, phoneCache } from "../cache/client";
 import { postLoginPath } from "./postLinks";
 import { clearOutboxStorage } from "./outboxStorage";
 // Only the profile, a cross-tab change marker and pre-upgrade tokens use localStorage.
@@ -30,7 +30,10 @@ function keepAccess(data) {
 }
 
 function clearLocal() {
-    if (android) void nativeSession.clear().catch(() => {});
+    if (android) {
+        localStorage.removeItem("chatnova.android.pushOwner");
+        void nativeSession.clear().catch(() => {});
+    }
     clearSessionCache();
     clearOutboxStorage();
     access = null;
@@ -67,7 +70,7 @@ window.addEventListener("storage", (event) => {
         clearOutboxStorage();
         access = null;
         // A reset can finish in another tab of the browser whose old chat was disconnected.
-        if (event.newValue?.startsWith("remote-logout:") && window.location.pathname === "/reset-password") return;
+        if (event.newValue?.startsWith("remote-logout:") && ["/forgot-password", "/reset-password"].includes(window.location.pathname)) return;
         const target = postLoginPath(window.location.pathname, event.newValue?.startsWith("remote-logout:"), window.location.search);
         window.location.replace(event.newValue?.startsWith("login:") ? "/chat" : target);
     }
@@ -145,7 +148,8 @@ export function getAccess(force = false) {
         if (!response.ok) throw new Error("Session temporarily unavailable");
         const data = await response.json();
         if (epoch !== localStorage.getItem(marker)) throw new Error("Session changed");
-        if (access && access.userId !== String(data.userId)) {
+        const expected = access?.userId || phoneCache?.owner;
+        if (expected && expected !== String(data.userId)) {
             clearSessionCache();
             window.location.replace("/chat");
             throw new Error("Account changed");

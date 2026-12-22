@@ -5,8 +5,10 @@
   "server": { "hostname": "localhost", "androidScheme": "https", "cleartext": false },
   "android": { "allowMixedContent": false, "loggingBehavior": "none" },
   "plugins": {
-    "NativeSession": { "origin": "https://real-time-chat-app-59yw.onrender.com" },
-    "SplashScreen": { "launchShowDuration": 750, "backgroundColor": "#059669", "showSpinner": false },
+    "SystemBars": { "insetsHandling": "css", "style": "DEFAULT" },
+    "StatusBar": { "overlaysWebView": true, "style": "DEFAULT" },
+    "NativeSession": { "origin": "https://real-time-chat-app-59yw.onrender.com", "googleSignIn": false },
+    "SplashScreen": { "launchShowDuration": 1500, "launchFadeOutDuration": 100, "backgroundColor": "#059669", "showSpinner": false },
     "PushNotifications": { "presentationOptions": [] }
   }
 }

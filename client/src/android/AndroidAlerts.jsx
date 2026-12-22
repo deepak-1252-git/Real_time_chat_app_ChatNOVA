@@ -1,5 +1,5 @@
 import { useSyncExternalStore } from "react";
-import { subscribePush, getPushState, enablePush, disablePush } from "./notifications";
+import { subscribePush, getPushState, enablePush, disablePush, openAlertSettings } from "./notifications";
 
 const descriptions = {
     checking: "Checking this device…",
@@ -9,6 +9,7 @@ const descriptions = {
     enabled: "Show alerts on this phone without message text or names.",
     disabled: "Get alerts when ChatNOVA is in the background.",
     removing: "Turning off alerts…",
+    server: "The server hasn’t enabled push yet. Try again after setup.",
     failed: "Could not connect this phone. Try again.",
     "remove-failed": "Could not turn off alerts. Try again."
 };
@@ -22,10 +23,12 @@ export default function AndroidAlerts() {
                 <strong>Android notifications</strong>
                 <span role="status">{descriptions[state]}</span>
             </div>
+            {state === "blocked" ? <button type="button" className="primary"
+                onClick={openAlertSettings}>Open settings</button> :
             <button type="button" className={"settings-switch" + (enabled ? " is-on" : "")}
                 role="switch" aria-label="Android notifications" aria-checked={enabled}
                 disabled={["checking", "unavailable", "registering", "removing"].includes(state)}
-                onClick={() => enabled ? disablePush() : enablePush()}><span /></button>
+                onClick={() => enabled ? disablePush() : enablePush()}><span /></button>}
         </div>
     </div>;
 }

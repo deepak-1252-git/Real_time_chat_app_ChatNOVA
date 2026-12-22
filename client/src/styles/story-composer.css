@@ -155,7 +155,7 @@
         max-height: none;
         border: none;
         border-radius: 0;
-        padding: env(safe-area-inset-top) 0 env(safe-area-inset-bottom);
+        padding: var(--safe-top) var(--safe-right) var(--safe-bottom) var(--safe-left);
     }
     .story-shell:has(.story-edit), .story-shell:has(.story-camera) { display: flex; flex-direction: column; height: 100%; }
     .story-shell > header { min-height: 54px; padding: 4px 10px; }

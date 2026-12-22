@@ -1,10 +1,12 @@
+import { savedTheme, applyTheme } from "../../theme";
 import { android } from "../../android/bridge";
 import AndroidAlerts from "../../android/AndroidAlerts";
-import { useMobileBack } from "../../hooks/useMobileBack";
+import MyReports from "../safety/MyReports";
+import Review from "../../pages/Review";
 import { useCallback, useEffect, useRef, useState } from "react";
 import {
     ArrowLeft, Bell, ChevronRight, Flag, Laptop, LifeBuoy, Lock,
-    MoonIcon, Palette, ShieldCheck, SunDimIcon, User, VolumeX
+    LogOut, MoonIcon, Palette, ShieldCheck, SunDimIcon, User, VolumeX
 } from "lucide-react";
 import { cache, refresh as refreshCache } from "../../cache/client";
 import { myProfile, saveProfile } from "../../cache/profile";
@@ -19,27 +21,22 @@ import Avatar from "../globalcomp/Avatar";
 import "../../styles/settings-view.css";
 
 const DEFAULT_SETTINGS = {
-    theme: "light",
+    theme: "system",
     notificationSound: true,
+    notificationVolume: "medium",
     notificationSoundType: "default",
     showOnlineStatus: true,
     showLastSeen: true
 };
 
 const SECTIONS = [
-    { id: "account", label: "Account", hint: "Email, password, Google, delete", Icon: User },
+    { id: "account", label: "Account", hint: "Email, password and account deletion", Icon: User },
     { id: "privacy", label: "Privacy", hint: "Online status, last seen, blocked", Icon: Lock },
     { id: "notifications", label: "Notifications", hint: "Sounds, quiet hours, mutes", Icon: Bell },
-    { id: "appearance", label: "Appearance", hint: "Light or dark theme", Icon: Palette },
+    { id: "appearance", label: "Appearance", hint: "Light, Dark or System", Icon: Palette },
     { id: "devices", label: "Devices", hint: "Signed-in sessions", Icon: Laptop },
     { id: "support", label: "Support", hint: "My reports & safety", Icon: LifeBuoy }
 ];
-
-function applyTheme(theme) {
-    document.body.setAttribute("data-chatnova-theme", theme);
-    localStorage.setItem("chatnova_theme", theme);
-    window.dispatchEvent(new CustomEvent("chatnova:theme-changed", { detail: { theme } }));
-}
 
 function MutedAccounts() {
     const [items, setItems] = useState([]);
@@ -103,17 +100,33 @@ function MutedAccounts() {
     </section>;
 }
 
-export default function SettingsView({ onBack, onOpen, canReview }) {
-    const [section, setSection] = useState("account");
-    const [mobileDetail, setMobileDetail] = useState(false);
-    useMobileBack(mobileDetail, () => setMobileDetail(false));
+const volumes = ["low", "medium", "high"];
+
+function Support({ canReview, initial }) {
+    const [opened, setOpened] = useState(initial);
+    function toggle(next) { setOpened(old => old === next ? "" : next); }
+    return <div className="support-panels">
+        <button type="button" className="support-toggle" aria-expanded={opened === "reports"} onClick={() => toggle("reports")}>
+            <Flag size={18}/> My reports <ChevronRight size={16}/>
+        </button>
+        {opened === "reports" && <MyReports inline/>}
+        {canReview && <>
+            <button type="button" className="support-toggle" aria-expanded={opened === "review"} onClick={() => toggle("review")}>
+                <ShieldCheck size={18}/> Report view <ChevronRight size={16}/>
+            </button>
+            {opened === "review" && <Review embedded inline/>}
+        </>}
+    </div>;
+}
+
+export default function SettingsView({ onBack, onOpen, canReview, initial }) {
+    const [section, setSection] = useState(initial ? "support" : "");
     const [settings, setSettings] = useState(DEFAULT_SETTINGS);
     const [loading, setLoading] = useState(true);
     const [savingKey, setSavingKey] = useState("");
     const [error, setError] = useState("");
     const [notice, setNotice] = useState("");
     const [account, setAccount] = useState(null);
-    const [linkStatus, setLinkStatus] = useState("idle");
     const [showPasswordModal, setShowPasswordModal] = useState(false);
     const [showDeleteModal, setShowDeleteModal] = useState(false);
     const back = useRef(null);
@@ -137,13 +150,13 @@ export default function SettingsView({ onBack, onOpen, canReview }) {
                 localStorage.setItem("chatnova_show_last_seen", String(next.showLastSeen));
             } catch (loadError) {
                 if (active) {
-                    const savedTheme = localStorage.getItem("chatnova_theme") || "light";
+                    const localTheme = savedTheme();
                     const savedSound = localStorage.getItem("chatnova_notification_sound") !== "false";
                     const savedOnline = localStorage.getItem("chatnova_show_online_status") !== "false";
                     const savedLastSeen = localStorage.getItem("chatnova_show_last_seen") !== "false";
                     const savedSoundType = localStorage.getItem("chatnova_notification_sound_type") || "default";
-                    setSettings({ ...DEFAULT_SETTINGS, theme: savedTheme, notificationSound: savedSound, notificationSoundType: savedSoundType, showOnlineStatus: savedOnline, showLastSeen: savedLastSeen });
-                    applyTheme(savedTheme);
+                    setSettings({ ...DEFAULT_SETTINGS, theme: localTheme, notificationSound: savedSound, notificationSoundType: savedSoundType, showOnlineStatus: savedOnline, showLastSeen: savedLastSeen });
+                    applyTheme(localTheme);
                     setError(loadError.message || "Could not load saved settings. Local preferences are shown.");
                 }
             } finally {
@@ -154,25 +167,6 @@ export default function SettingsView({ onBack, onOpen, canReview }) {
         return () => { active = false; };
     }, []);
 
-    async function requestPasswordLink() {
-        if (!account?.email) return;
-        setError("");
-        setNotice("");
-        setLinkStatus("sending");
-        try {
-            const response = await fetch(`${import.meta.env.VITE_API_URL || ""}/api/auth/recovery/start`, {
-                method: "POST",
-                headers: { "Content-Type": "application/json" },
-                body: JSON.stringify({ email: account.email })
-            });
-            if (!response.ok) throw new Error("Couldn’t request a password link. Please try again later.");
-            setLinkStatus("sent");
-        } catch (err) {
-            setLinkStatus("idle");
-            setError(err.message || "Couldn’t request a password link.");
-        }
-    }
-
     const updateSetting = async (key, value) => {
         setError("");
         setNotice("");
@@ -180,6 +174,7 @@ export default function SettingsView({ onBack, onOpen, canReview }) {
         const previous = settings;
         const next = { ...settings, [key]: value };
         setSettings(next);
+        if (key === "theme") applyTheme(value);
         try {
             const response = await authFetch(`${import.meta.env.VITE_API_URL || ""}/api/users/me/settings`, {
                 method: "PUT",
@@ -190,7 +185,6 @@ export default function SettingsView({ onBack, onOpen, canReview }) {
             if (!response.ok) throw new Error(data.message || "Unable to save setting");
             if (account) saveProfile({ id: account.id, preferences: data.preferences || next });
             setSettings({ ...DEFAULT_SETTINGS, ...(data.preferences || next) });
-            if (key === "theme") applyTheme(value);
             if (key === "notificationSound") localStorage.setItem("chatnova_notification_sound", String(value));
             if (key === "notificationSoundType") localStorage.setItem("chatnova_notification_sound_type", value);
             if (key === "showOnlineStatus") localStorage.setItem("chatnova_show_online_status", String(value));
@@ -205,230 +199,196 @@ export default function SettingsView({ onBack, onOpen, canReview }) {
         }
     };
 
-    const currentSection = SECTIONS.find(item => item.id === section) || SECTIONS[0];
-
-    function openSection(id) {
-        setSection(id);
-        setMobileDetail(true);
+    function openSection(id, button) {
+        setSection(id === section ? "" : id);
         setError("");
         setNotice("");
+        requestAnimationFrame(() => button.scrollIntoView({ block: "nearest" }));
     }
 
-    function handleTopBack() {
-        if (mobileDetail) setMobileDetail(false);
-        else onBack?.();
-    }
-
-    return <main className={`settings-view ${mobileDetail ? "is-detail" : "is-list"}`} aria-label="Settings">
+    return <main className="settings-view" aria-label="Settings">
         <header className="settings-bar">
-            <button type="button" ref={back} aria-label={mobileDetail ? "Back to settings list" : "Back from settings"}
-                onClick={handleTopBack}><ArrowLeft size={20} /></button>
-            <strong>{mobileDetail ? currentSection.label : "Settings"}</strong>
+            <button type="button" ref={back} aria-label="Back from settings" onClick={onBack}><ArrowLeft size={20}/></button>
+            <strong>Settings</strong>
         </header>
-
         <div className="settings-shell">
-            <nav className="settings-nav" aria-label="Settings sections">
-                {SECTIONS.map(({ id, label, hint, Icon }) => (
-                    <button key={id} type="button" className={section === id ? "is-active" : ""}
-                        aria-current={section === id ? "page" : undefined}
-                        onClick={() => openSection(id)}>
-                        <span className="settings-nav-icon" aria-hidden="true"><Icon size={18} /></span>
-                        <span className="settings-nav-copy">
-                            <strong>{label}</strong>
-                            <small>{hint}</small>
-                        </span>
-                        <ChevronRight size={16} className="settings-nav-chevron" aria-hidden="true" />
+            <div className="settings-nav">
+                {SECTIONS.map(({ id, label, hint, Icon }) => <section key={id} className="settings-section">
+                    <button type="button" className={"section-toggle" + (section === id ? " is-active" : "")}
+                        aria-expanded={section === id} aria-controls={"settings-" + id}
+                        onClick={event => openSection(id, event.currentTarget)}>
+                        <span className="settings-nav-icon" aria-hidden="true"><Icon size={18}/></span>
+                        <span className="settings-nav-copy"><strong>{label}</strong><small>{hint}</small></span>
+                        <ChevronRight size={16} className="settings-nav-chevron" aria-hidden="true"/>
                     </button>
-                ))}
-            </nav>
+                    <div id={"settings-" + id} className="settings-detail" hidden={section !== id}>
+                        {section === id && <>
+                            {loading ? <p className="settings-muted" role="status">Loading settings…</p> : <>
+                                {section === "account" && <div className="settings-stack">
+                                    <div className="settings-card">
+                                        <div className="settings-row">
+                                            <div><strong>Email</strong><span>{account?.email || "Not available"}</span></div>
+                                        </div>
+                                        <div className="settings-row">
+                                            <div>
+                                                <strong>Sign-in method</strong>
+                                                <span>{googleOnly ? "Google sign-in (no password set)" : "Email & password"}</span>
+                                            </div>
+                                        </div>
+                                    </div>
 
-            <section className="settings-detail" aria-label={currentSection.label}>
-                <div className="settings-detail-head">
-                    <h2>{currentSection.label}</h2>
-                    <p>{currentSection.hint}</p>
-                </div>
+                                    <div className="settings-card">
+                                        <div className="settings-row">
+                                            <div>
+                                                <strong>{googleOnly ? "Set a password" : "Change password"}</strong>
+                                                <span>{googleOnly
+                                                    ? "Verify your email to set a password. This signs you out on all devices."
+                                                    : "Verify your email and current password to choose a new password."}</span>
+                                            </div>
+                                            <button type="button" onClick={() => setShowPasswordModal(true)}
+                                                disabled={!account?.email || Boolean(savingKey)}>
+                                                {googleOnly ? "Set password" : "Change password"}
+                                            </button>
+                                        </div>
+                                    </div>
 
-                {loading ? <p className="settings-muted" role="status">Loading settings…</p> : <>
-                    {section === "account" && <div className="settings-stack">
-                        <div className="settings-card">
-                            <div className="settings-row">
-                                <div><strong>Email</strong><span>{account?.email || "Not available"}</span></div>
-                            </div>
-                            <div className="settings-row">
-                                <div>
-                                    <strong>Sign-in method</strong>
-                                    <span>{googleOnly ? "Google sign-in (no password set)" : "Email & password"}</span>
-                                </div>
-                            </div>
-                        </div>
+                                    <div className="settings-card settings-danger-card">
+                                        <div className="settings-row">
+                                            <div>
+                                                <strong>Delete account</strong>
+                                                <span>Permanently remove your account, messages, posts and connections.</span>
+                                            </div>
+                                            <button type="button" className="settings-danger-btn" onClick={() => setShowDeleteModal(true)}
+                                                disabled={!account || Boolean(savingKey)}>Delete account</button>
+                                        </div>
+                                    </div>
+                                </div>}
 
-                        <div className="settings-card">
-                            <div className="settings-row">
-                                <div>
-                                    <strong>{googleOnly ? "Set a password" : "Change password"}</strong>
-                                    <span>{googleOnly
-                                        ? (linkStatus === "sent"
-                                            ? "Check your inbox and spam folder. The link expires in 15 minutes."
-                                            : "Use a link sent to your verified email. Setting a password signs you out on all devices.")
-                                        : "Update the password you use to sign in."}</span>
-                                </div>
-                                {googleOnly ? (
-                                    <button type="button" onClick={requestPasswordLink}
-                                        disabled={linkStatus !== "idle" || Boolean(savingKey)}>
-                                        {linkStatus === "sending" ? "Requesting…" : linkStatus === "sent" ? "Link requested" : "Email me a link"}
-                                    </button>
-                                ) : (
-                                    <button type="button" onClick={() => setShowPasswordModal(true)}
-                                        disabled={!account || Boolean(savingKey)}>Change password</button>
-                                )}
-                            </div>
-                        </div>
+                                {section === "privacy" && <div className="settings-stack">
+                                    <div className="settings-card">
+                                        <div className="settings-row">
+                                            <div>
+                                                <strong>Show online status</strong>
+                                                <span>When off, other users won’t see you in their online list.</span>
+                                            </div>
+                                            <button type="button" role="switch" aria-checked={settings.showOnlineStatus}
+                                                aria-label="Show online status"
+                                                className={`settings-switch ${settings.showOnlineStatus ? "is-on" : ""}`}
+                                                disabled={Boolean(savingKey)}
+                                                onClick={() => updateSetting("showOnlineStatus", !settings.showOnlineStatus)}><span /></button>
+                                        </div>
+                                        <div className="settings-row">
+                                            <div>
+                                                <strong>Show last seen</strong>
+                                                <span>When off, connections won’t see when you were last active.</span>
+                                            </div>
+                                            <button type="button" role="switch" aria-checked={settings.showLastSeen}
+                                                aria-label="Show last seen"
+                                                className={`settings-switch ${settings.showLastSeen ? "is-on" : ""}`}
+                                                disabled={Boolean(savingKey)}
+                                                onClick={() => updateSetting("showLastSeen", !settings.showLastSeen)}><span /></button>
+                                        </div>
+                                    </div>
 
-                        <div className="settings-card settings-danger-card">
-                            <div className="settings-row">
-                                <div>
-                                    <strong>Delete account</strong>
-                                    <span>Permanently remove your account, messages, posts and connections.</span>
-                                </div>
-                                <button type="button" className="settings-danger-btn" onClick={() => setShowDeleteModal(true)}
-                                    disabled={!account || Boolean(savingKey)}>Delete account</button>
-                            </div>
-                        </div>
-                    </div>}
+                                    <div className="settings-card">
+                                        <BlockedAccounts />
+                                    </div>
+                                </div>}
 
-                    {section === "privacy" && <div className="settings-stack">
-                        <div className="settings-card">
-                            <div className="settings-row">
-                                <div>
-                                    <strong>Show online status</strong>
-                                    <span>When off, other users won’t see you in their online list.</span>
-                                </div>
-                                <button type="button" role="switch" aria-checked={settings.showOnlineStatus}
-                                    aria-label="Show online status"
-                                    className={`settings-switch ${settings.showOnlineStatus ? "is-on" : ""}`}
-                                    disabled={Boolean(savingKey)}
-                                    onClick={() => updateSetting("showOnlineStatus", !settings.showOnlineStatus)}><span /></button>
-                            </div>
-                            <div className="settings-row">
-                                <div>
-                                    <strong>Show last seen</strong>
-                                    <span>When off, connections won’t see when you were last active.</span>
-                                </div>
-                                <button type="button" role="switch" aria-checked={settings.showLastSeen}
-                                    aria-label="Show last seen"
-                                    className={`settings-switch ${settings.showLastSeen ? "is-on" : ""}`}
-                                    disabled={Boolean(savingKey)}
-                                    onClick={() => updateSetting("showLastSeen", !settings.showLastSeen)}><span /></button>
-                            </div>
-                        </div>
+                                {section === "notifications" && <div className="settings-stack">
+                                    {android && <AndroidAlerts />}
+                                    <div className="settings-card">
+                                        <div className="settings-row">
+                                            <div>
+                                                <strong>Notification sound</strong>
+                                                <span>Allow sounds for direct messages and connection requests.</span>
+                                            </div>
+                                            <button type="button" role="switch" aria-checked={settings.notificationSound}
+                                                aria-label="Notification sound"
+                                                className={`settings-switch ${settings.notificationSound ? "is-on" : ""}`}
+                                                disabled={Boolean(savingKey)}
+                                                onClick={() => updateSetting("notificationSound", !settings.notificationSound)}><span /></button>
+                                        </div>
 
-                        <div className="settings-card">
-                            <BlockedAccounts />
-                        </div>
-                    </div>}
+                                        <div className="settings-row settings-tone-row">
+                                            <div>
+                                                <strong>Notification tone</strong>
+                                                <span>Choose a sound and preview it before saving.</span>
+                                            </div>
+                                            <div className="settings-sound-controls">
+                                                <select aria-label="Notification tone"
+                                                    value={settings.notificationSoundType || "default"}
+                                                    disabled={Boolean(savingKey)}
+                                                    onChange={event => updateSetting("notificationSoundType", event.target.value)}>
+                                                    {NOTIFICATION_SOUND_OPTIONS.map(option => (
+                                                        <option key={option.value} value={option.value}>{option.label}</option>
+                                                    ))}
+                                                </select>
+                                                <button type="button" onClick={() => playNotificationSound(settings.notificationSoundType, settings.notificationVolume)}
+                                                    aria-label="Preview selected notification tone">▶ Preview</button>
+                                            </div>
+                                        </div>
+                                        <label className="settings-volume">
+                                            <strong>Volume</strong>
+                                            <input type="range" min="0" max="2" step="1" aria-label="Notification volume"
+                                                aria-valuetext={settings.notificationVolume} disabled={Boolean(savingKey)}
+                                                value={volumes.indexOf(settings.notificationVolume)}
+                                                onChange={e => updateSetting("notificationVolume", volumes[Number(e.target.value)])}/>
+                                            <span>{settings.notificationVolume}</span>
+                                        </label>
+                                    </div>
 
-                    {section === "notifications" && <div className="settings-stack">
-                        {android && <AndroidAlerts />}
-                        <div className="settings-card">
-                            <div className="settings-row">
-                                <div>
-                                    <strong>Notification sound</strong>
-                                    <span>Allow sounds for direct messages and connection requests.</span>
-                                </div>
-                                <button type="button" role="switch" aria-checked={settings.notificationSound}
-                                    aria-label="Notification sound"
-                                    className={`settings-switch ${settings.notificationSound ? "is-on" : ""}`}
-                                    disabled={Boolean(savingKey)}
-                                    onClick={() => updateSetting("notificationSound", !settings.notificationSound)}><span /></button>
-                            </div>
+                                    <div className="settings-card settings-alerts-card">
+                                        <AlertSettings settings={settings} saving={Boolean(savingKey)} update={updateSetting} />
+                                    </div>
 
-                            <div className="settings-row settings-tone-row">
-                                <div>
-                                    <strong>Notification tone</strong>
-                                    <span>Choose a sound and preview it before saving.</span>
-                                </div>
-                                <div className="settings-sound-controls">
-                                    <select aria-label="Notification tone"
-                                        value={settings.notificationSoundType || "default"}
-                                        disabled={Boolean(savingKey)}
-                                        onChange={event => updateSetting("notificationSoundType", event.target.value)}>
-                                        {NOTIFICATION_SOUND_OPTIONS.map(option => (
-                                            <option key={option.value} value={option.value}>{option.label}</option>
-                                        ))}
-                                    </select>
-                                    <button type="button" onClick={() => playNotificationSound(settings.notificationSoundType)}
-                                        aria-label="Preview selected notification tone">▶ Preview</button>
-                                </div>
-                            </div>
-                        </div>
+                                    <MutedAccounts />
+                                </div>}
 
-                        <div className="settings-card settings-alerts-card">
-                            <AlertSettings settings={settings} saving={Boolean(savingKey)} update={updateSetting} />
-                        </div>
+                                {section === "appearance" && <div className="settings-stack">
+                                    <div className="settings-card">
+                                        <div className="theme-heading">
+                                            <strong>Theme</strong>
+                                            <span>System follows your device’s appearance.</span>
+                                        </div>
+                                        <div className="settings-theme-group" role="group" aria-label="Theme choice">
+                                            {[
+                                                ["light", "Light", SunDimIcon],
+                                                ["dark", "Dark", MoonIcon],
+                                                ["system", "System", Laptop]
+                                            ].map(([value, label, Icon]) => (
+                                                <button key={value} type="button" aria-pressed={settings.theme === value}
+                                                    disabled={loading || Boolean(savingKey)}
+                                                    onClick={() => settings.theme !== value && updateSetting("theme", value)}>
+                                                    <Icon size={19} aria-hidden="true" /> {label}
+                                                </button>
+                                            ))}
+                                        </div>
+                                    </div>
+                                </div>}
 
-                        <MutedAccounts />
-                    </div>}
+                                {section === "devices" && <div className="settings-stack">
+                                    <div className="settings-card">
+                                        <DeviceSessions inline />
+                                    </div>
+                                </div>}
 
-                    {section === "appearance" && <div className="settings-stack">
-                        <div className="settings-card">
-                            <div className="settings-row">
-                                <div>
-                                    <strong>Theme</strong>
-                                    <span>Switch between light and dark mode.</span>
-                                </div>
-                                <div className="settings-theme-group" role="group" aria-label="Theme choice">
-                                    <button type="button" className={settings.theme === "light" ? "settings-primary-btn" : ""}
-                                        aria-pressed={settings.theme === "light"} disabled={Boolean(savingKey)}
-                                        onClick={() => updateSetting("theme", "light")}>
-                                        <SunDimIcon size={17} aria-hidden="true" /> Light
-                                    </button>
-                                    <button type="button" className={settings.theme === "dark" ? "settings-primary-btn" : ""}
-                                        aria-pressed={settings.theme === "dark"} disabled={Boolean(savingKey)}
-                                        onClick={() => updateSetting("theme", "dark")}>
-                                        <MoonIcon size={17} aria-hidden="true" /> Dark
-                                    </button>
-                                </div>
-                            </div>
-                        </div>
-                    </div>}
+                                {section === "support" && <Support canReview={canReview} initial={initial}/>}
+                            </>}
 
-                    {section === "devices" && <div className="settings-stack">
-                        <div className="settings-card">
-                            <DeviceSessions inline />
-                        </div>
-                    </div>}
-
-                    {section === "support" && <div className="settings-stack">
-                        <div className="settings-card">
-                            <div className="settings-row">
-                                <div>
-                                    <strong>My reports</strong>
-                                    <span>Check the status of content reports you submitted in the past seven days.</span>
-                                </div>
-                                <button type="button" onClick={e => onOpen?.("reports", e.currentTarget)}>
-                                    <Flag size={16} aria-hidden="true" /> Open My reports
-                                </button>
-                            </div>
-                            {canReview && <div className="settings-row">
-                                <div>
-                                    <strong>Report review</strong>
-                                    <span>Staff moderation queue (requires authenticator code).</span>
-                                </div>
-                                <button type="button" className="settings-primary-btn" onClick={e => onOpen?.("review", e.currentTarget)}>
-                                    <ShieldCheck size={16} aria-hidden="true" /> Open Report review
-                                </button>
-                            </div>}
-                        </div>
-                    </div>}
-                </>}
-
-                {savingKey && <p className="settings-muted" role="status">Saving…</p>}
-                {error && <p className="settings-error" role="alert">{error}</p>}
-                {notice && !error && <p className="settings-notice" role="status">{notice}</p>}
-            </section>
+                            {savingKey && <p className="settings-muted" role="status">Saving…</p>}
+                            {error && <p className="settings-error" role="alert">{error}</p>}
+                            {notice && !error && <p className="settings-notice" role="status">{notice}</p>}
+                        </>}
+                    </div>
+                </section>)}
+                <button type="button" className="settings-signout" onClick={e => onOpen("logout", e.currentTarget)}>
+                    <LogOut size={18}/> Sign out
+                </button>
+            </div>
         </div>
 
-        {showPasswordModal && <ChangePasswordModal onClose={() => setShowPasswordModal(false)} />}
+        {showPasswordModal && account && <ChangePasswordModal account={account} onClose={() => setShowPasswordModal(false)} />}
         {showDeleteModal && <DeleteAccountModal googleOnly={googleOnly} onClose={() => setShowDeleteModal(false)} />}
     </main>;
 }

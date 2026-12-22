@@ -1,5 +1,5 @@
 import { useEffect, useId, useRef } from "react";
-import { ArrowLeft, ArrowRight, RotateCcw, X, ZoomIn, ZoomOut } from "lucide-react";
+import { ArrowLeft, X } from "lucide-react";
 import Modal from "./Modal";
 import "../../styles/story-composer.css";
 
@@ -21,26 +21,6 @@ export function PhotoDialog({ label, title, onBack, onDismiss, closeLabel, busy,
             {children}
         </div>
     </Modal>;
-}
-
-export function CropControls({ view, onChange, ready, ratio, onNext }) {
-    return <>
-        <div className="story-line">
-            <strong>Drag to reposition</strong>
-            <button type="button" className="story-reset" onClick={() => onChange({ zoom: 1 })}>
-                <RotateCcw /> Reset
-            </button>
-        </div>
-        <div className="story-zoom">
-            <ZoomOut /><input type="range" min="1" max="4" step="0.01" aria-label="Zoom"
-                value={view.zoom} aria-valuetext={Math.round(view.zoom * 100) + "%"}
-                onChange={e => onChange({ ...view, zoom: Number(e.target.value) })} /><ZoomIn />
-        </div>
-        <p className="story-note">{ratio.join(":")} portrait</p>
-        <button type="button" disabled={!ready} className="story-primary" onClick={onNext}>
-            Next <ArrowRight />
-        </button>
-    </>;
 }
 
 export function DiscardDraft({ kind, uncertain, onKeep, onDiscard }) {

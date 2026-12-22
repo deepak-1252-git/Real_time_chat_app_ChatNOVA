@@ -1,22 +1,21 @@
 import { useDialogBack } from "../../hooks/useMobileBack";
 import { useEffect, useRef, useState } from "react";
 import { Mic } from "lucide-react";
-import { sendAttachment } from "../media/transfer";
 import { startVoiceRecording, voiceTime } from "./voiceRecording";
+import { useMediaAccess } from "../../hooks/useMediaAccess";
+import MediaPermission from "../media/MediaPermission";
 
-function RecorderDialog({ peer, connected, onSent, onClose }) {
+function RecorderDialog({ connected, onQueue, onClose }) {
+    const access = useMediaAccess(false, true);
     const dialog = useRef(null);
     useDialogBack(dialog);
     const capture = useRef(null);
     const stop = useRef(null);
-    const request = useRef(null);
     const preview = useRef("");
-    const sendKey = useRef(null);
     const [phase, setPhase] = useState("ready");
     const [elapsed, setElapsed] = useState(0);
     const [draft, setDraft] = useState(null);
     const [error, setError] = useState("");
-    const sending = phase === "sending";
 
     useEffect(() => {
         const element = dialog.current;
@@ -24,7 +23,6 @@ function RecorderDialog({ peer, connected, onSent, onClose }) {
         return () => {
             element.close();
             capture.current?.abort();
-            request.current?.abort();
             URL.revokeObjectURL(preview.current);
         };
     }, []);
@@ -72,35 +70,26 @@ function RecorderDialog({ peer, connected, onSent, onClose }) {
         } catch (err) { failed(err.message || "Could not start the microphone."); }
     }
 
-    async function send() {
-        if (!draft || request.current) return;
-        const abort = new AbortController();
-        request.current = abort;
-        setPhase("sending"); setError("");
-        sendKey.current ??= Date.now() + "." + crypto.randomUUID();
-        const timeout = setTimeout(() => abort.abort(), 45000);
-        try {
-            const body = await sendAttachment("voice", peer, sendKey.current, draft, abort.signal);
-            if (!abort.signal.aborted) { onSent(body.message); onClose(); }
-        } catch (err) {
-            setError(err.name === "AbortError" ? "Confirmation timed out. Retry this voice note." : err.message);
-            setPhase("preview");
-        } finally { clearTimeout(timeout); request.current = null; }
+    function send() {
+        if (!draft) return;
+        try { onQueue("voice", draft); onClose(); }
+        catch (err) { setError(err.message); }
     }
 
     return <dialog ref={dialog} className="photo-compose voice-compose" aria-labelledby="voice-title"
-        onCancel={event => { event.preventDefault(); if (!sending) onClose(); }}>
+        onCancel={event => { event.preventDefault(); onClose(); }}>
         <h2 id="voice-title">Voice note</h2>
-        {phase === "ready" && <p>Record up to 30 seconds. You can listen before sending.</p>}
+        {phase === "ready" && <MediaPermission access={access} purpose="record a voice note"/>}
+        {phase === "ready" && access.ready && <p>Record up to 30 seconds. You can listen before sending.</p>}
         {phase === "starting" && <p role="status">Opening microphone…</p>}
         {phase === "recording" && <p className="voice-clock">Recording <time>{voiceTime(elapsed)} / 0:30</time></p>}
         {draft && <audio controls src={preview.current} aria-label="Preview voice note" />}
         {error && <p role="alert">{error}</p>}
         <footer>
-            <button type="button" disabled={sending} onClick={onClose}>{draft || phase === "recording" ? "Discard" : "Cancel"}</button>
-            {phase === "ready" && <button type="button" onClick={record}>Start recording</button>}
+            <button type="button" onClick={onClose}>{draft || phase === "recording" ? "Discard" : "Cancel"}</button>
+            {phase === "ready" && access.ready && <button type="button" onClick={record}>Start recording</button>}
             {phase === "recording" && <button type="button" onClick={() => stop.current?.()}>Stop recording</button>}
-            {draft && <button type="button" disabled={!connected || sending} onClick={send}>{sending ? "Sending…" : "Send voice note"}</button>}
+            {draft && <button type="button" disabled={!connected} onClick={send}>Send voice note</button>}
         </footer>
     </dialog>;
 }

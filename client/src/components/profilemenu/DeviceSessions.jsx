@@ -1,29 +1,12 @@
 import { useDialogBack } from "../../hooks/useMobileBack";
 import { useCallback, useEffect, useRef, useState } from "react";
 import { Laptop, Smartphone, X } from "lucide-react";
+import { groupSessions } from "./groupSessions";
 import { authFetch } from "../../auth/webSession";
 import "../../styles/devices.css";
 
 const endpoint = `${import.meta.env.VITE_API_URL || ""}/api/auth/sessions`;
 const dateFormat = new Intl.DateTimeFormat(undefined, { dateStyle: "medium", timeStyle: "medium" });
-
-function DeviceRow({ session, current = false, children }) {
-    const Icon = ["Android", "iOS"].includes(session.platform) ? Smartphone : Laptop;
-    const name = session.browser ? `${session.browser} on ${session.platform}` : session.platform;
-    return (
-        <li className="device-row">
-            <div className="device-info">
-                <span className="device-icon"><Icon size={21} aria-hidden="true" /></span>
-                <div>
-                    <strong>{name === "Unknown" ? "Unidentified device" : name}</strong>
-                    <p>Signed in <time dateTime={session.signedInAt}>{dateFormat.format(new Date(session.signedInAt))}</time></p>
-                </div>
-                {current && <span className="device-current">This session</span>}
-            </div>
-            {children}
-        </li>
-    );
-}
 
 export default function DeviceSessions({ onClose, inline = false }) {
     const root = useRef(null);
@@ -93,37 +76,53 @@ export default function DeviceSessions({ onClose, inline = false }) {
                 const data = await res.json();
                 throw new Error(data.message || "Could not confirm sign-out.");
             }
-            setDevices(previous => previous.filter(item => item.id !== target));
+            setDevices(previous => target === "others" ? [] : previous.filter(item => item.id !== target));
+            if (target === "others") setCursor(null);
             setConfirmId(null);
-            setNotice("Session signed out.");
+            setNotice(target === "others" ? "Other devices signed out." : "Session signed out.");
             listHeading.current?.focus();
         } catch (err) {
             setError(err.message || "Could not confirm sign-out. Try again.");
         } finally { setRemoving(false); }
     }
 
+    function action(id, label) {
+        return confirmId === id ? <div className="device-confirm">
+            <p>{id === "others" ? "Sign out everywhere except this session?" : "Sign out this session?"}</p>
+            <div>
+                <button type="button" ref={cancelButton} onClick={cancel} disabled={removing}>Cancel</button>
+                <button type="button" className="device-commit" onClick={revoke} disabled={removing}>
+                    {removing ? "Signing out…" : "Confirm sign-out"}
+                </button>
+            </div>
+        </div> : <button type="button" data-device-id={id} disabled={loading || removing || Boolean(confirmId)}
+            onClick={() => { setConfirmId(id); setError(""); setNotice(""); }}>{label}</button>;
+    }
+
     const content = <>
-        <p className="devices-intro">Each sign-in appears separately, even on the same device.</p>
         {current && <>
-            <ul className="device-list"><DeviceRow session={current} current /></ul>
-            <h3 ref={listHeading} tabIndex={-1}>Other sessions</h3>
-            {devices.length === 0 && !cursor && <p className="devices-muted">You’re signed in only here.</p>}
-            <ul className="device-list">
-                {devices.map(session => (
-                    <DeviceRow session={session} key={session.id}>
-                        <button type="button" className="device-action" data-device-id={session.id}
-                            hidden={confirmId === session.id} disabled={loading || removing}
-                            onClick={() => { setConfirmId(session.id); setError(""); setNotice(""); }}>Sign out</button>
-                        {confirmId === session.id && <div className="device-confirm">
-                            <p>Sign out this session? Its open chats will disconnect.</p>
-                            <div><button type="button" ref={cancelButton} disabled={removing} onClick={cancel}>Cancel</button>
-                            <button type="button" className="device-commit" disabled={removing} onClick={revoke}>
-                                {removing ? "Signing out…" : "Confirm sign-out"}
-                            </button></div>
-                        </div>}
-                    </DeviceRow>
-                ))}
+            <ul ref={listHeading} tabIndex={-1} className="device-list">
+                {groupSessions(current, devices).map(({ name, sessions }) => {
+                    const Icon = ["Android", "iOS"].includes(sessions[0].platform) ? Smartphone : Laptop;
+                    return <li key={name}>
+                        <details>
+                            <summary>
+                                <Icon size={17}/>
+                                <strong>{name}</strong>
+                                {sessions.length > 1 && <small aria-label={sessions.length + " sessions"}>×{sessions.length}</small>}
+                                {sessions[0].id === current.id && <small>This device</small>}
+                            </summary>
+                            {sessions.map(row => <div className="session-line" key={row.id}>
+                                <time dateTime={row.signedInAt}>{dateFormat.format(new Date(row.signedInAt))}</time>
+                                {row.id === current.id ? <strong>Current</strong> : action(row.id, "Sign out")}
+                            </div>)}
+                        </details>
+                    </li>;
+                })}
             </ul>
+            <p className="devices-muted">Sessions with the same app and platform are grouped. Tap to see sign-in times.</p>
+            {devices.length || cursor ? action("others", "Sign out other devices") :
+                <p className="devices-muted">You’re signed in only here.</p>}
         </>}
         {loading && <p role="status" className="devices-muted">Loading devices…</p>}
         {error && <p role="alert" className="device-error">{error}</p>}

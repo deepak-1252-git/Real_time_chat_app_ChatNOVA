@@ -51,9 +51,22 @@ export function revokeSocial() {
 export function removeContent(kind, id) {
     const story = kind === "story";
     cache.removeQueries({ queryKey: ["media", kind, id] });
+    // Preserve the loaded grid and its scroll position after a confirmed
+    // removal. A page reset would collapse all rows and scroll back to the top.
+    if (!story && id) {
+        const grids = { predicate: ({ queryKey: [area, , mode], state }) =>
+            area === "posts" && mode === "scroll" && !!state.data?.pages };
+        cache.cancelQueries(grids);
+        cache.setQueriesData(grids, data => ({
+            ...data, pages: data.pages.map(page => ({
+                ...page, items: page.items.filter(item => item._id !== id)
+            }))
+        }));
+        cache.invalidateQueries(grids);
+    }
     const affected = { predicate: ({ queryKey: [area, key], state: { data } }) =>
         story ? area === "stories" :
-            (postLists.has(area) && (!data || data.items?.some(row => row._id === id))) ||
+            (postLists.has(area) && (!data || (data.pages || [data]).some(page => page.items?.some(row => row._id === id)))) ||
             (["post", "comments"].includes(area) && key === id) || area === "activity" };
     discard(affected);
 }
@@ -61,8 +74,11 @@ export function removeContent(kind, id) {
 export function updatePost(id, changes) {
     cache.setQueriesData({ predicate: q => postLists.has(q.queryKey[0]) || q.queryKey[0] === "post" }, data => {
         if (data?.post?._id === id) return { ...data, etag: null, post: { ...data.post, ...changes } };
-        if (!data?.items?.some(item => item._id === id)) return data;
-        return { ...data, etag: null, items: data.items.map(item => item._id === id ? { ...item, ...changes } : item) };
+        function patch(page) {
+            if (!page?.items?.some(item => item._id === id)) return page;
+            return { ...page, etag: null, items: page.items.map(item => item._id === id ? { ...item, ...changes } : item) };
+        }
+        return data?.pages ? { ...data, pages: data.pages.map(patch) } : patch(data);
     });
 }
 

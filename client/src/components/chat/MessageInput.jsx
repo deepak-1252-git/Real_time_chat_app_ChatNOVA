@@ -1,3 +1,5 @@
+import { android } from "../../android/bridge";
+import { useTheme } from "../../theme";
 import Modal from "../media/Modal";
 import { usePhone } from "../../hooks/useMobileBack";
 import { useRef, useEffect, useState } from "react";
@@ -10,12 +12,13 @@ const EmojiPicker = lazy(() => import("emoji-picker-react"));
 function MessageInput({
     message, connected,
     setMessage,
-    onSend, onMediaSent,
+    onSend, onQueue,
     recipientId,
     onTyping,
     onStopTyping
 }) {
     const phone = usePhone();
+    const theme = useTheme();
     const typingTimeoutRef = useRef(null);
     const callbacksRef = useRef({});
     const inputRef = useRef(null);
@@ -137,16 +140,16 @@ function MessageInput({
 
     const picker = <Suspense fallback={<span role="status">Loading emoji…</span>}>
         <EmojiPicker onEmojiClick={handleEmojiClick} height={phone ? "min(380px, 72dvh)" : 350}
-            theme={document.body.dataset.chatnovaTheme} width="100%" searchPlaceHolder="Search emoji..." autoFocusSearch={!phone}
+            theme={theme} width="100%" searchPlaceHolder="Search emoji..." autoFocusSearch={!phone}
             previewConfig={{ showPreview: false }} />
     </Suspense>;
 
     return (
         <div className="message-input-area">
 
-            <PhotoComposer peer={recipientId} connected={connected} onSent={onMediaSent} />
-            <VoiceComposer peer={recipientId} connected={connected} onSent={onMediaSent} />
-            <div className="emoji-picker-wrapper" ref={emojiPickerRef}>
+            <PhotoComposer connected={connected} onQueue={onQueue} />
+            <VoiceComposer connected={connected} onQueue={onQueue} />
+            {!android && <div className="emoji-picker-wrapper" ref={emojiPickerRef}>
 
                 <button
                     type="button"
@@ -167,7 +170,7 @@ function MessageInput({
                     </Modal>
                     : <div className="emoji-picker-popup">{picker}</div>)}
 
-            </div>
+            </div>}
 
             <input
                 ref={inputRef}

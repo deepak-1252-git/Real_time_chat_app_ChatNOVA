@@ -53,19 +53,20 @@ export default function useSendOutbox(owner, onSaved, history) {
 
     useEffect(() => {
         active.current = true;
+        const pending = attempts.current;
         const resume = () => { for (const item of [...queue.current]) attempt(item.clientMessageId); };
         const disconnect = () => {
-            attempts.current.clear();
+            pending.clear();
             commit(queue.current.map(item => item.state === "sending" ? { ...item, state: "waiting", detail: "Waiting for connection." } : item));
         };
-        const forget = () => { active.current = false; attempts.current.clear(); commit([]); };
+        const forget = () => { active.current = false; pending.clear(); commit([]); };
         socket.on("connect", resume);
         socket.on("disconnect", disconnect);
         window.addEventListener("chatnova:signed-out", forget);
         if (socket.connected) resume();
         return () => {
             active.current = false;
-            attempts.current.clear();
+            pending.clear();
             socket.off("connect", resume); socket.off("disconnect", disconnect);
             window.removeEventListener("chatnova:signed-out", forget);
         };

@@ -26,7 +26,7 @@ async function request(path, { key, body, signal } = {}) {
     return data;
 }
 
-export default function Review({ embedded = false, onBack } = {}) {
+export default function Review({ embedded = false, inline = false, onBack } = {}) {
     const [phase, setPhase] = useState("checking");
     const [attempt, setAttempt] = useState(0);
     const [code, setCode] = useState("");
@@ -161,9 +161,10 @@ export default function Review({ embedded = false, onBack } = {}) {
         locked: "Verify your identity", ready: "Ready to review", empty: "Queue is clear",
         claimed: "Assigned report", open: "Review evidence", recorded: "Decision recorded"
     };
-    return <main className={`review-page ${embedded ? "review-embedded" : ""}`} aria-label="Report review">
+    const Root = inline ? "section" : "main";
+    return <Root className={`review-page ${embedded ? "review-embedded" : ""}`} aria-label="Report review">
         {embedded && <header className="review-bar">
-            <button type="button" aria-label="Back from report review" onClick={onBack}><ArrowLeft size={20} /></button>
+            {!inline && <button type="button" aria-label="Back from report review" onClick={onBack}><ArrowLeft size={20} /></button>}
             <strong>Report review</strong>
             {grant.current && <button type="button" className="review-lock-btn" onClick={() => lock()}><LockKeyhole size={16} /> Lock review</button>}
         </header>}
@@ -234,5 +235,5 @@ export default function Review({ embedded = false, onBack } = {}) {
                 {busy && <p className="review-time" role="status">Working…</p>}
             </section>
         </div>
-    </main>;
+    </Root>;
 }

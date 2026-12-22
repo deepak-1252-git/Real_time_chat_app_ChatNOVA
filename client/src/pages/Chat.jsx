@@ -1,8 +1,12 @@
-import { hasMobileLayer } from "../hooks/useMobileBack";
+import { android } from "../android/bridge";
+import { hasMobileLayer, usePhone } from "../hooks/useMobileBack";
+import { useTabSwipe } from "../hooks/useTabSwipe";
+import { normalize } from "../components/sidebar/inboxModel";
 import { useVisualViewport } from "../hooks/useVisualViewport";
 import { useLocation, useNavigate, useSearchParams } from "react-router-dom";
 import SignOutDialog from "../components/profilemenu/SignOutDialog";
 import { useGroupInbox } from "../components/groups/useGroupInbox";
+import { useAttachmentQueue } from "../hooks/useAttachmentQueue";
 import useSendOutbox from "../hooks/useSendOutbox";
 import { authFetch } from "../auth/webSession";
 import socket from "../socket";
@@ -27,6 +31,7 @@ import CallDeviceCheck from "../components/calls/CallDeviceCheck";
 import CallingOverlay from "../components/calls/CallingOverlay";
 import IncomingCallOverlay from "../components/calls/IncomingCallOverlay";
 import ConnectedCallOverlay from "../components/calls/ConnectedCallOverlay";
+import CallAudio from "../components/calls/CallAudio";
 import VideoCall from "../components/calls/VideoCall";
 
 import "../styles/chat.css";
@@ -50,11 +55,10 @@ const CameraDialog = lazy(() => import("../components/media/CameraDialog"));
 const CommunityFeed = lazy(() => import("../components/social/CommunityFeed"));
 const ActivityInbox = lazy(() => import("../components/activity/ActivityInbox"));
 const SettingsView = lazy(() => import("../components/profilemenu/SettingsView"));
-const MyReports = lazy(() => import("../components/safety/MyReports"));
-const Review = lazy(() => import("./Review"));
 
 function Chat() {
     useVisualViewport();
+    const phone = usePhone();
     const [selectedUser, setSelectedUser] = useState(null);
     const [viewParams, setViewParams] = useSearchParams();
     const location = useLocation();
@@ -85,7 +89,33 @@ function Chat() {
         setPanel(null);
         requestAnimationFrame(() => trigger.current?.focus({ preventScroll: true }));
     }
+    const [storyMode, setStoryMode] = useState(false);
+    useEffect(() => {
+        if (viewParams.get("camera") !== "story") return;
+        setStoryMode(true);
+        setPanel("camera");
+        const next = new URLSearchParams(viewParams);
+        next.delete("camera");
+        setViewParams(next, { replace: true });
+    }, [viewParams, setViewParams]);
     function open(name, button) {
+        if (name === "camera") setStoryMode(false);
+        // Keep one history entry above Chats, even after many sideways swipes.
+        if (phone && showTabs && !panel && !hasMobileLayer() && ["inbox", "feed", "activity", "profile"].includes(name)) {
+            if (name === "inbox") setActiveTab("meet");
+            if (currentTab === name) return;
+            const fromChats = currentTab === "inbox" || Boolean(location.state?.fromChats);
+            if (name === "inbox") {
+                if (fromChats) navigate(-1);
+                else setView("inbox");
+            } else {
+                setViewParams({ view: name }, {
+                    replace: currentTab !== "inbox",
+                    state: { fromChats, fromApp: fromChats || Boolean(location.state?.fromApp) }
+                });
+            }
+            return;
+        }
         if (name === "groups") setManageId(null);
         if (["profile", "activity", "settings", "reports", "review"].includes(name)) {
             setPanel(null);
@@ -112,7 +142,6 @@ function Chat() {
     function selectGroup(id) {
         setPanel(null);
         setActiveTab("meet");
-        setInboxQuery("");
         if (groupId !== id) setViewParams({ group: id }, {
             replace: hasMobileLayer() || Boolean(groupId || selectedUser),
             state: { fromInbox: groupId || selectedUser ? Boolean(location.state?.fromInbox) : view === "inbox" && !hasSubView && !selectedUser }
@@ -124,18 +153,25 @@ function Chat() {
         setActiveTab("meet");
         requestAnimationFrame(() => {
             const row = Array.from(document.querySelectorAll("[data-group]")).find(el => el.dataset.group === groupId);
-            (row || document.querySelector(".inbox-groups"))?.focus({ preventScroll: true });
+            (row || document.querySelector(".inbox-options"))?.focus({ preventScroll: true });
         });
     }
     function findPeople() {
         setView("inbox");
-        setActiveTab("discover");
-        requestAnimationFrame(() => document.querySelector('input[aria-label="Find people"]')?.focus());
+        setActiveTab("meet");
+        setDiscoverQuery("");
+        requestAnimationFrame(() => document.querySelector(".people-search input")?.focus());
     }
-    const [activeTab, setActiveTab] = useState(location.state?.peopleSearch != null ? "discover" : "meet");
+    const [activeTab, setActiveTab] = useState("meet");
+    useEffect(() => {
+        if (location.state?.requests) {
+            setActiveTab("requests");
+            setDiscoverQuery("");
+            setPanel(null);
+        }
+    }, [location.key, location.state]);
     const [actionError, setActionError] = useState("");
     const [drafts, setDrafts] = useState({});
-    const [inboxQuery, setInboxQuery] = useState("");
     const activePeer = useRef(null);
     const { lastMessages, unreadCounts, inboxReady, summaryError, retryInbox } = useInbox(activePeer);
     const { messages, historyState, retryHistory, pagination } = useThreadHistory(selectedUser, peer => {
@@ -150,6 +186,7 @@ function Chat() {
     const message = drafts[selectedUser] || "";
     const setMessage = text => setDrafts(previous => ({ ...previous, [selectedUser]: text }));
     const forgetPeer = id => {
+        uploads.forget(String(id));
         outbox.forgetPeer(String(id));
         const omit = current => {
             const next = { ...current };
@@ -171,28 +208,26 @@ function Chat() {
         setupRef.current = null;
         setSetup(null);
     }, []);
-    const remoteAudioRef = useRef(null);
-    const localVideoRef = useRef(null);
-    const remoteVideoRef = useRef(null);
+    const [remoteStreams, setRemoteStreams] = useState(null);
 
     // ---------------------------------------------------------
 
     useEffect(() => {
-        const onTone = ({ kind, actor, tone }) => {
+        const onTone = ({ kind, actor, tone, group }) => {
+            if (android && document.hidden) return;
+            if (group && !document.hidden && new URLSearchParams(window.location.search).get("group") === group) return;
             if (kind === "message" && actor === String(activePeer.current) && !document.hidden) return;
-            playNotificationSound(tone);
+            playNotificationSound(tone, user?.preferences?.notificationVolume);
         };
         socket.on("notificationTone", onTone);
         return () => socket.off("notificationTone", onTone);
-    }, []);
+    }, [user?.preferences?.notificationVolume]);
 
     useEffect(() => {
-        const savedTheme = localStorage.getItem("chatnova_theme") || "light";
-        document.body.setAttribute("data-chatnova-theme", savedTheme);
-    }, []);
-
-    useEffect(() => {
-        const update = () => setConnected(socket.connected);
+        const update = () => {
+            setConnected(socket.connected);
+            if (!socket.connected) setTypingUsers({});
+        };
         socket.on("connect", update);
         socket.on("disconnect", update);
         update();
@@ -203,23 +238,30 @@ function Chat() {
     //      useChatsocket
     // -----------------------------------------------------
     const handleMessageSent = useCallback(saved => recordMessage(saved, false), []);
+    const uploads = useAttachmentQueue(user?.id);
     const outbox = useSendOutbox(user?.id, handleMessageSent, messages);
     const [sendError, setSendError] = useState("");
     useEffect(() => setSendError(""), [selectedUser, message]);
 
-    const handleTyping = useCallback(({ senderId }) => {
-        setTypingUsers((prev) => ({
-            ...prev,
-            [String(senderId)]: true
-        }));
+    // A suspended sender can miss the stop-typing event.
+    const typingTimers = useRef(new Map());
+    useEffect(() => {
+        const timers = typingTimers.current;
+        return () => {
+            timers.forEach(clearTimeout);
+            timers.clear();
+        };
     }, []);
-
     const handleStopTyping = useCallback(({ senderId }) => {
-        setTypingUsers((prev) => ({
-            ...prev,
-            [String(senderId)]: false
-        }));
+        clearTimeout(typingTimers.current.get(senderId));
+        typingTimers.current.delete(senderId);
+        setTypingUsers(prev => ({ ...prev, [senderId]: false }));
     }, []);
+    const handleTyping = useCallback(({ senderId }) => {
+        clearTimeout(typingTimers.current.get(senderId));
+        typingTimers.current.set(senderId, setTimeout(() => handleStopTyping({ senderId }), 5000));
+        setTypingUsers(prev => ({ ...prev, [senderId]: true }));
+    }, [handleStopTyping]);
 
     const handlePresenceUpdated = useCallback((presence) => {
         if (!presence?.userId) return;
@@ -257,56 +299,16 @@ function Chat() {
         
     const [callNotice, setCallNotice] = useState("");
 
-    const handleRemoteStream = useCallback((remoteStream) => {
-
-        remoteStreamRef.current = remoteStream;
-
-        if (remoteAudioRef.current) {
-            remoteAudioRef.current.srcObject = remoteStream;
-
-            console.log(
-                "✅ Remote audio attached to audio element"
-            );
-        }
-
-        if (remoteVideoRef.current) {
-            remoteVideoRef.current.srcObject = remoteStream;
-
-            console.log(
-                "✅ Remote video attached to video element"
-            );
-        }
-
-        console.log(
-            "✅ Remote stream received in Chat.jsx"
-        );
-
-    }, []);
-
     const handleMediaCleanup = useCallback(() => {
         sendSocketEndCall();
         dismissSetup();
-        if (remoteAudioRef.current) {
-            remoteAudioRef.current.srcObject = null;
-        }
-
-        if (localVideoRef.current) {
-            localVideoRef.current.srcObject = null;
-        }
-
-        if (remoteVideoRef.current) {
-            remoteVideoRef.current.srcObject = null;
-        }
-
-        console.log("🧹 Media elements cleaned");
+        setRemoteStreams(null);
     }, [dismissSetup, sendSocketEndCall]);
 
     const {
         callPeer, peerConnectionRef,
         localStreamRef,
-        remoteStreamRef,
         remoteOfferRef,
-        pendingIceCandidatesRef,
 
         callType,
         setCallType,
@@ -337,11 +339,11 @@ function Chat() {
         sendIceCandidate,
         sendIceRestartOffer,
         sendIceRestartAnswer,
-        onRemoteStream: handleRemoteStream,
+        onRemoteStream: setRemoteStreams,
         onCallCleanup: handleMediaCleanup
     });
 
-    const handleConnectionRemoved = useCallback((payload) => {
+    const handleConnectionRemoved = payload => {
         forgetPeer(payload?.userId);
         if (setupRef.current?.peer === payload?.userId) dismissSetup();
         if ([caller, callPeer.current].some(id => id && String(id) === String(payload?.userId))) cleanupCall();
@@ -350,27 +352,34 @@ function Chat() {
             setActiveChat(null);
             setSelectedUser(null);
         }
-    }, [caller, callPeer, cleanupCall]);
+    };
     const { connections, incoming, outgoing, refresh: refreshConnections, pendingCount, loading: connectionsLoading, error: connectionsError, request: sendConnectionRequest, accept: acceptConnection, reject: rejectConnection, remove: removeConnection } = useConnections({
         onConnectionRemoved: handleConnectionRemoved
     });
-    const { users: discoverUsers, loading: discoverLoading, hasMore: discoverHasMore, error: discoverError, loadMore: loadMoreDiscover, refresh: refreshDiscover, revoke: revokeDiscover } = useDiscoverUsers(discoverQuery, activeTab === "discover");
+    const looking = activeTab === "meet" && view === "inbox" && Boolean(normalize(discoverQuery));
+    const directory = useDiscoverUsers(discoverQuery, looking);
+    const { refresh: refreshDiscover, revoke: revokeDiscover } = directory;
     useEffect(() => {
-        if (activeTab === "discover") refreshDiscover();
-    }, [activeTab, connections, incoming, outgoing, refreshDiscover]);
-    useEffect(() => {
-        if (activeTab !== "discover") return;
+        if (!looking) return;
         const refresh = () => { if (!document.hidden) refreshDiscover(); };
+        socket.on("connectionRequestChanged", refresh);
+        socket.on("connectionRequestReceived", refresh);
+        socket.on("connectionAccepted", refresh);
+        socket.on("connectionRemoved", revokeDiscover);
         socket.on("safetyChanged", revokeDiscover);
         socket.on("directoryChanged", revokeDiscover);
         socket.on("connect", refresh);
         document.addEventListener("visibilitychange", refresh);
         return () => {
+            socket.off("connectionRequestChanged", refresh);
+            socket.off("connectionRequestReceived", refresh);
+            socket.off("connectionAccepted", refresh);
+            socket.off("connectionRemoved", revokeDiscover);
             socket.off("safetyChanged", revokeDiscover);
             socket.off("directoryChanged", revokeDiscover); socket.off("connect", refresh);
             document.removeEventListener("visibilitychange", refresh);
         };
-    }, [activeTab, refreshDiscover, revokeDiscover]);
+    }, [looking, refreshDiscover, revokeDiscover]);
 
     // --------------------------------------------------------------------
     // 
@@ -402,7 +411,7 @@ function Chat() {
             onIceRestartAnswer: handleIceRestartAnswer,
         });
     }, [
-        setCallHandlers,
+        setCallHandlers, remoteOfferRef, peerConnectionRef, dismissSetup, setCaller, setCallType, setCallStatus,
         handleCallAnswered,
         handleRemoteIceCandidate,
         handleCallEnded,
@@ -535,25 +544,6 @@ function Chat() {
         }
     }
 
-    useEffect(() => {
-
-        const localStream = localStreamRef.current;
-
-        if (localStream && localVideoRef.current) {
-            localVideoRef.current.srcObject = localStream;
-            console.log("✅ Local video attached to video element");
-        }
-
-        const remoteStream = remoteStreamRef.current;
-
-        if (remoteStream && remoteVideoRef.current) {
-            remoteVideoRef.current.srcObject = remoteStream;
-
-            console.log("✅ Remote video attached to video element");
-        }
-
-    }, [callStatus, callType]);
-
     const toggleCamera = () => {
 
         const stream = localStreamRef.current;
@@ -637,17 +627,24 @@ function Chat() {
     };
 
     const enrichedConnections = connections.map(enrichWithPresence).sort(sortByPresence);
-    const onlineConnections = enrichedConnections.filter((item) => item.status === "online");
-    const enrichedDiscoverUsers = discoverUsers;
     const enrichedIncoming = incoming.map(enrichWithPresence).sort(sortByPresence);
     const enrichedOutgoing = outgoing.map(enrichWithPresence).sort(sortByPresence);
 
-    const sidebarUsers = activeTab === "online" ? onlineConnections
-        : activeTab === "meet" ? enrichedConnections.filter(person => person.username.toLowerCase().includes(inboxQuery.trim().toLowerCase()))
-            .sort((a, b) => (Date.parse(lastMessages[b.userId]?.createdAt) || 0) - (Date.parse(lastMessages[a.userId]?.createdAt) || 0) ||
-                a.username.localeCompare(b.username))
-            : activeTab === "discover" ? enrichedDiscoverUsers
-                : { incoming: enrichedIncoming, outgoing: enrichedOutgoing };
+    async function refreshList() {
+        setActionError("");
+        await Promise.all([refreshConnections(), retryInbox(), groupInbox.retry(), looking && refreshDiscover()]);
+    }
+    async function markAllRead() {
+        try {
+            const response = await authFetch((import.meta.env.VITE_API_URL || "") + "/api/messages/read-all", {
+                method: "PUT", signal: AbortSignal.timeout(20000)
+            });
+            if (!response.ok) throw new Error("Could not mark conversations as read.");
+        } finally {
+            // Refetch even on partial failure. A new message can arrive during the write.
+            await Promise.all([retryInbox(), groupInbox.retry()]);
+        }
+    }
 
     const handleConnectionAction = async (action, item, fromProfile = false) => {
         setActionError("");
@@ -673,7 +670,7 @@ function Chat() {
             return;
         }
         if (profileId === id) return;
-        const state = { fromApp: true, ...(activeTab === "discover" && { peopleSearch: discoverQuery }) };
+        const state = { fromApp: true, ...(looking && { peopleSearch: discoverQuery }) };
         setViewParams({ user: id }, { replace: hasMobileLayer(), state });
     }
     function backFromProfile() {
@@ -732,46 +729,47 @@ function Chat() {
 
     const detail = Boolean(canOpen || groupId || hasSubView);
     const showTabs = !detail || isOwnProfile || isActivityView;
+    const currentTab = isOwnProfile ? "profile" : isActivityView ? "activity" : view;
+    const frame = useTabSwipe(showTabs && !panel && !setup && callStatus === "idle" ? currentTab : null, open);
     return (
-        <div className={`chat-page ${detail ? "mobile-chat-open" : "mobile-sidebar-open"}`}
+        <div ref={frame} className={`chat-page ${detail ? "mobile-chat-open" : "mobile-sidebar-open"}`}
             data-tabs={showTabs}>
-            <ProfileMenu user={user} onOpen={open} active={panel || (isOwnProfile ? "profile" : isActivityView ? "activity" : (isSettingsView || isReportsView) ? "settings" : isReviewView ? "review" : view)} connected={connected}
+            <ProfileMenu user={user} onOpen={open} active={panel || (isOwnProfile ? "profile" : isActivityView ? "activity" : (isSettingsView || isReportsView || isReviewView) ? "settings" : view)} connected={connected}
                 unread={groupInbox.total + Object.values(unreadCounts).reduce((total, count) => total + count, 0)}
                 activityUnread={activityUnread} />
             <Suspense fallback={<p className="call-result" role="status">Opening…</p>}>
-                {panel === "camera" && <CameraDialog contacts={enrichedConnections} loading={connectionsLoading}
+                {panel === "camera" && <CameraDialog storyMode={storyMode} groups={groupInbox}
+                    onGroup={(thread, blob) => {
+                        uploads.enqueue({ thread, kind: "photo", blob });
+                        selectGroup(thread.id);
+                    }} contacts={enrichedConnections} loading={connectionsLoading}
                     error={connectionsError} onRetry={refreshConnections} connected={connected} onClose={closePanel}
-                    onSent={message => {
-                        handleMessageSent(message);
+                    onQueue={(peer, blob) => {
+                        uploads.enqueue({ peer, kind: "photo", blob });
                         setPanel(null);
                         setActiveTab("meet");
-                        setInboxQuery("");
-                        selectUser(message.receiverId);
+                        setDiscoverQuery("");
+                        selectUser(peer);
                     }}/>}
-                {panel === "groups" && <GroupManager target={manageId} onSelect={selectGroup} contacts={enrichedConnections} onClose={closePanel}/>}
+                {panel === "groups" && <GroupManager target={manageId} onSelect={selectGroup} contacts={enrichedConnections}
+                    loading={connectionsLoading} error={connectionsError} onRetry={refreshConnections}
+                    onRemoved={() => { closePanel(); if (groupId === manageId) setView("inbox"); }}
+                    onClose={closePanel}/>}
             </Suspense>
             {panel === "logout" && <SignOutDialog onClose={closePanel}/>}
             {view === "feed" ? <Suspense fallback={<p role="status">Loading feed…</p>}>
-                <CommunityFeed viewer={user.id} onFind={findPeople} onProfile={openProfile}/>
+                <CommunityFeed viewer={user.id} onCamera={() => { setStoryMode(true); setPanel("camera"); }} onFind={findPeople} onProfile={openProfile}/>
             </Suspense> : <>
             <Sidebar groups={{ inbox: groupInbox, current: groupId, select: selectGroup, manage: manageGroup }}
-                onOpen={open} user={user} activeTab={activeTab}
-                setActiveTab={(tab) => { setActiveTab(tab); setActionError(""); }}
-                users={sidebarUsers}
-                selectedUser={selectedUser}
-                onSelectUser={selectUser} onProfile={openProfile} profileId={profileId}
-                hasMore={discoverHasMore} onRetrySearch={refreshDiscover}
-                searchText={discoverQuery}
-                setSearchText={setDiscoverQuery}
-                lastMessages={lastMessages}
-                unreadCounts={unreadCounts}
-                typingUsers={typingUsers}
-                onAction={handleConnectionAction}
-                onScrollEnd={() => { if (activeTab === "discover" && discoverHasMore) loadMoreDiscover(); }}
-                loading={activeTab === "discover" ? discoverLoading : connectionsLoading}
-                error={actionError || (activeTab === "discover" ? discoverError : connectionsError) || (activeTab === "meet" ? summaryError : "")}
-                pendingSends={outbox.items} drafts={drafts} inboxQuery={inboxQuery} setInboxQuery={setInboxQuery}
-                onRetry={() => { refreshConnections(); retryInbox(); }}
+                onOpen={open} activeTab={activeTab}
+                setActiveTab={tab => { setActiveTab(tab); setActionError(""); }}
+                users={enrichedConnections} incoming={enrichedIncoming} outgoing={enrichedOutgoing}
+                selectedUser={selectedUser} onSelectUser={selectUser} onProfile={openProfile} profileId={profileId}
+                directory={directory} searchText={discoverQuery} setSearchText={setDiscoverQuery}
+                lastMessages={lastMessages} unreadCounts={unreadCounts} typingUsers={typingUsers}
+                onAction={handleConnectionAction} loading={connectionsLoading}
+                error={actionError || connectionsError || (activeTab !== "requests" ? summaryError : "")}
+                pendingSends={outbox.items} drafts={drafts} onRetry={refreshList} onMarkAll={markAllRead}
                 pendingCount={pendingCount}
             />
 
@@ -782,14 +780,11 @@ function Chat() {
                     onBlocked={() => { setView("inbox"); revokeDiscover(); }}/>
             </Suspense> : isActivityView ? <Suspense fallback={<main className="activity-view" role="status">Opening activity…</main>}>
                 <ActivityInbox onBack={backFromProfile} onProfile={openProfile} onGroup={selectGroup} onOpen={open}/>
-            </Suspense> : isSettingsView ? <Suspense fallback={<main className="settings-view" role="status">Opening settings…</main>}>
-                <SettingsView onBack={backFromProfile} onOpen={open} canReview={user.canReviewMessages}/>
-            </Suspense> : isReportsView ? <Suspense fallback={<main className="my-reports-view" role="status">Opening reports…</main>}>
-                <MyReports onBack={backFromProfile}/>
-            </Suspense> : isReviewView ? <Suspense fallback={<main className="review-page review-embedded" role="status">Opening review…</main>}>
-                <Review embedded onBack={backFromProfile}/>
+            </Suspense> : (isSettingsView || isReportsView || isReviewView) ? <Suspense fallback={<main className="settings-view" role="status">Opening settings…</main>}>
+                <SettingsView key={viewParams.get("view")} onBack={backFromProfile} onOpen={open}
+                    initial={isReportsView ? "reports" : isReviewView ? "review" : ""} canReview={user.canReviewMessages}/>
             </Suspense> : groupId ? <Suspense fallback={<main className="group-thread" role="status">Opening group…</main>}>
-                <GroupPane key={groupId} id={groupId} onBack={backFromGroup} onManage={manageGroup} covered={Boolean(panel)}
+                <GroupPane uploads={uploads} key={groupId} id={groupId} onBack={backFromGroup} onManage={manageGroup} covered={Boolean(panel)}
                     connected={connected} />
             </Suspense> : <ChatWindow key={selectedUser || "empty"} onProfile={() => openProfile(selectedUser)}
                 emptyActions={{ contact: enrichedConnections[0], onChat: selectUser, onFind: findPeople, onOpen: open }}
@@ -805,7 +800,7 @@ function Chat() {
                 message={message}
                 setMessage={setMessage}
                 onSend={sendMessage}
-                onMediaSent={handleMessageSent}
+                uploads={uploads}
                 currentUserId={user.id}
                 isOnline={selectedUserIsOnline}
                 lastSeen={selectedUserData?.lastSeen || null}
@@ -863,8 +858,9 @@ function Chat() {
                 callType === "video" &&
                 (
                     <VideoCall
-                        localVideoRef={localVideoRef}
-                        remoteVideoRef={remoteVideoRef}
+                        localStream={localStreamRef.current}
+                        remoteStream={remoteStreams?.video}
+                        picture={caller ? callerUserPicture : selectedUserPicture}
                         remoteUserName={caller ? callerUsername : selectedUsername}
                         isMuted={isMuted}
                         isCameraOff={isCameraOff}
@@ -874,10 +870,7 @@ function Chat() {
                     />
                 )
             }
-            <audio
-                ref={remoteAudioRef}
-                autoPlay
-            />
+            {callStatus === "connected" && <CallAudio stream={remoteStreams?.audio}/>}
         </div >
     );
 }

@@ -1,11 +1,16 @@
 import { useEffect, useLayoutEffect, useRef, useState } from "react";
-import { ArrowDown, ArrowLeft, Clock3, Flag, Send, Settings2, UsersRound } from "lucide-react";
+import { ArrowDown, ArrowLeft, Clock3, Info, Send, UsersRound } from "lucide-react";
 import { syncGroupInbox, syncGroupMessages } from "../../cache/groups";
 import { groupRequest } from "./groupRequest";
-import MessageReportDialog from "../safety/MessageReportDialog";
+import MessageBubble from "../chat/MessageBubble";
+import { PhotoComposer } from "../chat/ChatPhoto";
+import { VoiceComposer } from "../chat/VoiceComposer";
+import { useMessageActions } from "../chat/useMessageActions";
+import { withUploads } from "../chat/messageActions";
+import { useGroupMembers, useGroupTyping } from "./useGroupMembers";
 import { usePrivateRead } from "../social/usePrivateRead";
 
-const clock = new Intl.DateTimeFormat(undefined, { hour: "numeric", minute: "2-digit" });
+
 
 function useGroupRead(thread, messageId, connected) {
     const [visible, setVisible] = useState(!document.hidden);
@@ -42,7 +47,7 @@ function useGroupRead(thread, messageId, connected) {
     return failed && failed === messageId ? () => { setFailed(null); setRetry(n => n + 1); } : null;
 }
 
-export default function GroupThread({ thread, onBack, onManage, covered, connected, draft, onDraft }) {
+export default function GroupThread({ thread, onBack, onManage, covered, connected, draft, onDraft, uploads }) {
     const [trail, setTrail] = useState([""]);
     const before = trail.at(-1);
     const url = "/" + thread.id + "/messages";
@@ -62,14 +67,21 @@ export default function GroupThread({ thread, onBack, onManage, covered, connect
     const [revoked, setRevoked] = useState(false);
     const [sending, setSending] = useState(false);
     const [sendError, setSendError] = useState("");
-    const [reportId, setReportId] = useState(null);
-    const trigger = useRef(null);
-    const reportMessage = !revoked && page?.messages.find(m => m.id === reportId && !m.mine);
+    const { members } = useGroupMembers(thread.id, thread.membership);
+    const typing = useGroupTyping(thread, members);
+    const rows = revoked ? [] : page?.messages || [];
+    const actions = useMessageActions({ rows, thread });
+    const jobs = uploads.items.filter(job => job.thread?.id === thread.id && job.thread.membership === thread.membership);
+    const visibleRows = before ? rows : withUploads(rows, jobs);
+    function queue(kind, blob) {
+        uploads.enqueue({ kind, blob, thread });
+        changePage([""]);
+    }
     const key = useRef(null);
     const upload = useRef(null);
     const list = useRef(null);
     const [atEnd, setAtEnd] = useState(true);
-    const latest = !revoked && !covered && !reportId && !before && atEnd && page?.messages.at(-1);
+    const latest = !revoked && !covered && !actions.open && !before && atEnd && page?.messages.at(-1);
     const retryRead = useGroupRead(thread, latest?.id, connected);
     const back = useRef(null);
 
@@ -97,9 +109,9 @@ export default function GroupThread({ thread, onBack, onManage, covered, connect
 
     useLayoutEffect(() => {
         if (data && list.current && atEnd) list.current.scrollTop = list.current.scrollHeight;
-    }, [data, atEnd]);
+    }, [data, atEnd, visibleRows.length]);
 
-    const showingMessages = !revoked && Boolean(page?.messages.length);
+    const showingMessages = !revoked && Boolean(visibleRows.length);
     useLayoutEffect(() => {
         const el = list.current;
         if (!showingMessages || !atEnd || !el) return;
@@ -108,17 +120,9 @@ export default function GroupThread({ thread, onBack, onManage, covered, connect
         return () => observer.disconnect();
     }, [showingMessages, atEnd]);
 
-    function closeReport() {
-        setReportId(null);
-        requestAnimationFrame(() => (trigger.current?.isConnected ? trigger.current : back.current)?.focus({ preventScroll: true }));
-    }
-
-    useEffect(() => {
-        if (reportId && !reportMessage) closeReport();
-    }, [reportId, reportMessage]);
-
     async function send(event) {
         event.preventDefault();
+        typing.update(false);
         const text = draft.trim();
         if (!text || !page || upload.current || revoked) return;
         const controller = new AbortController();
@@ -140,13 +144,19 @@ export default function GroupThread({ thread, onBack, onManage, covered, connect
     }
 
     return <main className="group-thread" aria-label="Group conversation">
-        <header className="group-bar">
+        {actions.header || <header className="group-bar">
             <button type="button" ref={back} aria-label="Back to inbox" onClick={onBack}><ArrowLeft size={20}/></button>
-            <span className="group-avatar"><UsersRound size={22} aria-hidden="true"/></span>
-            <div><h2 dir="auto">{thread.name}</h2><span>{connected ? "Private group" : "Reconnecting…"}</span></div>
-            {!revoked && <button type="button" aria-haspopup="dialog" aria-label="Manage group"
-                onClick={e => onManage(thread.id, e.currentTarget)}><Settings2 size={19}/><span>Manage</span></button>}
-        </header>
+            <button type="button" className="open-group-details" aria-haspopup="dialog" disabled={revoked}
+                aria-label={"Group details for " + thread.name} onClick={e => onManage(thread.id, e.currentTarget)}>
+                <span className="group-avatar"><UsersRound size={21} aria-hidden="true"/></span>
+                <span className="group-caption"><strong dir="auto">{thread.name}</strong>
+                    <small>{!connected ? "Reconnecting…" : typing.label || (members ?
+                        members.length + (members.length === 1 ? " member" : " members") + " · " +
+                        members.filter(m => m.online).length + " online" : "Private group")}</small></span>
+                <Info size={19} aria-hidden="true"/>
+            </button>
+        </header>}
+        {actions.overlays}
         {revoked ? <p role="status">You no longer have access to this conversation.</p> : <>
             <div className="group-info">
                 <p><Clock3 size={14} aria-hidden="true"/> Messages expire after 24 hours</p>
@@ -157,30 +167,23 @@ export default function GroupThread({ thread, onBack, onManage, covered, connect
             </div>
             {readError && <p role="alert">{readError} <button type="button" onClick={() => refresh()}>Retry history</button></p>}
             {!page && !readError && <p role="status">Loading messages…</p>}
-            {page && !page.messages.length && <div className="group-empty">
+            {page && !visibleRows.length && <div className="group-empty">
                 <span className="group-avatar"><UsersRound size={28}/></span>
                 <h3>{before ? "No older messages on this page" : "Start the conversation"}</h3>
                 <p>Joined members can see your name and messages.</p>
             </div>}
-            {page && page.messages.length > 0 && <ol className="group-messages" aria-label="Group messages" tabIndex={0} ref={list}
+            {visibleRows.length > 0 && <div className="group-messages" role="region" aria-label="Group messages" tabIndex={0} ref={list}
                 onScroll={e => { const el = e.currentTarget; setAtEnd(el.scrollHeight - el.clientHeight - el.scrollTop < 12); }}>
-                {page.messages.map(m => <li key={m.id} className={m.mine ? "own-text" : ""}>
-                    <header><strong>{m.mine ? "You" : m.author}</strong>
-                        <time dateTime={m.createdAt}>{clock.format(new Date(m.createdAt))}</time></header>
-                    <p dir="auto">{m.text}</p>
-                    {!m.mine && <button type="button" className="group-report" aria-haspopup="dialog"
-                        aria-label={"Report message from " + m.author} title="Report message"
-                        onClick={e => { trigger.current = e.currentTarget; setReportId(m.id); }}>
-                        <Flag size={15} aria-hidden="true"/>
-                    </button>}
-                </li>)}
-            </ol>}
+                {visibleRows.map(m => <MessageBubble key={m.id} actions={actions} thread={thread} message={m} isMine={m.mine}/>)}
+            </div>}
             {(before || !atEnd) && <button type="button" className="group-latest" onClick={() => changePage([""])}>
                 <ArrowDown size={15}/> Jump to latest</button>}
             {retryRead && <p role="alert">Couldn’t update read status. <button onClick={retryRead}>Retry</button></p>}
             {sendError && <p role="alert">{sendError}</p>}
             <form className="group-text-form" onSubmit={send}>
-                <textarea id="group-text" aria-label="Message" placeholder="Message the group" value={draft}
+                <PhotoComposer connected={connected && !!page} onQueue={queue}/>
+                <VoiceComposer connected={connected && !!page} onQueue={queue}/>
+                <textarea id="group-text" onBlur={() => typing.update(false)} aria-label="Message" placeholder="Message the group" value={draft}
                     dir="auto" rows={1} maxLength={4000} readOnly={sending}
                     onKeyDown={e => {
                         if (e.key === "Enter" && !e.shiftKey && !e.nativeEvent.isComposing && window.matchMedia("(pointer: fine)").matches) {
@@ -188,13 +191,10 @@ export default function GroupThread({ thread, onBack, onManage, covered, connect
                             e.currentTarget.form.requestSubmit();
                         }
                     }}
-                    onChange={e => { onDraft(e.target.value); key.current = null; setSendError(""); }} />
+                    onChange={e => { typing.update(Boolean(e.target.value.trim())); onDraft(e.target.value); key.current = null; setSendError(""); }} />
                 <button type="submit" aria-label={sending ? "Sending…" : sendError ? "Retry send" : "Send message"}
                     disabled={sending || !draft.trim() || !page}><Send aria-hidden="true" size={20}/></button>
             </form>
         </>}
-        {reportMessage && <MessageReportDialog key={reportMessage.id} message={reportMessage} onClose={closeReport}
-            source="group" onReport={(feedback, signal) => groupRequest(url + "/" + reportMessage.id + "/reports",
-                "POST", { ...feedback, membership: thread.membership }, signal)} />}
     </main>;
 }

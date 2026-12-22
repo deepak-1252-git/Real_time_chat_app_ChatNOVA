@@ -1,17 +1,11 @@
 import { usePhone } from "../../hooks/useMobileBack";
-import { useEffect, useState } from "react";
 import {
     Bell,
     Camera,
     Compass,
-    LogOut,
     MessageSquare,
     Settings,
-    ShieldCheck,
-    UserCircle,
-    Users,
-    MoonIcon,
-    SunDimIcon
+    UserCircle
 } from "lucide-react";
 import Avatar from "../globalcomp/Avatar";
 
@@ -27,29 +21,11 @@ const main = [
     ["inbox", "Inbox", MessageSquare],
     ["feed", "Social feed", Compass],
     ["camera", "Camera", Camera],
-    ["groups", "Private groups", Users],
     ["profile", "Your profile", UserCircle]
 ];
 
 export default function ProfileMenu({ user, onOpen, active, unread, activityUnread = 0, connected }) {
     const phone = usePhone();
-    const [theme, setTheme] = useState(() => {
-        if (typeof window !== "undefined") {
-            return localStorage.getItem("chatnova_theme") || "light";
-        }
-        return "light";
-    });
-
-    useEffect(() => {
-        localStorage.setItem("chatnova_theme", theme);
-        document.body.setAttribute("data-chatnova-theme", theme);
-        document.body.classList.toggle("dark", theme === "dark");
-    }, [theme]);
-
-    const toggleTheme = () => {
-        setTheme((prev) => (prev === "dark" ? "light" : "dark"));
-    };
-
     function action([name, label, Icon]) {
         const hasDot = name === "activity" && activityUnread > 0;
         return (
@@ -66,7 +42,7 @@ export default function ProfileMenu({ user, onOpen, active, unread, activityUnre
                 <Icon size={21} />
                 {phone && <span className="nav-label">{label}</span>}
                 {name === "inbox" && unread > 0 && <span className="nav-count">{Math.min(99, unread)}</span>}
-                {hasDot && <span className="nav-dot" aria-hidden="true" />}
+                {hasDot && <span className="nav-count" aria-hidden="true">{activityUnread > 99 ? "99+" : activityUnread}</span>}
             </button>
         );
     }
@@ -85,19 +61,8 @@ export default function ProfileMenu({ user, onOpen, active, unread, activityUnre
                 {(phone ? tabs : main).map(action)}
             </div>
             <div className="nav-tools">
-                <button
-                    type="button"
-                    className="nav-action nav-theme"
-                    aria-label={theme === "dark" ? "Switch to light mode" : "Switch to dark mode"}
-                    title={theme === "dark" ? "Light mode" : "Dark mode"}
-                    onClick={toggleTheme}
-                >
-                    {theme === "light" ? <SunDimIcon size={21} /> : <MoonIcon size={21} />}
-                </button>
                 {!phone && action(["activity", "Activity", Bell])}
                 {action(["settings", "Settings", Settings])}
-                {user.canReviewMessages && action(["review", "Report review", ShieldCheck])}
-                {action(["logout", "Sign out", LogOut])}
             </div>
         </nav>
     );

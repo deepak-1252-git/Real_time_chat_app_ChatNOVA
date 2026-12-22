@@ -4,61 +4,6 @@
     font-display: swap;
     src: url("/fonts/inter-latin.woff2") format("woff2");
 }
-:root {
-    --bg-outer: #e5ece8;
-    --bg-canvas: #f2f5f3;
-    --bg-panel: #ffffff;
-    --bg-subtle: #f6f8f7;
-    --bg-hover: #edf3f0;
-    --bg-active: #e3f4ec;
-    --border-subtle: #e2e8e5;
-    --border-strong: #cbd5d0;
-    --text-primary: #0f172a;
-    --text-secondary: #475569;
-    --text-muted: #64748b;
-    --rail-bg: #0b3b2e;
-    --rail-hover: rgba(255, 255, 255, 0.1);
-    --rail-active: rgba(16, 185, 129, 0.22);
-    --brand: #0f7657;
-    --brand-hover: #0b5c44;
-    --brand-bright: #10b981;
-    --brand-soft: #e6f6ef;
-    --bubble-in: #ffffff;
-    --bubble-out: #0f7657;
-    --shadow-modal: 0 24px 48px -12px rgba(11, 59, 46, 0.25);
-}
-
-body[data-chatnova-theme="dark"] {
-    --bg-outer: #050908;
-    --bg-canvas: #0a100e;
-    --bg-panel: #111a17;
-    --bg-subtle: #16221e;
-    --bg-hover: #1c2b26;
-    --bg-active: #16362c;
-    --border-subtle: #21322c;
-    --border-strong: #2e453d;
-    --text-primary: #f1f5f9;
-    --text-secondary: #cbd5e1;
-    --text-muted: #8ca39b;
-    --rail-bg: #071f18;
-    --rail-hover: rgba(255, 255, 255, 0.08);
-    --rail-active: rgba(16, 185, 129, 0.2);
-    --brand: #10b981;
-    --brand-hover: #059669;
-    --brand-bright: #34d399;
-    --brand-soft: rgba(16, 185, 129, 0.14);
-    --bubble-in: #182521;
-    --bubble-out: #0f7657;
-    --shadow-modal: 0 24px 56px -12px rgba(0, 0, 0, 0.65);
-}
-
-:root {
-    --error-ink: #b91c1c;
-}
-body[data-chatnova-theme="dark"] {
-    --error-ink: #fda4af;
-    color-scheme: dark;
-}
 *,
 *::before,
 *::after {
@@ -381,7 +326,7 @@ body[data-chatnova-theme] .chat-sidebar .connection-tab.active {
 }
 .chat-page .chat-window .message-input-area {
     gap: 6px;
-    padding: 10px 14px max(10px, env(safe-area-inset-bottom));
+    padding: 10px 14px;
 }
 .chat-page .chat-window .message-input-area input:not([type="file"]) {
     min-width: 0;
@@ -707,8 +652,8 @@ body[data-chatnova-theme] .photo-lightbox img {
 }
 body[data-chatnova-theme] .photo-lightbox > button {
     position: absolute;
-    top: 16px;
-    right: 16px;
+    top: calc(var(--safe-top) + var(--space-4));
+    right: calc(var(--safe-right) + var(--space-4));
     border: 0;
     background: #ffffff26;
     color: white;

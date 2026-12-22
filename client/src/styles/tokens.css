@@ -1,0 +1,77 @@
+/* Shared by the website and the Android WebView. Native insets replace browser values. */
+:root {
+    --space-1: 4px;
+    --space-2: 8px;
+    --space-3: 12px;
+    --space-4: 16px;
+    --space-5: 20px;
+    --space-6: 24px;
+    --radius-sm: 8px;
+    --radius-md: 12px;
+    --radius-lg: 16px;
+    --radius-xl: 24px;
+    --touch: 44px;
+    --bar-height: 48px;
+    --safe-top: var(--safe-area-inset-top, env(safe-area-inset-top, 0px));
+    --safe-right: var(--safe-area-inset-right, env(safe-area-inset-right, 0px));
+    --safe-bottom: var(--safe-area-inset-bottom, env(safe-area-inset-bottom, 0px));
+    --safe-left: var(--safe-area-inset-left, env(safe-area-inset-left, 0px));
+    --brand-solid: #0f7657;
+    --brand-pressed: #09583e;
+    --bg-outer: #e5ece8;
+    --bg-canvas: #f2f5f3;
+    --bg-panel: #ffffff;
+    --bg-subtle: #f6f8f7;
+    --bg-hover: #edf3f0;
+    --bg-active: #e3f4ec;
+    --border-subtle: #e2e8e5;
+    --border-strong: #cbd5d0;
+    --text-primary: #0f172a;
+    --text-secondary: #475569;
+    --text-muted: #64748b;
+    --rail-bg: #0b3b2e;
+    --rail-hover: rgba(255, 255, 255, 0.1);
+    --rail-active: rgba(16, 185, 129, 0.22);
+    --brand: #0f7657;
+    --brand-hover: #0b5c44;
+    --brand-bright: #10b981;
+    --brand-soft: #e6f6ef;
+    --bubble-in: #ffffff;
+    --bubble-out: #0f7657;
+    --shadow-modal: 0 24px 48px -12px rgba(11, 59, 46, 0.25);
+}
+
+body[data-chatnova-theme="dark"] {
+    --bg-outer: #050908;
+    --bg-canvas: #0a100e;
+    --bg-panel: #111a17;
+    --bg-subtle: #16221e;
+    --bg-hover: #1c2b26;
+    --bg-active: #16362c;
+    --border-subtle: #21322c;
+    --border-strong: #2e453d;
+    --text-primary: #f1f5f9;
+    --text-secondary: #cbd5e1;
+    --text-muted: #8ca39b;
+    --rail-bg: #071f18;
+    --rail-hover: rgba(255, 255, 255, 0.08);
+    --rail-active: rgba(16, 185, 129, 0.2);
+    --brand: #10b981;
+    --brand-hover: #059669;
+    --brand-bright: #34d399;
+    --brand-soft: rgba(16, 185, 129, 0.14);
+    --bubble-in: #182521;
+    --bubble-out: #0f7657;
+    --shadow-modal: 0 24px 56px -12px rgba(0, 0, 0, 0.65);
+}
+
+:root {
+    --error-ink: #b91c1c;
+}
+body[data-chatnova-theme="dark"] {
+    --error-ink: #fda4af;
+    --warning-panel: #351b24;
+    --warning-border: #7f1d1d;
+    --warning-text: #fecaca;
+    color-scheme: dark;
+}

@@ -1,0 +1,14 @@
+.publish-progress {
+    appearance: none; position: fixed; inset: var(--safe-top) 0 auto; width: 100%;
+    height: 3px; border: 0; background: #04785729; color: #10b981; z-index: 1650;
+}
+.publish-progress::-webkit-progress-bar { background: transparent; }
+.publish-progress::-webkit-progress-value { background: #10b981; transition: width .18s ease; }
+.publish-toast {
+    position: fixed; z-index: 1651; top: calc(var(--safe-top) + 10px); left: 50%;
+    transform: translateX(-50%); display: flex; align-items: center; justify-content: center;
+    gap: 9px; color: #fff; background: #103e32; border-radius: 20px; padding: 10px 16px;
+    font: 550 13px/1.4 system-ui; width: max-content; max-width: calc(100vw - 24px);
+    box-shadow: 0 4px 24px #021c1830;
+}
+.publish-toast button { background: transparent; color: #a7f3d0; font-weight: 700; border: 0; padding: 6px; }

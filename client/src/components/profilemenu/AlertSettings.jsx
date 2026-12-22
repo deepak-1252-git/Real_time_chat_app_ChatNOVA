@@ -25,8 +25,14 @@ export default function AlertSettings({ settings, saving, update }) {
             event.preventDefault();
             if (changed && !invalid && !saving) update("quietHours", hours);
         }}>
-            <label className="quiet-toggle"><input type="checkbox" checked={hours.enabled} disabled={saving}
-                onChange={e => setHours(e.target.checked ? { ...hours, enabled: true } : { ...saved, enabled: false })} />Quiet hours</label>
+            <div className="settings-option">
+                <strong>Quiet hours</strong>
+                <button type="button" aria-label="Quiet hours" role="switch" aria-checked={hours.enabled}
+                    className={"settings-switch " + (hours.enabled ? "is-on" : "")} disabled={saving}
+                    onClick={() => setHours(hours.enabled ? { ...saved, enabled: false } : { ...hours, enabled: true })}>
+                    <span/>
+                </button>
+            </div>
             <p>Silence message and connection request sounds during this daily schedule.</p>
             {(hours.enabled || saved.enabled) && <fieldset disabled={saving || !hours.enabled}>
                 <label>Start time<input type="time" required value={hours.start} onChange={e => change("start", e.target.value)} /></label>

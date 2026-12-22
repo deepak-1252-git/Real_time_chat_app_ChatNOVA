@@ -3,7 +3,7 @@ import { postPath, storyPath, profilePath, groupPath } from "../auth/postLinks";
 import { signIn, signInWithGoogle } from "../auth/webSession";
 import { useState } from "react";
 import { Link, useNavigate, useLocation } from "react-router-dom";
-import AuthShell, { AuthNav } from "../components/auth/AuthShell";
+import AuthShell from "../components/auth/AuthShell";
 import GoogleSignIn from "../components/auth/GoogleSignIn";
 import { Eye, EyeOff, Lock, Mail } from "lucide-react";
 
@@ -19,7 +19,7 @@ function Login() {
     const [password, setPassword] = useState("");
     const [loading, setLoading] = useState(false);
     const [error, setError] = useState("");
-    const [rememberMe, setRememberMe] = useState(android);
+    const [rememberMe, setRememberMe] = useState(true);
 
     const [visible, setVisible] = useState(false);
     const authenticate = async (credential) => {
@@ -41,7 +41,6 @@ function Login() {
     return (
         <AuthShell>
             <section className="auth-pane" aria-labelledby="login-title">
-                <AuthNav />
                 <h1 id="login-title">Welcome back</h1>
                 <p>
                     {sessionEnded
@@ -113,7 +112,7 @@ function Login() {
                     <GoogleSignIn disabled={loading} onCredential={authenticate} />
                 )}
                 <p className="auth-foot">
-                    New to ChatNOVA? <Link to="/register">Create an account</Link>
+                    Don’t have an account? <Link to="/register">Create an account</Link>
                 </p>
             </section>
         </AuthShell>

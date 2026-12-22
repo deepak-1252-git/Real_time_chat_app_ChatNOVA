@@ -1,6 +1,6 @@
 import { useState } from "react";
-import { Ellipsis, ExternalLink, Globe2, LockKeyhole, MessageCircle, Send, Trash2, X } from "lucide-react";
-import { postPath, profilePath } from "../../auth/postLinks";
+import { Ellipsis, Globe2, LockKeyhole, MessageCircle, Send, Trash2, X } from "lucide-react";
+import { profilePath } from "../../auth/postLinks";
 import Avatar from "../globalcomp/Avatar";
 import Modal from "../media/Modal";
 import MakePublic from "./MakePublic";
@@ -16,7 +16,7 @@ import "../../styles/post-card.css";
 
 const stamp = new Intl.DateTimeFormat(undefined, { day: "numeric", month: "short", hour: "numeric", minute: "2-digit" });
 
-function PostOptions({ post, owner, currentPage, onClose, refresh }) {
+function PostOptions({ post, owner, onClose, refresh }) {
     const [confirm, setConfirm] = useState(false);
     const [busy, setBusy] = useState(false);
     const [error, setError] = useState("");
@@ -48,9 +48,6 @@ function PostOptions({ post, owner, currentPage, onClose, refresh }) {
                 </div>
                 {error && <p role="alert">{error}</p>}
             </> : <>
-                {!currentPage && <a href={postPath(post._id)} target="_blank" rel="noopener noreferrer">
-                    <ExternalLink size={18}/> Open post in a new tab
-                </a>}
                 {owner ? <button type="button" className="post-danger" onClick={() => setConfirm(true)}>
                     <Trash2 size={18}/> Delete post
                 </button> : <PostReportButton post={post}/>}
@@ -68,7 +65,7 @@ function PostAuthor({ post, name, owner, onProfile }) {
         <a className="post-person" aria-label={label} href={profilePath(post.author)}>{author}</a>;
 }
 
-export default function PostCard({ post, owner, readAt, refresh, onProfile, onRemoved, currentPage = false }) {
+export default function PostCard({ post, owner, readAt, refresh, onProfile, onRemoved }) {
     const [panel, setPanel] = useState("");
     const close = () => setPanel("");
     const name = post.username || (owner ? "You" : "Member");
@@ -106,6 +103,6 @@ export default function PostCard({ post, owner, readAt, refresh, onProfile, onRe
         </div>
         {panel === "comments" && <PostComments post={post} onClose={close}/>}
         {panel === "share" && isPublic && <PostLinkActions id={post._id} onClose={close}/>}
-        {panel === "options" && <PostOptions post={post} owner={owner} currentPage={currentPage} onClose={close} refresh={refresh}/>}
+        {panel === "options" && <PostOptions post={post} owner={owner} onClose={close} refresh={refresh}/>}
     </article>;
 }

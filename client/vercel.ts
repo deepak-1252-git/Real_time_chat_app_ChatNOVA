@@ -1,5 +1,7 @@
+import { sessionProxyEnabled } from "./sessionProxy.mjs";
+
 const rewrites = [];
-if (process.env.VITE_WEB_SESSION_PROXY === "true") {
+if (sessionProxyEnabled(process.env)) {
     const target = process.env.VITE_API_URL;
     if (!target || !/^https:\/\/[^\s/@*?#\\]+\/?$/i.test(target)) {
         throw new Error("Set VITE_API_URL to your backend HTTPS origin when enabling the web session proxy.");

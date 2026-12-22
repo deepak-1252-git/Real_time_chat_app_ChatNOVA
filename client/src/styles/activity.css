@@ -40,13 +40,13 @@
     display: flex;
     align-items: center;
     gap: 10px;
-    padding: max(10px, env(safe-area-inset-top)) 20px 10px;
+    min-height: 50px;
+    padding: 0 var(--space-5);
     background: var(--bg-panel);
     border-bottom: 1px solid var(--border-subtle);
 }
 .activity-bar > strong { font-size: 17px; letter-spacing: -.025em; }
-.activity-bar > button,
-.activity-bar-tools > button:last-child {
+.activity-bar > button {
     padding: 8px;
     background: transparent;
     border-color: transparent;
@@ -63,44 +63,11 @@
     background: var(--brand-soft);
     color: var(--brand);
 }
-.activity-bar-tools {
-    margin-left: auto;
-    display: flex;
-    align-items: center;
-    gap: 6px;
-}
+.activity-view .activity-more { display: block; margin: 16px auto; }
 .activity-content {
     max-width: 820px;
     margin: auto;
-    padding: 20px clamp(14px, 4cqw, 34px) max(32px, env(safe-area-inset-bottom));
-}
-.activity-views {
-    display: flex;
-    gap: 8px;
-    flex-wrap: wrap;
-    margin-bottom: 16px;
-}
-.activity-views button {
-    min-height: 38px;
-    padding: 6px 14px;
-    border-radius: 999px;
-    background: transparent;
-    border-color: var(--border-subtle);
-    color: var(--text-secondary);
-}
-.activity-views button.is-active {
-    background: var(--brand-soft);
-    border-color: transparent;
-    color: var(--brand);
-}
-.activity-notice {
-    margin: 0 0 12px;
-    padding: 10px 14px;
-    border-radius: 12px;
-    background: var(--brand-soft);
-    color: var(--brand);
-    font-size: 14px;
-    font-weight: 600;
+    padding: 10px clamp(14px, 4cqw, 34px) 32px;
 }
 .activity-list {
     list-style: none;
@@ -234,6 +201,5 @@
 .activity-empty span { max-width: 420px; font-size: 13px; color: var(--text-muted); line-height: 1.5; }
 @container (max-width: 560px) {
     .activity-bar { padding-inline: 10px; }
-    .activity-mark-all { padding: 8px 10px; font-size: 13px; }
     .activity-content { padding-top: 14px; }
 }

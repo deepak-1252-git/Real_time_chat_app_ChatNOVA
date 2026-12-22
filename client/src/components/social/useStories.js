@@ -7,16 +7,20 @@ export function useStories(path) {
     const read = useCallback(
         async (signal) => {
             const started = performance.now();
-            const res = await storiesApi(path, { signal });
-            const data = await res.json();
-            const rows = data.items || [data.item];
-            return {
-                rows: rows.map((item) => ({
-                    ...item,
-                    until: started + Date.parse(item.expiresAt) - data.serverTime
-                })),
-                next: data.next
-            };
+            const strip = path === "?strip=1";
+            const rows = [];
+            let next;
+            do {
+                const url = next ? path + "&before=" + encodeURIComponent(next) : path;
+                // Each cursor has its own validator. Never reuse a strip-wide ETag.
+                const res = await storiesApi(url, { signal: strip ? AbortSignal.any([signal]) : signal });
+                const data = await res.json();
+                for (const item of data.items || [data.item]) {
+                    rows.push({ ...item, until: started + Date.parse(item.expiresAt) - data.serverTime });
+                }
+                next = data.next;
+            } while (strip && next);
+            return { rows, next };
         },
         [path]
     );

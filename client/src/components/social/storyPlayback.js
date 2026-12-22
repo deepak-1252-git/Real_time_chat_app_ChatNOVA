@@ -1,3 +1,20 @@
+export function groupStories(rows = []) {
+    const groups = new Map();
+    const ids = new Set();
+    for (const item of rows) {
+        if (ids.has(item._id)) continue;
+        ids.add(item._id);
+        if (!groups.has(item.author)) groups.set(item.author, []);
+        groups.get(item.author).push(item);
+    }
+    return [...groups.values()].map(items => {
+        // The API orders newest first. Play an author's updates oldest first.
+        items.reverse();
+        const first = items.find(row => !row.seen);
+        return { items, start: first || items[0], seen: !first };
+    });
+}
+
 export const storyDuration = 8000;
 export const holdThreshold = 250;
 

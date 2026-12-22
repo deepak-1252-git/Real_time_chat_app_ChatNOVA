@@ -1,6 +1,9 @@
+
 import { useRef, useState } from "react";
 import ContactDrawer from "./ContactDrawer";
 import PendingSends from "./PendingSends";
+import { useMessageActions } from "./useMessageActions";
+import { withUploads } from "./messageActions";
 import { Timer } from "lucide-react";
 import ChatHeader from "./ChatHeader";
 import MessageList from "./MessageList";
@@ -14,7 +17,7 @@ function ChatWindow({
     messages, outbox, sendError, pagination, connected, historyState, retryHistory, onRemove,
     message,
     setMessage,
-    onSend, onMediaSent,
+    onSend, uploads,
     currentUserId,
     isOnline,
     lastSeen,
@@ -30,6 +33,8 @@ function ChatWindow({
 }) {
 
     const [drawer, setDrawer] = useState(false);
+    const actions = useMessageActions({ rows: messages, viewer: currentUserId, peer: selectedUser, onReact });
+    const visible = withUploads(messages, uploads.items.filter(job => job.peer === selectedUser), currentUserId);
     const infoButton = useRef(null);
     function closeDrawer() {
         setDrawer(false);
@@ -46,7 +51,7 @@ function ChatWindow({
     return (<>
         <main className="chat-window">
 
-            <ChatHeader
+            {actions.header || <ChatHeader
                 headerUsername={headerUsername}
                 profilePicture={profilePicture}
                 selectedUser={selectedUser}
@@ -58,13 +63,13 @@ function ChatWindow({
                 bio={bio}
                 onAudioCall={onAudioCall}
                 onVideoCall={onVideoCall}
-            />
-
+            />}
+            {actions.overlays}
             <div className="thread-retention"><Timer size={14} aria-hidden="true" /> Messages disappear after 24 hours</div>
             <MessageList pagination={pagination} key={selectedUser} historyState={historyState} retryHistory={retryHistory}
-                messages={messages}
+                messages={visible}
                 currentUserId={currentUserId}
-                onReact={onReact}
+                actions={actions}
             />
 
             <PendingSends items={outbox.items.filter(item => item.receiverId === String(selectedUser) &&
@@ -75,7 +80,7 @@ function ChatWindow({
             <MessageInput connected={connected} key={`compose-${selectedUser}`}
                 message={message}
                 setMessage={setMessage}
-                onMediaSent={onMediaSent}
+                onQueue={(kind, blob) => uploads.enqueue({ kind, blob, peer: selectedUser })}
                 onSend={onSend}
                 recipientId={selectedUser?._id || selectedUser}
                 onTyping={onTyping}
@@ -84,7 +89,7 @@ function ChatWindow({
 
         </main>
         {drawer && <ContactDrawer peer={selectedUser} name={headerUsername} picture={profilePicture} bio={bio}
-            online={isOnline} messages={messages} onClose={closeDrawer} onRemove={onRemove}
+            online={isOnline} onClose={closeDrawer} onRemove={onRemove}
             onProfile={() => { setDrawer(false); onProfile(); }} onCall={() => { setDrawer(false); onAudioCall(); }}/>}
     </>);
 }

@@ -1,5 +1,6 @@
 import { useEffect, useRef, useState } from "react";
 import { ChevronLeft, ChevronRight, Flag, ImageOff, LockKeyhole, Pause, Play, Trash2, UsersRound, X } from "lucide-react";
+import StoryAudience from "./StoryAudience";
 import Avatar from "../globalcomp/Avatar";
 import Modal from "../media/Modal";
 import TextOverlay from "../media/TextOverlay";
@@ -83,9 +84,9 @@ function StorySlide({ id, index, count, onNext, onPrevious, onClose, paused, onT
         <div className="story-screen" ref={frame} tabIndex={-1} onKeyDown={keyboard}
             role="group" aria-label={"Story " + (index + 1) + " of " + count}>
             <div className="story-picture" {...(ready ? gestures : {})}>
-                {item && url && !broken && <img draggable={false} alt={item.alt} src={url}
+                {item && url && !broken && <img draggable={false} alt={item.captionEmbedded ? item.caption : item.alt} src={url}
                     onLoad={() => setDecoded(url)} onError={() => setBroken(true)} />}
-                {ready && <TextOverlay text={item.caption} />}
+                {ready && !item.captionEmbedded && <TextOverlay text={item.caption} />}
             </div>
             {!ready && <div className="story-load" role="status">
                 {missing || error || broken ? <ImageOff size={28}/> : null}
@@ -103,7 +104,7 @@ function StorySlide({ id, index, count, onNext, onPrevious, onClose, paused, onT
                 <div className="story-toolbar">
                     <div className="story-byline" aria-live="polite">
                         {item && <>
-                            <Avatar name={item.username} size={38} />
+                            <Avatar name={item.username} src={item.profilePicture} size={38} />
                             <div>
                                 <strong>{item.mine ? "Your story" : item.username}</strong>
                                 <time dateTime={item.createdAt} title={new Date(item.createdAt).toLocaleString()}>
@@ -120,6 +121,8 @@ function StorySlide({ id, index, count, onNext, onPrevious, onClose, paused, onT
                 </div>
             </header>
             {holding && <span className="story-held" role="status"><Pause size={13} fill="currentColor"/> Paused</span>}
+            {ready && <StoryAudience item={item} open={panel === "viewers"}
+                onOpen={() => setPanel("viewers")} onClose={() => setPanel(null)}/>}
             <footer className="story-bottom">
                 {item && <span title={"Expires " + new Date(item.expiresAt).toLocaleString()}>
                     {item.audience === "connections" ? <><UsersRound /> Connections</> : <><LockKeyhole /> Only me</>}
@@ -143,7 +146,23 @@ function StorySlide({ id, index, count, onNext, onPrevious, onClose, paused, onT
     </>;
 }
 
-export default function StoryViewer({ ids, start, onClose }) {
+// Block the native click synthesized after a touch that dismissed the viewer.
+// Also consume a fast second tap, without stealing keyboard activation.
+function guardFeed() {
+    const stop = event => {
+        if (event.type === "click" && event.detail === 0) return;
+        event.preventDefault();
+        event.stopImmediatePropagation();
+    };
+    const guard = new AbortController();
+    for (const type of ["pointerdown", "pointerup", "click", "touchstart"]) {
+        window.addEventListener(type, stop, { capture: true, passive: false, signal: guard.signal });
+    }
+    setTimeout(() => guard.abort(), 320);
+}
+
+export default function StoryViewer({ ids, start, onClose: dismiss }) {
+    function onClose() { guardFeed(); dismiss(); }
     const [index, setIndex] = useState(() => ids.indexOf(start));
     const [paused, setPaused] = useState(() => window.matchMedia("(prefers-reduced-motion: reduce)").matches);
     const id = ids[index];

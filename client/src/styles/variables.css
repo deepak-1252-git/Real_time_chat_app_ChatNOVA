@@ -1,7 +1,7 @@
 
 body[data-chatnova-theme="dark"] {
-    background: #26282c;
-    color: #e2e8f0;
+    background: var(--bg-canvas);
+    color: var(--text-primary);
 }
 
 body[data-chatnova-theme="dark"] .chat-page,
@@ -13,133 +13,133 @@ body[data-chatnova-theme="dark"] .user-list,
 body[data-chatnova-theme="dark"] .message-input-area,
 body[data-chatnova-theme="dark"] .message-input-area input,
 body[data-chatnova-theme="dark"] .message-list {
-    background: #302324;
+    background: var(--bg-panel);
     color: rgb(255, 255, 255);
 }
  
 body[data-chatnova-theme="dark"] .user-item:hover,
 body[data-chatnova-theme="dark"] .user-item.selected {
-    background: #2520249a;
+    background: var(--bg-hover);
 }
 
 body[data-chatnova-theme="dark"] .user-search input {
-    background: #00000053;
-    color: #e2e8f0;
-    border-color: #475569;
+    background: var(--bg-subtle);
+    color: var(--text-primary);
+    border-color: var(--border-strong);
 }
 
 body[data-chatnova-theme="dark"] .message-bubble {
-    background: #263449;
-    color: #e2e8f0;
+    background: var(--bubble-in);
+    color: var(--text-primary);
 }
 
 body[data-chatnova-theme="dark"] .message-row.mine .message-bubble {
-    background: #075e54;
+    background: var(--bubble-out);
     color: #ecfdf5;
 }
 
 body[data-chatnova-theme="dark"] .profile-dropdown button {
-    color: #e2e8f0;
+    color: var(--text-primary);
 }
 
 body[data-chatnova-theme="dark"] .profile-dropdown button:hover {
-    background: #334155;
+    background: var(--bg-hover);
 }
 
 body[data-chatnova-theme="dark"] .profile-modal {
-    background: #172033;
-    color: #e2e8f0;
+    background: var(--bg-panel);
+    color: var(--text-primary);
 }
 
 body[data-chatnova-theme="dark"] .profile-modal-heading h2,
 body[data-chatnova-theme="dark"] .profile-modal-user h3,
 body[data-chatnova-theme="dark"] .profile-details strong,
 body[data-chatnova-theme="dark"] .settings-option strong {
-    color: #e2e8f0;
+    color: var(--text-primary);
 }
 
 body[data-chatnova-theme="dark"] .profile-details,
 body[data-chatnova-theme="dark"] .profile-details>div,
 body[data-chatnova-theme="dark"] .settings-option {
-    border-color: #334155;
+    border-color: var(--border-subtle);
 }
 
 body[data-chatnova-theme="dark"] .profile-details span,
 body[data-chatnova-theme="dark"] .settings-option span {
-    color: #94a3b8;
+    color: var(--text-muted);
 }
 
 body[data-chatnova-theme="dark"] .settings-option select,
 body[data-chatnova-theme="dark"] .profile-edit-form input {
-    background: #0f172a;
-    color: #e2e8f0;
-    border-color: #475569;
+    background: var(--bg-subtle);
+    color: var(--text-primary);
+    border-color: var(--border-strong);
 }
 
 body[data-chatnova-theme="dark"] .profile-modal-close {
-    background: #334155;
-    color: #e2e8f0;
+    background: var(--bg-hover);
+    color: var(--text-primary);
 }
 
 body[data-chatnova-theme="dark"] .settings-preview-button {
-    background: #263449;
-    border-color: #475569;
-    color: #e2e8f0;
+    background: var(--brand-soft);
+    border-color: var(--border-strong);
+    color: var(--text-primary);
 }
 
 body[data-chatnova-theme="dark"] .settings-preview-button:hover {
-    background: #334155;
+    background: var(--bg-hover);
 }
 
 
 body[data-chatnova-theme="dark"] .settings-password-heading strong,
 body[data-chatnova-theme="dark"] .settings-password-card-copy strong {
-    color: #e2e8f0;
+    color: var(--text-primary);
 }
 
 body[data-chatnova-theme="dark"] .settings-password-heading span,
 body[data-chatnova-theme="dark"] .settings-password-card-copy span,
 body[data-chatnova-theme="dark"] .change-password-subtitle,
 body[data-chatnova-theme="dark"] .change-password-form label>span {
-    color: #94a3b8;
+    color: var(--text-muted);
 }
 
 body[data-chatnova-theme="dark"] .settings-password-card {
-    background: #0f172a;
-    border-color: #334155;
+    background: var(--bg-subtle);
+    border-color: var(--border-subtle);
 }
 
 body[data-chatnova-theme="dark"] .settings-password-open,
 body[data-chatnova-theme="dark"] .change-password-cancel {
-    background: #263449;
-    border-color: #475569;
-    color: #e2e8f0;
+    background: var(--brand-soft);
+    border-color: var(--border-strong);
+    color: var(--text-primary);
 }
 
 body[data-chatnova-theme="dark"] .settings-password-open:hover {
-    background: #334155;
+    background: var(--bg-hover);
 }
 
 body[data-chatnova-theme="dark"] .change-password-form input:not([type="checkbox"]) {
-    background: #0f172a;
-    color: #e2e8f0;
-    border-color: #475569;
+    background: var(--bg-subtle);
+    color: var(--text-primary);
+    border-color: var(--border-strong);
 }
 
 
 body[data-chatnova-theme="dark"] .settings-danger-section {
-    border-top-color: #334155;
+    border-top-color: var(--bg-hover);
 }
 
 body[data-chatnova-theme="dark"] .settings-danger-card {
-    background: #2b1b24;
-    border-color: #7f1d1d;
+    background: var(--warning-panel);
+    border-color: var(--warning-border);
 }
 
 body[data-chatnova-theme="dark"] .delete-account-warning {
-    background: #351b24;
-    border-color: #7f1d1d;
-    color: #fecaca;
+    background: var(--warning-panel);
+    border-color: var(--warning-border);
+    color: var(--warning-text);
 }
 
 body[data-chatnova-theme="dark"] .connection-tabs {
@@ -147,40 +147,40 @@ body[data-chatnova-theme="dark"] .connection-tabs {
 }
 
 body[data-chatnova-theme="dark"] .connection-tab.active {
-    background: #243653;
-    color: #c7dcff;
+    background: var(--bg-active);
+    color: var(--text-primary);
 }
 
 body[data-chatnova-theme="dark"] .connection-action {
-    border-color: #475569;
-    background: #263244;
-    color: #e2e8f0;
+    border-color: var(--border-strong);
+    background: var(--brand-soft);
+    color: var(--text-primary);
 }
 
 body[data-chatnova-theme="dark"] .connection-action.primary {
-    border-color: #2563eb;
-    background: #2563eb;
+    border-color: var(--bubble-out);
+    background: var(--bubble-out);
     color: #fff;
 }
 
 body[data-chatnova-theme="dark"] .connection-section-title {
-    color: #a7b2c4;
+    color: var(--text-muted);
 }
 
 body[data-chatnova-theme="dark"] .avatar-presence-dot {
-    border-color: #1f2937;
+    border-color: var(--border-strong);
 }
 
 body[data-chatnova-theme="dark"] .user-bio-preview {
-    color: #ffffff;
+    color: var(--text-primary);
 }
 
 body[data-chatnova-theme="dark"] .user-presence-label {
-    color: #4ade80;
+    color: var(--brand-bright);
 }
 
 body[data-chatnova-theme="dark"] .profile-bio-form textarea {
-    background: #111827;
-    border-color: #374151;
-    color: #f8fafc;
+    background: var(--bg-subtle);
+    border-color: var(--border-strong);
+    color: var(--text-primary);
 }

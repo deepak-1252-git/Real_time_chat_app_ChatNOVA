@@ -1,6 +1,5 @@
 import { useEffect, useState } from "react";
-import { Link, useNavigate, useParams, useSearchParams } from "react-router-dom";
-import StoryComposer from "../components/social/StoryComposer";
+import { Link, Navigate, useNavigate, useParams, useSearchParams } from "react-router-dom";
 import StoryViewer from "../components/social/StoryViewer";
 import StoryLink from "../components/social/StoryLink";
 import { useStories } from "../components/social/useStories";
@@ -33,20 +32,9 @@ export default function Stories() {
     const { id } = useParams();
     const navigate = useNavigate();
     const [preview, setPreview] = useState(null);
-    const [query, setQuery] = useSearchParams();
-    const [compose, setCompose] = useState(false);
-    const fromLink = query.get("compose") === "1";
-    function closeComposer() {
-        setCompose(false);
-        if (fromLink) {
-            const clean = new URLSearchParams(query);
-            clean.delete("compose");
-            setQuery(clean, { replace: true });
-        }
-    }
+    const [query] = useSearchParams();
     const before = query.get("before") || "";
     useEffect(() => {
-        document.body.setAttribute("data-chatnova-theme", localStorage.getItem("chatnova_theme") || "light");
         const original = document.title; document.title = "Stories · ChatNOVA";
         return () => { document.title = original; };
     }, []);
@@ -56,17 +44,14 @@ export default function Stories() {
         setPreview(null);
         if (linked) navigate("/stories", { replace: true });
     }
+    if (!id && query.get("compose") === "1") return <Navigate replace to="/chat?view=feed&camera=story"/>;
     return <main className="linked-post-page"><div className="linked-post-shell">
         <Link to="/chat?view=feed">Back to feed</Link>
         <section className="linked-post-card stories" aria-label="Stories">
             <h1>Stories</h1>
             {id && !linked && <p role="status">Story unavailable.</p>}
             <p>Stories are visible for 24 hours.</p>
-            <button type="button" aria-haspopup="dialog" onClick={() => setCompose(true)}>Create story</button>
-            {!id && (compose || fromLink) && <StoryComposer onClose={closeComposer} onPublished={newId => {
-                closeComposer();
-                setPreview({ start: newId, ids: [newId] });
-            }} />}
+            <Link to="/chat?view=feed&camera=story">Create story</Link>
             <Gallery key={before} before={before} onOpen={setPreview} />
             {active && <StoryViewer key={active.start} {...active} onClose={closeViewer} />}
         </section>

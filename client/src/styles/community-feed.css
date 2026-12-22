@@ -210,3 +210,43 @@
     .community-feed .feed-filters button { padding-inline: 9px; min-height: 44px; }
     #community-title { font-size: 14px; }
 }
+
+.community-feed { overscroll-behavior-y: contain; }
+.community-feed .feed-shell { gap: 14px; }
+.community-feed .feed-toolbar { gap: 6px; flex-wrap: nowrap; }
+.community-feed .feed-toolbar label { width: auto; max-width: none; }
+.community-feed .feed-toolbar input { min-width: 0; }
+.community-feed .feed-toolbar > button {
+    flex: none; display: grid; place-items: center; width: 36px; height: 38px; padding: 0;
+    background: var(--bg-panel); border: 1px solid var(--border-subtle); color: var(--brand); border-radius: 14px;
+}
+.community-feed .feed-filters { flex: none; gap: 1px; background: var(--bg-subtle); border-radius: 24px; padding: 3px; }
+.community-feed .feed-filters button { white-space: nowrap; padding: 9px 11px; border: none; font-size: 12px; }
+.community-feed .feed-filters button[aria-pressed="true"] { background: #047857; color: white; }
+.community-feed .story-strip { min-width: 0; padding: 4px 0; gap: 7px; scrollbar-width: thin; }
+.story-person { position: relative; flex: none; }
+.story-strip .story-link { display: block; width: 70px; }
+.story-link > span { display: block; overflow: hidden; text-overflow: ellipsis; }
+.story-strip .story-link i { font-style: normal; width: 57px; height: 57px; border: 2px solid #10b981; background: var(--bg-panel); }
+.story-strip .story-seen i { border-color: var(--border-strong); }
+.story-strip .story-link b, .community-feed .story-strip .story-add-small {
+    display: grid; place-items: center; position: absolute; top: 0; right: 0;
+    font: 700 10px system-ui; border: 2px solid var(--bg-panel); border-radius: 20px;
+    min-width: 20px; height: 20px; padding: 0 3px; background: #075d49; color: white;
+}
+.story-strip .story-seen b { background: #586e67; }
+.community-feed .story-strip .story-add-small { top: 33px; width: 27px; height: 27px; background: #059669; }
+.post-loading, .new-feed-items { text-align: center; color: var(--brand); padding: 12px; font-size: 13px; }
+@media (width < 395px) {
+    .community-feed .feed-toolbar { gap: 3px; }
+    .community-feed .feed-filters button { padding-inline: 7px; }
+    .community-feed .feed-toolbar label svg { left: 7px; }
+    .community-feed .feed-toolbar input { padding-inline: 26px 4px; font-size: 12px; }
+}
+@media (width < 365px) {
+    .feed-toolbar button[aria-label="Refresh feed"] { display: none; }
+}
+body[data-chatnova-theme] .chat-page .community-feed .story-person button.story-add-small {
+    min-width: 29px; min-height: 29px; width: 29px; height: 29px;
+    inset: 31px -1px auto auto; padding: 0; border-radius: 50%;
+}

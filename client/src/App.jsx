@@ -13,7 +13,6 @@ function App() {
   return (
     <BrowserRouter>
       <Routes>
-        <Route path="/" element={<Navigate to="/chat" replace />} />
         <Route path="/login" element={<Login />} />
         <Route path="/forgot-password" element={<Recovery key="request" />} />
         <Route path="/reset-password" element={<Recovery key="reset" confirm />} />
@@ -23,6 +22,7 @@ function App() {
 
         {/* Protected Chat Route */}
         <Route element={<AppLoader />}>
+          <Route path="/" element={<Navigate to="/chat" replace />} />
           <Route path="/chat" element={<Chat />} />
           <Route path="/stories/:id?" element={<Suspense fallback={null}><Stories /></Suspense>} />
           <Route path="/posts/:id" element={<Suspense fallback={null}><LinkedPost /></Suspense>} />

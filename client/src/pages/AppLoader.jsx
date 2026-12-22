@@ -1,22 +1,60 @@
+import socket from "../socket";
 import { android } from "../android/bridge";
 import { postLoginPath } from "../auth/postLinks";
 import { useQuery } from "@tanstack/react-query";
 import { myProfile } from "../cache/profile";
 import { observeSession } from "../cache/events";
 import { clearSessionCache } from "../cache/client";
-import { useEffect, useEffectEvent, useState } from "react";
+import { useEffect, useEffectEvent, useLayoutEffect, useState } from "react";
 import { Navigate, Outlet, useLocation, useNavigate } from "react-router-dom";
+import { applyTheme } from "../theme";
+import PublishQueue from "../components/social/PublishQueue";
+import { NovaWord } from "../components/auth/AuthShell";
 import "../styles/appLoader.css";
+
+function cachedUsername() {
+  try {
+    const name = JSON.parse(localStorage.getItem("user"))?.username;
+    return typeof name === "string" ? name.slice(0, 40) : "";
+  } catch { return ""; }
+}
 
 function AppLoader() {
   const location = useLocation();
+  const [cachedName] = useState(cachedUsername);
   const [ended, setEnded] = useState(false);
   const { data, error, isFetching, refetch } = useQuery({
-    ...myProfile, staleTime: Infinity, enabled: !ended, retryOnMount: true
+    ...myProfile, staleTime: Infinity, enabled: !ended, retryOnMount: true, refetchOnReconnect: true
   });
   const id = data?.id;
+  const theme = data?.preferences?.theme;
+  useLayoutEffect(() => {
+    if (id && !ended) applyTheme(theme);
+  }, [id, theme, ended]);
   const navigate = useNavigate();
-  const openNotification = useEffectEvent(path => navigate(path));
+  const openNotification = useEffectEvent((path, options) => navigate(path, options));
+  const [connecting, setConnecting] = useState(false);
+  useEffect(() => {
+    if (!id || ended) return;
+    let timer;
+    function update() {
+      clearTimeout(timer);
+      if (socket.connected && navigator.onLine) setConnecting(false);
+      else timer = setTimeout(() => setConnecting(navigator.onLine ? "Connecting…" : "Offline"), 600);
+    }
+    socket.on("connect", update);
+    socket.on("disconnect", update);
+    window.addEventListener("offline", update);
+    window.addEventListener("online", update);
+    update();
+    return () => {
+      clearTimeout(timer);
+      socket.off("connect", update);
+      socket.off("disconnect", update);
+      window.removeEventListener("offline", update);
+      window.removeEventListener("online", update);
+    };
+  }, [id, ended]);
   useEffect(() => {
     if (!android || !id || ended) return;
     let active = true;
@@ -49,33 +87,29 @@ function AppLoader() {
   }, [data, ended]);
 
   if (ended || error?.status === 401) return <Navigate to={postLoginPath(location.pathname, false, location.search)} replace />;
-  if (id) return <Outlet />;
+  if (id) return <PublishQueue key={id} owner={id}>
+    {connecting && <div className="nova-connection" role="status">{connecting}</div>}
+    <Outlet />
+  </PublishQueue>;
 
   return (
-    <div className="app-loader">
-      <div className="loader-content">
-        <div className="auth--logo">
-          <img src="/nova.svg" alt="" className="logo--img" />
+    <main className="app-loader" aria-busy={isFetching}>
+      {isFetching ? (
+        <div className="nova-loading" role="status" aria-label="Opening ChatNOVA">
+          <NovaWord />
+          {cachedName && <span className="session-account">@{cachedName}</span>}
         </div>
-        <h2>ChatNOVA</h2>
-        {isFetching ? (
-          <>
-            <div className="loader-stage" aria-hidden="true">
-              <div className="center-pin"></div>
-              <div className="loader-spinner"></div>
-            </div>
-            <p role="status">Checking authentication...</p>
-          </>
-        ) : (
-          <>
-            <p role="status">Couldn't check your session. Check your connection and try again.</p>
-            <button type="button" className="get-started-btn" onClick={() => refetch()}>
-              Try again
-            </button>
-          </>
-        )}
-      </div>
-    </div>
+      ) : (
+        <section className="session-retry">
+          <img src="/nova.svg" alt="ChatNOVA" width="52" height="52" />
+          {cachedName && <strong className="session-account">@{cachedName}</strong>}
+          <p role="status">{navigator.onLine
+            ? "Couldn’t connect to ChatNOVA. Check your connection and try again."
+            : "You’re offline. Reconnect to open your chats."}</p>
+          <button type="button" onClick={() => refetch()}>Try again</button>
+        </section>
+      )}
+    </main>
   );
 }
 

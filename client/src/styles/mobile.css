@@ -1,17 +1,32 @@
+/* A screen owns its insets once. Modal dialogs in the top layer are separate viewports. */
+.chat-page, .linked-post-page, .nova-auth, .app-loader {
+    padding: var(--safe-top) var(--safe-right) var(--safe-bottom) var(--safe-left);
+}
+body[data-chatnova-theme] .chat-page { background: var(--bg-panel); }
+@media (max-width: 1023px) {
+    .contact-drawer[open] {
+        padding: var(--safe-top) calc(var(--space-4) + var(--safe-right))
+            var(--safe-bottom) calc(var(--space-4) + var(--safe-left));
+    }
+    .contact-drawer[open] header {
+        min-height: var(--bar-height);
+        justify-content: start;
+        margin-bottom: var(--space-2);
+        font-size: 16px;
+    }
+}
 /* The app frame owns the phone breakpoint. Narrow desktop panes also use
    container queries inside their respective components. */
 @media (width < 768px) {
     :root {
         --app-height: min(100dvh, var(--visible-height, 100dvh));
         --app-top: var(--visible-top, 0px);
-        --safe-bottom: env(safe-area-inset-bottom, 0px);
     }
 
     .chat-page {
         position: fixed;
         inset: var(--app-top) 0 auto;
         height: var(--app-height);
-        padding: env(safe-area-inset-top) env(safe-area-inset-right) 0 env(safe-area-inset-left);
         flex-direction: column;
     }
     body[data-chatnova-theme] .chat-page > :is(.chat-sidebar, main) {
@@ -34,7 +49,7 @@
     .chat-page > .nova-rail {
         order: 1;
         width: 100%;
-        padding: 5px 6px calc(5px + var(--safe-bottom));
+        padding: 5px 6px;
         border-top: 1px solid var(--border-subtle);
         background: var(--bg-panel);
         overflow: visible;
@@ -68,7 +83,7 @@
         :is(input:not([type="file"]), textarea, select) {
         font-size: 16px;
     }
-    .chat-sidebar .inbox-heading { padding: 8px 12px; }
+    .chat-sidebar .inbox-heading { min-height: var(--bar-height); padding: 0 var(--space-3); }
     .inbox-heading .inbox-wordmark, .mobile-self .status-dot { display: none; }
     .inbox-heading h1 { font-size: 17px; margin: 0; }
     .mobile-self, .mobile-settings, .chat-page .back-button {
@@ -79,9 +94,9 @@
     }
     .mobile-self { background: none; border: 0; border-radius: 50%; }
     .chat-page .chat-window .chat-header {
-        height: 56px;
+        height: var(--bar-height);
         flex: none;
-        padding: 6px;
+        padding: 0 6px;
         gap: 2px;
     }
     .chat-page .chat-user-info { flex: 1; min-width: 0; gap: 4px; }
@@ -97,7 +112,7 @@
     .chat-page .chat-actions { gap: 0; flex: none; }
     .chat-page .chat-window .message-list { min-height: 0; padding: 12px; }
     .chat-page .chat-window .message-input-area {
-        padding: 7px 6px max(7px, var(--safe-bottom));
+        padding: 7px 6px;
         min-height: 0;
         gap: 2px;
     }
@@ -117,21 +132,21 @@
     .reaction-sheet button:hover { background: var(--brand-soft); }
 
     /* Dialog contents retain their own scrolling and busy/cancel handling. */
-    body[data-chatnova-theme] dialog[open]:not(.story-viewer, .photo-lightbox, .contact-drawer,
+    body[data-chatnova-theme] dialog[open]:not(.story-viewer, .photo-lightbox, .photo-studio, .contact-drawer,
         :has(.story-edit, .story-camera, .camera-preview, .camera-recipients)),
     body[data-chatnova-theme] .profile-modal-backdrop > .profile-modal {
         position: fixed;
         inset: auto 0 max(0px, calc(100dvh - var(--app-height) - var(--app-top)));
         width: 100%;
         max-width: none;
-        max-height: calc(var(--app-height) - max(12px, env(safe-area-inset-top)));
+        max-height: calc(var(--app-height) - max(12px, var(--safe-top)));
         margin: 0;
         padding-bottom: max(16px, var(--safe-bottom));
         border-radius: 22px 22px 0 0;
         overflow-y: auto;
         overscroll-behavior: contain;
     }
-    body[data-chatnova-theme] dialog:is(.contact-drawer, .story-viewer, .photo-lightbox,
+    body[data-chatnova-theme] dialog:is(.contact-drawer, .story-viewer, .photo-lightbox, .photo-studio,
         .story-composer:has(.story-edit, .story-camera, .camera-preview, .camera-recipients))[open] {
         inset: var(--app-top) 0 auto;
         margin: 0;
@@ -140,7 +155,6 @@
         width: 100%;
         max-width: none;
     }
-    .contact-drawer[open] { padding-block: env(safe-area-inset-top) var(--safe-bottom); }
     .emoji-sheet, .reaction-sheet {
         padding: 14px 8px;
         border: 0;

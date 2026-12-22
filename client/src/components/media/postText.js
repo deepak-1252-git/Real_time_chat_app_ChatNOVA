@@ -51,3 +51,34 @@ export function drawPostText(ctx, width, height, { text, position, color }) {
     lines.forEach((line, index) => ctx.fillText(line, 0, 46 + index * 64, 680));
     ctx.restore();
 }
+
+// Use the same layout coordinates for preview and export. Keep the rotated
+// bounding box inside the picture, including when the text is near an edge.
+export function paintCaption(ctx, width, height, overlay) {
+    const value = overlay.text.trim();
+    if (!value) return;
+    ctx.save();
+    ctx.scale(width / 800, width / 800);
+    ctx.font = "700 46px system-ui, sans-serif";
+    ctx.textAlign = "center";
+    ctx.textBaseline = "middle";
+    const lines = wrap(ctx, value);
+    const w = Math.min(680, Math.max(...lines.map(line => ctx.measureText(line).width))) + 46;
+    const h = lines.length * 59 + 22;
+    const c = Math.abs(Math.cos(overlay.angle)), s = Math.abs(Math.sin(overlay.angle));
+    const boxW = w * c + h * s, boxH = w * s + h * c;
+    const stageH = 800 * height / width;
+    const scale = Math.min(overlay.scale, 788 / boxW, (stageH - 12) / boxH);
+    const x = Math.max(boxW * scale / 2, Math.min(800 - boxW * scale / 2, overlay.x * 800));
+    const y = Math.max(boxH * scale / 2, Math.min(stageH - boxH * scale / 2, overlay.y * 800));
+    ctx.translate(x, y);
+    ctx.rotate(overlay.angle);
+    ctx.scale(scale, scale);
+    ctx.fillStyle = "rgba(0, 10, 8, .68)";
+    ctx.beginPath();
+    ctx.roundRect(-w / 2, -h / 2, w, h, 19);
+    ctx.fill();
+    ctx.fillStyle = overlay.color;
+    lines.forEach((line, i) => ctx.fillText(line, 0, (i - (lines.length - 1) / 2) * 59, 680));
+    ctx.restore();
+}

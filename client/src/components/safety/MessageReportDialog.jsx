@@ -57,7 +57,7 @@ export default function ReportDialog({ message, source = "direct", onReport, onC
             <p>Check its status in Settings → My reports.</p>
             <button type="button" ref={done} onClick={onClose}>Done</button></> :
             <form onSubmit={submit}>
-                <p>{disclosure} {source === "direct" && (message.photo || message.voiceMs) ?
+                <p>{disclosure} {(source === "direct" || source === "group") && (message.photo || message.voiceMs) ?
                     "A copy of this attachment will also be sent to moderators, even if the original later expires. " : ""}It is scheduled for deletion after 7 days.</p>
                 {children ?? <blockquote>{Array.from(source === "direct" ? message.message : message.text).slice(0, 280).join("")}</blockquote>}
                 <label>Report reason<select value={reason} onChange={e => setReason(e.target.value)}>

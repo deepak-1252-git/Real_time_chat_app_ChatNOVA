@@ -1,192 +1,167 @@
-import { useDialogBack } from "../../hooks/useMobileBack";
-import { useEffect, useId, useRef, useState } from "react";
-import { Camera, X } from "lucide-react";
+import { useEffect, useLayoutEffect, useRef, useState } from "react";
+import { Camera, Check, Pencil, X } from "lucide-react";
 import { authFetch } from "../../auth/webSession";
 import { saveProfile } from "../../cache/profile";
+import { cache } from "../../cache/client";
+import { useMobileBack } from "../../hooks/useMobileBack";
 import Avatar from "../globalcomp/Avatar";
-import IntroEditor from "../social/IntroEditor";
+import Modal from "../media/Modal";
+import ImageCropper from "../media/ImageCropper";
+import { profileDraft } from "./profileDraft";
 
-export default function EditProfileDialog({ profile, onClose, onSaved }) {
-    const dialog = useRef(null);
-    useDialogBack(dialog);
-    const nameId = useId();
-    const bioId = useId();
-    const [username, setUsername] = useState(profile?.username || "");
-    const [bio, setBio] = useState(profile?.bio || "");
-    const [saving, setSaving] = useState(false);
-    const [avatarFile, setAvatarFile] = useState(null);
-    const [avatarPreview, setAvatarPreview] = useState("");
-    const [uploadingAvatar, setUploadingAvatar] = useState(false);
-    const [introOpen, setIntroOpen] = useState(false);
+const square = [1, 1];
+
+function CropAvatar({ file, onUse, onClose }) {
+    const crop = useRef(null);
+    const [view, setView] = useState({ zoom: 1 });
+    const [ready, setReady] = useState(false);
+    const [busy, setBusy] = useState(false);
     const [error, setError] = useState("");
-    const [notice, setNotice] = useState("");
-
-    useEffect(() => {
-        const node = dialog.current;
-        node?.showModal();
-        return () => node?.close();
-    }, []);
-
-    useEffect(() => {
-        return () => { if (avatarPreview) URL.revokeObjectURL(avatarPreview); };
-    }, [avatarPreview]);
-
-    const busy = saving || uploadingAvatar;
-    const trimmedUsername = username.trim();
-    const trimmedBio = bio.trim();
-    const unchanged = trimmedUsername === (profile?.username || "") && trimmedBio === (profile?.bio || "");
-
-    function handleAvatarSelect(event) {
-        const file = event.target.files?.[0];
-        if (!file) return;
-        const allowed = ["image/jpeg", "image/png", "image/webp"];
-        if (!allowed.includes(file.type)) {
-            setError("Please select a JPG, PNG, or WEBP image.");
-            event.target.value = "";
-            return;
-        }
-        if (file.size > 2 * 1024 * 1024) {
-            setError("Image must be 2 MB or smaller.");
-            event.target.value = "";
-            return;
-        }
-        setError("");
-        setNotice("");
-        if (avatarPreview) URL.revokeObjectURL(avatarPreview);
-        setAvatarFile(file);
-        setAvatarPreview(URL.createObjectURL(file));
-    }
-
-    async function handleAvatarUpload() {
-        if (!avatarFile || uploadingAvatar) return;
-        setUploadingAvatar(true);
-        setError("");
-        setNotice("");
+    async function apply() {
+        setBusy(true);
         try {
-            const formData = new FormData();
-            formData.append("avatar", avatarFile);
-            const response = await authFetch(`${import.meta.env.VITE_API_URL || ""}/api/users/me/avatar`, {
-                method: "POST",
-                body: formData
-            });
-            const data = await response.json();
-            if (!response.ok || !data.success) throw new Error(data.message || "Unable to upload profile picture");
-            saveProfile(data.user);
-            setAvatarFile(null);
-            setAvatarPreview("");
-            setNotice("Profile picture updated.");
-            onSaved?.();
+            onUse(await crop.current.exportPhoto());
         } catch (err) {
-            setError(err.message || "Unable to upload profile picture");
-        } finally {
-            setUploadingAvatar(false);
+            setError(err.message);
+            setBusy(false);
         }
     }
-
-    async function handleSave(event) {
-        event.preventDefault();
-        if (busy || unchanged) return;
-        if (!/^[A-Za-z0-9_]{3,20}$/.test(trimmedUsername)) {
-            setError("Username must be 3–20 characters and contain only letters, numbers, or underscores.");
-            return;
-        }
-        if (trimmedBio.length > 120) {
-            setError("Bio must be 120 characters or fewer.");
-            return;
-        }
-        const payload = {};
-        if (trimmedUsername !== (profile?.username || "")) payload.username = trimmedUsername;
-        if (trimmedBio !== (profile?.bio || "")) payload.bio = trimmedBio;
-
-        setSaving(true);
-        setError("");
-        setNotice("");
-        try {
-            const response = await authFetch(`${import.meta.env.VITE_API_URL || ""}/api/users/me`, {
-                method: "PUT",
-                headers: { "Content-Type": "application/json" },
-                body: JSON.stringify(payload)
-            });
-            const data = await response.json();
-            if (!response.ok || !data.success) throw new Error(data.message || "Unable to update profile");
-            saveProfile(data.user);
-            setUsername(data.user.username || "");
-            setBio(data.user.bio || "");
-            setNotice("Profile saved.");
-            onSaved?.();
-        } catch (err) {
-            setError(err.message || "Unable to update profile");
-        } finally {
-            setSaving(false);
-        }
-    }
-
-    const memberSince = profile?.createdAt
-        ? new Date(profile.createdAt).toLocaleDateString(undefined, { year: "numeric", month: "long", day: "numeric" })
-        : "";
-
-    return <dialog ref={dialog} aria-labelledby="edit-profile-title" className="person-dialog person-edit-dialog"
-        onCancel={event => { event.preventDefault(); if (!busy) onClose(); }}>
-        <header>
-            <h2 id="edit-profile-title">Edit profile</h2>
-            <button type="button" aria-label="Close edit profile" disabled={busy} onClick={onClose}><X size={18}/></button>
+    return <Modal label="Crop profile photo" className="person-dialog avatar-crop" onDismiss={() => !busy && onClose()}>
+        <header><h2>Crop profile photo</h2>
+            <button type="button" aria-label="Cancel crop" onClick={onClose} disabled={busy}><X size={20}/></button>
         </header>
+        <div className="crop-circle">
+            <ImageCropper ref={crop} ratio={square} file={file} tool="crop" view={view} onChange={setView}
+                onReady={setReady} onError={setError} disabled={busy}/>
+        </div>
+        <p>Drag to position. Pinch or scroll to zoom.</p>
+        {error && <p role="alert">{error}</p>}
+        <div className="person-actions">
+            <button type="button" onClick={() => setView({ zoom: 1 })} disabled={busy}>Reset</button>
+            <button type="button" disabled={!ready || busy || !!error} onClick={apply}>Use photo</button>
+        </div>
+    </Modal>;
+}
 
-        <div className="person-edit-avatar">
-            <Avatar name={profile?.username || "Your profile"} src={avatarPreview || profile?.profilePicture} size={76}/>
-            <div className="person-edit-avatar-controls">
-                <label className="person-upload-btn">
-                    <Camera size={16} aria-hidden="true"/>
-                    <span>{avatarFile ? "Choose another photo" : "Change photo"}</span>
-                    <input type="file" accept="image/jpeg,image/png,image/webp,.jpg,.jpeg,.png,.webp"
-                        onChange={handleAvatarSelect} disabled={busy} aria-label="Choose profile picture"/>
-                </label>
-                {avatarFile && <div className="person-actions">
-                    <button type="button" className="person-primary" onClick={handleAvatarUpload} disabled={busy}>
-                        {uploadingAvatar ? "Uploading…" : "Upload"}
-                    </button>
-                    <button type="button" onClick={() => { setAvatarFile(null); setAvatarPreview(""); setError(""); }} disabled={busy}>
-                        Cancel
-                    </button>
-                </div>}
+export default function OwnerIdentity({ profile, presence, online, onSaved }) {
+    const [draft, setDraft] = useState(null);
+    const [source, setSource] = useState(null);
+    const [error, setError] = useState("");
+    const [busy, setBusy] = useState(false);
+    const [notice, setNotice] = useState("");
+    const root = useRef(null);
+    const focus = useRef("");
+    const editing = Boolean(draft);
+    const fields = draft || profileDraft(profile);
+    const preview = draft?.preview;
+    useEffect(() => () => { if (preview) URL.revokeObjectURL(preview); }, [preview]);
+    useLayoutEffect(() => {
+        if (!editing) return;
+        const parent = root.current.closest(".person-view");
+        if (parent) parent.scrollTop = 0;
+        if (focus.current) root.current.querySelector(focus.current)?.focus({ preventScroll: true });
+    }, [editing]);
+    function cancel() {
+        if (busy) return;
+        setDraft(null);
+        setError("");
+    }
+    useMobileBack(editing && !source, cancel);
+    function edit(target) {
+        setNotice("");
+        setError("");
+        focus.current = target;
+        setDraft(profileDraft(profile));
+    }
+    function choose(event) {
+        const file = event.target.files?.[0];
+        event.target.value = "";
+        if (!file) return;
+        setNotice("");
+        if (!["image/jpeg", "image/png", "image/webp"].includes(file.type) || file.size > 10000000) {
+            setError("Choose a JPEG, PNG or WebP photo up to 10 MB.");
+            return;
+        }
+        setError("");
+        setSource(file);
+    }
+    function cropped(blob) {
+        focus.current = "";
+        setDraft({ ...fields, blob, preview: URL.createObjectURL(blob) });
+        setSource(null);
+    }
+    async function save(event) {
+        event.preventDefault();
+        if (busy || !draft) return;
+        const username = draft.username.trim();
+        if (!/^[A-Za-z0-9_]{3,20}$/.test(username)) {
+            setError("Use 3–20 letters, digits or underscores for your username.");
+            return;
+        }
+        const form = new FormData();
+        if (username !== profile.username) form.append("username", username);
+        const original = profileDraft(profile);
+        if (draft.bio.trim() !== original.bio || draft.bioAudience !== original.bioAudience) {
+            form.append("bio", draft.bio.trim());
+            form.append("bioAudience", draft.bioAudience);
+        }
+        if (draft.blob) form.append("avatar", draft.blob, "avatar.jpg");
+        if (![...form.keys()].length) return cancel();
+        setBusy(true);
+        setError("");
+        try {
+            const res = await authFetch((import.meta.env.VITE_API_URL || "") + "/api/users/me", { method: "PUT", body: form });
+            const data = await res.json();
+            if (!res.ok || !data.success) throw new Error(data.message || "Unable to save profile.");
+            saveProfile(data.user);
+            if (form.has("bio")) cache.setQueryData(["profile", "me"], old => old && ({
+                ...old, intro: draft.bioAudience === "self" ? draft.bio.trim() : "", introAudience: "self"
+            }));
+            setDraft(null);
+            setNotice("Profile saved.");
+            onSaved();
+        } catch (err) {
+            setError(err.message || "Could not update your profile.");
+        } finally { setBusy(false); }
+    }
+
+    return <form ref={root} className="owner-profile" onSubmit={save}
+        onKeyDown={event => { if (event.key === "Escape" && !source) cancel(); }}>
+        <div className="person-identity">
+            <label className="person-avatar owner-avatar">
+                <Avatar name={profile.username} src={preview || profile.profilePicture} size={92} isOnline={online}/>
+                <span><Camera size={15}/></span>
+                <input type="file" accept="image/jpeg,image/png,image/webp" aria-label="Choose profile picture"
+                    onChange={choose} disabled={busy}/>
+            </label>
+            <div className="person-name">
+                {editing ? <input aria-label="Username" autoComplete="username" disabled={busy} maxLength={20}
+                    value={draft.username} onChange={e => setDraft({ ...draft, username: e.target.value })}/> :
+                    <h1><button type="button" className="edit-name" onClick={() => edit("input[aria-label=Username]")}>
+                        {profile.username} <Pencil size={15} aria-hidden="true"/>
+                    </button></h1>}
+                {presence && <span className={online ? "person-online" : ""}>{presence}</span>}
             </div>
         </div>
-
-        <form className="person-edit-form" onSubmit={handleSave}>
-            <div className="person-field">
-                <label htmlFor={nameId}>Username</label>
-                <input id={nameId} type="text" value={username} minLength={3} maxLength={20}
-                    autoComplete="username" disabled={busy}
-                    onChange={event => { setUsername(event.target.value); setNotice(""); }}/>
+        {editing ? <>
+            <textarea rows={3} maxLength={240} aria-label="Bio" placeholder="Add your bio" disabled={busy}
+                value={draft.bio} onChange={e => setDraft({ ...draft, bio: e.target.value })}/>
+            <div className="bio-meta">
+                <select aria-label="Bio visibility" value={draft.bioAudience} disabled={busy}
+                    onChange={e => setDraft({ ...draft, bioAudience: e.target.value })}>
+                    <option value="everyone">Everyone signed in</option><option value="self">Only me</option>
+                </select>
+                <small>{draft.bio.length}/240</small>
             </div>
-            <div className="person-field">
-                <label htmlFor={bioId}>Bio</label>
-                <textarea id={bioId} rows={3} maxLength={120} value={bio} disabled={busy}
-                    placeholder="Tell people a little about yourself…"
-                    onChange={event => { setBio(event.target.value.slice(0, 120)); setNotice(""); }}/>
-                <small>{bio.length}/120</small>
+            <div className="person-actions save-profile">
+                <button type="button" disabled={busy} onClick={cancel}>Cancel</button>
+                <button type="submit" className="person-primary" disabled={busy}><Check size={16}/>{busy ? "Saving…" : "Save"}</button>
             </div>
-            <div className="person-actions">
-                <button type="button" disabled={busy} onClick={onClose}>Close</button>
-                <button type="submit" className="person-primary" disabled={busy || unchanged}>
-                    {saving ? "Saving…" : "Save changes"}
-                </button>
-            </div>
-        </form>
-
-        <section className="person-edit-intro" aria-label="Social intro">
-            <button type="button" aria-expanded={introOpen} onClick={() => setIntroOpen(open => !open)}>
-                {introOpen ? "Hide social intro" : "Edit social intro"}
-            </button>
-            {introOpen && <IntroEditor/>}
-        </section>
-
-        {(profile?.email || memberSince) && <dl className="person-account-meta">
-            {profile?.email && <div><dt>Email</dt><dd>{profile.email}</dd></div>}
-            {memberSince && <div><dt>Member since</dt><dd>{memberSince}</dd></div>}
-        </dl>}
-
+        </> : <button type="button" className="person-bio edit-bio" onClick={() => edit("textarea")}>
+            {fields.bio || "Add a bio"} {fields.bioAudience === "self" && fields.bio && <small>Only me</small>}
+        </button>}
         {error && <p role="alert">{error}</p>}
-        {notice && <p className="person-notice" role="status">{notice}</p>}
-    </dialog>;
+        {notice && <p role="status" className="person-notice">{notice}</p>}
+        {source && <CropAvatar file={source} onClose={() => setSource(null)} onUse={cropped}/>}
+    </form>;
 }

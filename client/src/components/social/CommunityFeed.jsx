@@ -1,216 +1,85 @@
-import PostCard from "./PostCard";
-import { useCallback, useEffect, useRef, useState } from "react";
-import { Link } from "react-router-dom";
-import { ChevronLeft, ChevronRight, Plus, RefreshCw, Search, Shuffle, UserSearch, X } from "lucide-react";
+import { useRef, useState } from "react";
+import { Plus, RefreshCw, Search, UserSearch } from "lucide-react";
 import Avatar from "../globalcomp/Avatar";
-import StoryComposer from "./StoryComposer";
 import StoryLink from "./StoryLink";
 import StoryViewer from "./StoryViewer";
-import PostComposer from "./PostComposer";
-import { communityFeed, profilePostPage } from "./postsApi";
-import { cache } from "../../cache/client";
-import { usePrivateRead } from "./usePrivateRead";
+import PostCard from "./PostCard";
+import MorePosts from "./MorePosts";
+import { groupStories } from "./storyPlayback";
 import { useStories } from "./useStories";
+import { usePostPages } from "./usePostPages";
+import { usePullToRefresh } from "../../hooks/usePullToRefresh";
+import { refresh } from "../../cache/client";
 import "../../styles/profile-posts.css";
 import "../../styles/community-feed.css";
 
-function StoryStrip({ onShared }) {
+function StoryStrip({ onCamera }) {
     const [preview, setPreview] = useState(null);
-    const [compose, setCompose] = useState(false);
-    const { rows, message, retry, refresh } = useStories("");
-    return (
-        <section aria-labelledby="stories-heading">
-            <div className="feed-section-title">
-                <h2 id="stories-heading">Stories</h2>
-                <Link to="/stories">24h updates →</Link>
-            </div>
-            <div className="story-strip">
-                <button type="button" className="story-link" aria-haspopup="dialog" onClick={() => setCompose(true)}>
-                    <i>
-                        <Plus />
-                    </i>
-                    Your story
-                </button>
-                {compose && <StoryComposer onClose={() => setCompose(false)} onPublished={() => {
-                    setCompose(false);
-                    onShared();
-                }} />}
-                {rows?.map((item) => (
-                    <StoryLink key={item._id} className="story-link" item={item} rows={rows} onOpen={setPreview}>
-                        <i>
-                            <Avatar name={item.username} size={45} />
-                        </i>
-                        {item.username}
-                    </StoryLink>
-                ))}
-                {!rows && (
-                    <small role="status">
-                        {message} {retry && <button onClick={refresh}>Retry</button>}
-                    </small>
-                )}
-            </div>
-            {preview && <StoryViewer {...preview} onClose={() => setPreview(null)} />}
-        </section>
-    );
+    const { rows, message, retry, refresh: reload } = useStories("?strip=1");
+    const groups = groupStories(rows);
+    const own = groups.find(group => group.start.mine);
+    const ordered = own ? [own, ...groups.filter(group => group !== own)] : groups;
+    const queue = ordered.flatMap(group => group.items);
+    const add = <button type="button" className={own ? "story-add-small" : "story-link story-add"}
+        aria-label="Add to your story" onClick={onCamera}>
+        {own ? <Plus size={15}/> : <><i><Plus/></i>Your story</>}
+    </button>;
+    return <section className="story-strip" aria-label="Stories">
+        {!own && add}
+        {ordered.map(({ start, items, seen }) => <div className="story-person" key={start.author}>
+            <StoryLink className={"story-link" + (seen ? " story-seen" : "")} item={start} rows={queue} onOpen={setPreview}>
+                <i><Avatar name={start.username} src={start.profilePicture} size={47}/></i>
+                <span dir="auto">{start.mine ? "Your story" : start.username}</span>
+                <b aria-label={items.length + " stories"}>{items.length}</b>
+            </StoryLink>
+            {start.mine && add}
+        </div>)}
+        {!rows && <small role="status">{message}</small>}
+        {retry && <button type="button" onClick={reload}>Retry stories</button>}
+        {preview && <StoryViewer {...preview} onClose={() => { setPreview(null); reload(); }}/>}
+    </section>;
 }
 
-function FeedPage({ viewer, mine, search, onFind, onProfile, onRestart, heading }) {
-    const [trail, setTrail] = useState([]);
-    const { before, anchor } = trail.at(-1) || {};
-    // Keep the first page on the same snapshot during socket invalidations
-    // and back navigation. An explicit restart mounts a new FeedPage.
-    const pinned = useRef(null);
-    const read = useCallback(
-        async (signal) => {
-            if (mine) return profilePostPage("me", before, signal);
-            const query = new URLSearchParams();
-            const head = anchor || pinned.current;
-            if (head) query.set("anchor", head);
-            if (before) query.set("before", before);
-            return communityFeed(query, signal);
-        },
-        [mine, before, anchor]
-    );
-    const [result, retry] = usePrivateRead(mine ? ["posts", "me", before || ""] : ["feed", anchor || "", before || ""], read);
-    const page = result?.value;
-    useEffect(() => {
-        if (!mine && page?.anchor) pinned.current = page.anchor;
-    }, [mine, page?.anchor]);
-
-    function move(forward) {
-        setTrail(current => forward ?
-            [...current, { before: page.next, anchor: page.anchor }] : current.slice(0, -1));
-        heading.current?.focus({ preventScroll: true });
-        heading.current?.scrollIntoView({ block: "start" });
-    }
-    const query = search.trim().toLocaleLowerCase();
-    const visible = page?.items.filter((post) =>
-        [post.username || "", post.caption || "", post.alt || ""].some((value) =>
-            value.toLocaleLowerCase().includes(query)
-        )
-    );
-    return (
-        <>
-            {!page && (
-                <p className="feed-empty" role="status">
-                    {result?.message ||
-                        (navigator.onLine ? "Loading posts…" : "Reconnect to view your feed.")}
-                </p>
-            )}
-            {result?.retry && <div className="feed-retry">
-                <button type="button" onClick={retry}>Try again</button>
-                {!mine && <button type="button" onClick={onRestart}>Restart feed</button>}
-            </div>}
-            {!mine && page && <div className="feed-order">
-                <span><Shuffle size={15} aria-hidden="true" /> Shuffled for this session</span>
-                {page.hasNew && <button type="button" onClick={onRestart}>
-                    <RefreshCw size={14} aria-hidden="true"/> New posts available
-                </button>}
-            </div>}
-            {visible?.length === 0 && (
-                <div className="feed-empty">
-                    <p>
-                        {query
-                            ? "No matching posts on this page."
-                            : mine
-                              ? "Your photo posts will appear here."
-                              : "New posts from the community will appear here."}
-                    </p>
-                    {!mine && !query && <button onClick={onFind}>Find people</button>}
-                </div>
-            )}
-            <div className="feed-grid">
-                {visible?.map(post => <PostCard key={post._id} post={post} readAt={page.readAt}
-                    owner={mine || post.author === viewer} refresh={retry} onProfile={onProfile}/>)}
-            </div>
-            {(before || page?.next) && <nav className="feed-pages" aria-label="Feed pages">
-                <button type="button" disabled={!before} onClick={() => move(false)}>
-                    <ChevronLeft size={16} aria-hidden="true" /> {mine ? "Newer" : "Previous"}
-                </button>
-                <span role="status" aria-live="polite">Page {trail.length + 1}</span>
-                <button type="button" disabled={!page?.next} onClick={() => move(true)}>
-                    {mine ? "Older" : "Next"} <ChevronRight size={16} aria-hidden="true" />
-                </button>
-            </nav>}
-        </>
-    );
-}
-
-export default function CommunityFeed({ viewer, onFind, onProfile }) {
+export default function CommunityFeed({ viewer, onFind, onProfile, onCamera }) {
     const [mine, setMine] = useState(false);
     const [search, setSearch] = useState("");
-    const [compose, setCompose] = useState(false);
-    const [revision, setRevision] = useState(0);
-    const [notice, setNotice] = useState("");
-    const heading = useRef(null);
+    const list = useRef(null);
+    const posts = usePostPages(mine ? "me" : null);
     function restart() {
-        // Remounting alone can reuse a still-fresh cached first page.
-        cache.removeQueries({ queryKey: mine ? ["posts", "me", ""] : ["feed", "", ""], exact: true });
-        setRevision(value => value + 1);
+        list.current?.scrollTo(0, 0);
+        return Promise.all([posts.restart(), refresh("stories")]);
     }
-    return (
-        <main className="community-feed">
-            <div className="feed-shell">
-                <div className="feed-toolbar">
-                    <label>
-                        <Search size={16} />
-                        <input
-                            type="search"
-                            aria-label="Search this page of posts"
-                            title="Search this page of posts"
-                            placeholder="Search"
-                            value={search}
-                            onChange={(e) => setSearch(e.target.value)}
-                        />
-                    </label>
-                    <button className="feed-find" type="button" aria-label="Find people" title="Find people" onClick={onFind}>
-                        <UserSearch size={18}/><span>Find people</span>
-                    </button>
-                    <button
-                        className="new-post" type="button" aria-haspopup="dialog"
-                        onClick={() => {
-                            setCompose(true);
-                            setNotice("");
-                        }}
-                    >
-                        <Plus size={16} /> Add post
-                    </button>
+    const pull = usePullToRefresh(list, restart, mine);
+    const query = search.trim().toLocaleLowerCase();
+    const visible = posts.entries.filter(({ post }) => [post.username, post.caption, post.alt]
+        .some(value => (value || "").toLocaleLowerCase().includes(query)));
+    function filter(value) {
+        list.current.scrollTop = 0;
+        setMine(value);
+    }
+    return <main className="community-feed" aria-label="Community feed" ref={list}>
+        <div className="feed-shell">
+            <div className="feed-toolbar">
+                <label><Search size={16}/><input type="search" aria-label="Search posts" placeholder="Search"
+                    value={search} onChange={e => { list.current.scrollTop = 0; setSearch(e.target.value); }}/></label>
+                <button type="button" aria-label="Find people" title="Find people" onClick={onFind}><UserSearch size={19}/></button>
+                <div className="feed-filters">
+                    <button type="button" aria-pressed={!mine} onClick={() => filter(false)}>All</button>
+                    <button type="button" aria-pressed={mine} onClick={() => filter(true)}>My posts</button>
                 </div>
-                {compose && <PostComposer onClose={() => setCompose(false)} onPublished={() => {
-                    setCompose(false);
-                    setMine(true);
-                    setSearch("");
-                    setRevision(n => n + 1);
-                    setNotice("Post published.");
-                }} />}
-                {notice && (
-                    <p role="status">
-                        {notice}{" "}
-                        <button aria-label="Dismiss notice" onClick={() => setNotice("")}>
-                            <X size={14} />
-                        </button>
-                    </p>
-                )}
-                <StoryStrip onShared={() => setNotice("Story shared.")} />
-                <section aria-labelledby="community-title">
-                    <div className="feed-section-title">
-                        <h1 id="community-title" ref={heading} tabIndex={-1}>Community Feed</h1>
-                        <div className="feed-filters">
-                            <button aria-pressed={!mine} onClick={() => setMine(false)}>
-                                All
-                            </button>
-                            <button aria-pressed={mine} onClick={() => setMine(true)}>
-                                My posts
-                            </button>
-                            <button type="button" aria-label="Refresh feed" title="Refresh feed" onClick={restart}>
-                                <RefreshCw size={14} />
-                            </button>
-                        </div>
-                    </div>
-                    <FeedPage viewer={viewer} onProfile={onProfile} key={mine + ":" + revision} mine={mine} search={search} onFind={onFind}
-                        onRestart={restart} heading={heading} />
-                </section>
+                <button type="button" aria-label="Refresh feed" onClick={restart}><RefreshCw size={16}/></button>
             </div>
-        </main>
-    );
+            {(pull.pending || pull.distance > 0) && <small role="status">{pull.pending ? "Refreshing…" :
+                pull.ready ? "Release to refresh" : "Pull to refresh"}</small>}
+            <StoryStrip onCamera={onCamera}/>
+            {posts.hasNew && <button type="button" className="new-feed-items" onClick={restart}>See new posts</button>}
+            {!visible.length && !posts.busy && !posts.error && !posts.more && <div className="feed-empty">
+                {query ? "No matching posts." : mine ? "Share your first post from Camera." : "No posts yet."}
+            </div>}
+            <div className="feed-grid">{visible.map(({ post, readAt }) =>
+                <PostCard key={post._id} post={post} readAt={readAt} owner={mine || post.author === viewer}
+                    refresh={posts.refresh} onProfile={onProfile}/>)}</div>
+            <MorePosts posts={posts}/>
+        </div>
+    </main>;
 }

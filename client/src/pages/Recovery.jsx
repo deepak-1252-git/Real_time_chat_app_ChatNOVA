@@ -1,82 +1,56 @@
 import { useEffect, useState } from "react";
 import { Link, useLocation } from "react-router-dom";
-import AuthShell, { AuthNav } from "../components/auth/AuthShell";
-
+import AuthShell from "../components/auth/AuthShell";
+import EmailCode from "../components/auth/EmailCode";
+import { emailRequest } from "../auth/emailCodes";
 
 export default function Recovery({ confirm = false }) {
     const { hash } = useLocation();
-    const [link] = useState(() => new URLSearchParams(hash.slice(1)));
-    const [email, setEmail] = useState("");
+    const [proof, setProof] = useState(() => {
+        if (!confirm) return null;
+        const link = new URLSearchParams(hash.slice(1));
+        return { id: link.get("id"), token: link.get("token") };
+    });
     const [done, setDone] = useState(false);
     const [error, setError] = useState("");
     const [busy, setBusy] = useState(false);
-    const [cooldown, setCooldown] = useState(0);
-    const id = link.get("id");
-    const token = link.get("token");
-    const missing = confirm && (!/^[a-f\d]{24}$/.test(id || "") || !/^[\w-]{43}$/.test(token || ""));
+    const missing = proof && (!/^[a-f\d]{24}$/.test(proof.id || "") || !/^[\w-]{43}$/.test(proof.token || ""));
 
     useEffect(() => {
         if (confirm && window.location.hash) window.history.replaceState(window.history.state, "", window.location.pathname);
     }, [confirm]);
-    useEffect(() => {
-        if (!cooldown) return;
-        const timer = window.setTimeout(() => setCooldown(n => n - 1), 1000);
-        return () => clearTimeout(timer);
-    }, [cooldown]);
 
     async function submit(event) {
         event.preventDefault();
-        if (busy || cooldown) return;
-        setError("");
+        if (busy) return;
         const fields = new FormData(event.currentTarget);
         const password = fields.get("password");
-        if (confirm && password !== fields.get("repeat")) { setError("Passwords do not match."); return; }
+        if (password !== fields.get("repeat")) return setError("Passwords do not match.");
         setBusy(true);
+        setError("");
         try {
-            const response = await fetch((import.meta.env.VITE_API_URL || "") + "/api/auth/recovery/" + (confirm ? "confirm" : "start"), {
-                method: "POST", headers: { "Content-Type": "application/json" },
-                body: JSON.stringify(confirm ? { id, token, password } : { email })
-            });
-            if (!response.ok) {
-                const data = await response.json();
-                throw new Error(data.message || "Recovery is unavailable. Try again.");
-            }
+            await emailRequest("recovery", "confirm", { id: proof.id, token: proof.token, password });
             setDone(true);
-            if (!confirm) setCooldown(60);
         } catch (err) { setError(err.message || "Could not reach ChatNOVA. Try again."); }
         finally { setBusy(false); }
     }
 
-    let title = "Forgot your password?";
-    let description = "Enter your verified email address to request a reset link.";
-    if (confirm) {
-        title = "Choose a new password";
-        description = "Resetting your password signs you out of your previous sessions.";
-    }
-    if (missing) {
-        title = "Open your reset link";
-        description = "Reopen the link from your email or request a new one below.";
-    } else if (done) {
-        title = confirm ? "Password reset" : "Check your inbox";
-        description = confirm ? "Sign in with your new password to return to your chats." :
-            "If " + email + " belongs to a verified account, a link will arrive shortly. It expires after 15 minutes.";
-    }
-    return <AuthShell><section className="auth-pane" aria-labelledby="reset-title">
-        <AuthNav back="/login"/>
-        <h1 id="reset-title">{title}</h1><p aria-live="polite">{description}</p>
-        {!missing && !(confirm && done) && <form onSubmit={submit}>
-            {!confirm && !done && <label>Email address<input type="email" autoComplete="email" required maxLength={254}
-                value={email} onChange={event => setEmail(event.target.value)} /></label>}
-            {confirm && <>
-                <label>New password<input name="password" type="password" autoComplete="new-password" required minLength={8} /></label>
-                <label>Confirm new password<input name="repeat" type="password" autoComplete="new-password" required minLength={8} /></label>
+    return <AuthShell><section className="auth-pane" aria-label="Password recovery">
+        {done ? <>
+            <h1>Password reset</h1>
+            <p>Sign in with your new password to return to your chats.</p>
+        </> : !proof ? <EmailCode purpose="recovery" onVerified={setProof}/> :
+            missing ? <h1>Request a new code</h1> : <>
+                <h1>Choose a new password</h1>
+                <p>Resetting your password signs you out on all devices.</p>
+                <form onSubmit={submit}>
+                    <label>New password<input name="password" type="password" autoComplete="new-password" required minLength={8} /></label>
+                    <label>Confirm new password<input name="repeat" type="password" autoComplete="new-password" required minLength={8} /></label>
+                    {error && <div role="alert">{error}</div>}
+                    <button disabled={busy}>{busy ? "Resetting…" : "Reset password"}</button>
+                </form>
             </>}
-            {error && <div role="alert">{error}</div>}
-            <button disabled={busy || cooldown > 0}>{busy ? "Please wait…" : confirm ? "Reset password" :
-                cooldown ? "Resend in " + cooldown + "s" : done ? "Resend email" : "Send reset link"}</button>
-        </form>}
-        {!confirm && done && <button className="signup-text" onClick={() => { setDone(false); setCooldown(0); setError(""); }}>Change email address</button>}
-        {confirm && !done && <Link to="/forgot-password">Request another link</Link>}
-        <Link to="/login">{confirm && done ? "Sign in with new password" : "Back to sign in"}</Link>
+        {proof && !done && (error || missing) && <Link to="/forgot-password" onClick={() => { setProof(null); setError(""); }}>Request another code</Link>}
+        <Link to="/login">{done ? "Sign in with new password" : "Back to sign in"}</Link>
     </section></AuthShell>;
 }

@@ -83,10 +83,13 @@ export function watchGroupSummaries(load) {
 
 export function resetGroups(id) {
     if (typeof id !== "string") {
+        discard({ queryKey: ["media", "group"] });
         discard({ queryKey: ["group"] });
         discard({ queryKey: ["groups"] });
         return;
     }
+    discard({ queryKey: ["media", "group", id] });
+    discard({ queryKey: ["groups", "roster", id] });
     discard({ queryKey: ["group", id] });
     discard({ queryKey: ["groups", "detail", id] });
     discard({ queryKey: groupInboxKey });

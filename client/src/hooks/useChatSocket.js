@@ -7,10 +7,31 @@ import socket from "../socket";
 function useChatSocket(userId, { onTyping, onStopTyping, onPresenceUpdated }) {
     const [onlineUsers, setOnlineUsers] = useState([]);
     const activeChatRef = useRef(null);
+    const paused = useRef(document.hidden);
 
     useEffect(() => {
         if (!userId) return;
-        const connect = () => socket.emit("activeChat", { userId: activeChatRef.current });
+        function connect() {
+            const peer = paused.current ? null : activeChatRef.current;
+            activeChat(peer);
+            if (!socket.connected) return;
+            socket.emit("activeChat", { userId: peer });
+            if (peer) socket.emit("mark-messages-read", { senderId: peer });
+        }
+        function pause() {
+            if (paused.current) return;
+            paused.current = true;
+            connect();
+        }
+        function resume() {
+            if (!paused.current) return;
+            paused.current = false;
+            connect();
+        }
+        const visibility = () => document.hidden ? pause() : resume();
+        document.addEventListener("visibilitychange", visibility);
+        window.addEventListener("chatnova-pause", pause);
+        window.addEventListener("chatnova-resume", resume);
         socket.on("connect", connect);
         socket.on("onlineUsers", setOnlineUsers);
         socket.on("user-typing", onTyping);
@@ -18,6 +39,9 @@ function useChatSocket(userId, { onTyping, onStopTyping, onPresenceUpdated }) {
         socket.on("presenceUpdated", onPresenceUpdated);
         if (socket.connected) connect();
         return () => {
+            document.removeEventListener("visibilitychange", visibility);
+            window.removeEventListener("chatnova-pause", pause);
+            window.removeEventListener("chatnova-resume", resume);
             socket.off("connect", connect);
             socket.off("onlineUsers", setOnlineUsers);
             socket.off("user-typing", onTyping);
@@ -40,14 +64,12 @@ function useChatSocket(userId, { onTyping, onStopTyping, onPresenceUpdated }) {
     };
 
     const setActiveChat = (userId) => {
-        activeChat(userId);
+        activeChat(paused.current ? null : userId);
         activeChatRef.current = userId
             ? String(userId)
             : null;
 
-        socket.emit("activeChat", {
-            userId: activeChatRef.current
-        });
+        if (socket.connected && !paused.current) socket.emit("activeChat", { userId: activeChatRef.current });
     };
     const emitTyping = (recipientId) => {
         socket.emit("typing", { recipientId });
@@ -58,7 +80,7 @@ function useChatSocket(userId, { onTyping, onStopTyping, onPresenceUpdated }) {
     };
 
     const markMessagesRead = (senderId) => {
-        socket.emit("mark-messages-read", { senderId });
+        if (socket.connected && !paused.current) socket.emit("mark-messages-read", { senderId });
     };
 
     return {

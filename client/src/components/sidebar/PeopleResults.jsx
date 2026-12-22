@@ -1,17 +1,11 @@
-import { useCallback } from "react";
 import { ChevronRight, UsersRound } from "lucide-react";
 import Avatar from "../globalcomp/Avatar";
 
 const states = { connected: "Connected", request_sent: "Requested", request_received: "Incoming request" };
 
-export default function PeopleResults({ users, query, current, onOpen, onMore, hasMore, loading, error, retry }) {
-    const scroll = useCallback(event => {
-        const el = event.currentTarget;
-        if (!loading && !error && hasMore && el.scrollHeight - el.scrollTop - el.clientHeight < 84) onMore();
-    }, [loading, error, hasMore, onMore]);
-
-    return <section className="people-results" aria-label="People results" onScroll={scroll}>
-        <h2>{query.trim() ? "Search results" : "People on ChatNOVA"}</h2>
+export default function PeopleResults({ users, current, onOpen, onMore, hasMore, loading, error, retry }) {
+    return <section className="people-results" aria-label="Find people">
+        <h2>Find people</h2>
         {users.map(person => <button key={person.userId} type="button"
             className="people-result" data-profile={person.userId}
             aria-label={"View profile of " + person.username}
@@ -26,9 +20,9 @@ export default function PeopleResults({ users, query, current, onOpen, onMore, h
         </button>)}
         {loading && <p role="status">Looking for people…</p>}
         {!loading && error && <div role="alert"><p>{error}</p><button type="button" onClick={retry}>Try again</button></div>}
-        {!error && !loading && !users.length && <div className="people-empty" role="status">
+        {!error && !loading && !hasMore && !users.length && <div className="people-empty" role="status">
             <UsersRound aria-hidden="true" size={30}/>
-            <strong>No people found</strong>
+            <strong>No new people found</strong>
             <p>Try another username or check the spelling.</p>
         </div>}
         {!loading && !error && hasMore && <button className="people-more" type="button" onClick={onMore}>Show more people</button>}

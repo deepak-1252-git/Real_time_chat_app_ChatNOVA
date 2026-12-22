@@ -1,10 +1,9 @@
-import { useState } from "react";
 import { Link } from "react-router-dom";
-import { ArrowLeft, Clock3, Moon, Sun, Users } from "lucide-react";
+import { Clock3, Users } from "lucide-react";
 import "../../styles/nova-auth.css";
 import "../../styles/nova-motion.css";
 
-function NovaWord() {
+export function NovaWord() {
     return (
         <span className="nova-word" aria-label="NOVA" role="img">
             <span className="nova-flash" />
@@ -29,55 +28,21 @@ function NovaWord() {
     );
 }
 
-export function AuthNav({ back }) {
-    return (
-        <div className="auth-nav">
-            {back && (
-                <Link to={back}>
-                    <ArrowLeft size={16} /> Back
-                </Link>
-            )}
-            <span>
-                <i /> ChatNOVA
-            </span>
-        </div>
-    );
-}
-
 export default function AuthShell({ children }) {
-    const [theme, setTheme] = useState(() => document.body.dataset.chatnovaTheme || "light");
-    function changeTheme() {
-        const next = theme === "light" ? "dark" : "light";
-        document.body.dataset.chatnovaTheme = next;
-        localStorage.setItem("chatnova_theme", next);
-        setTheme(next);
-    }
     return (
         <main className="nova-auth">
             <header className="auth-top">
                 <Link to="/login">
                     <b>N</b>ChatNOVA
                 </Link>
-                <button
-                    onClick={changeTheme}
-                    aria-label={theme === "light" ? "Switch to dark mode" : "Switch to light mode"}
-                >
-                    {theme === "light" ? <Moon size={15} /> : <Sun size={15} />}{" "}
-                    {theme === "light" ? "Dark" : "Light"}
-                </button>
             </header>
             <div className="auth-stage">
                 <div className="auth-shell">
                     <aside className="brand-hero">
-                        <div className="brand-lock">
-                            <b>N</b>ChatNOVA
-                        </div>
                         <div className="brand-middle">
                             <NovaWord />
-                            <p className="chatnova-sub">ChatNOVA</p>
                             <p>
-                                24-hour disappearing messages, invite-only private groups, voice notes, and a
-                                calm social feed — built for speed.
+                                Share voice notes with friends, start a private group or catch up on your feed.
                             </p>
                             <div className="hero-feature">
                                 <Clock3 />
@@ -94,7 +59,6 @@ export default function AuthShell({ children }) {
                                 </div>
                             </div>
                         </div>
-                        <small>ChatNOVA · Built for real-time conversations</small>
                     </aside>
                     {children}
                 </div>

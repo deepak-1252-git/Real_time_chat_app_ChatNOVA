@@ -2,7 +2,7 @@ import { readJSON } from "../cache/conditional";
 import { authFetch } from "../auth/webSession";
 import { useEffect, useRef } from "react";
 import { useQuery } from "@tanstack/react-query";
-import { cache, forgetPeer, refresh as invalidate } from "../cache/client";
+import { cache, phoneCache, forgetPeer, refresh as invalidate } from "../cache/client";
 import socket from "../socket";
 
 const API = import.meta.env.VITE_API_URL;
@@ -17,6 +17,8 @@ async function load({ signal }) {
     const connections = a.connections || [];
     const allowed = new Set(connections.map(row => String(row.userId)));
     if (!signal.aborted) {
+        // A peer may have removed us while this device was suspended.
+        if (previous?.accepted.connections?.some(row => !allowed.has(String(row.userId)))) phoneCache?.clear();
         for (const query of cache.getQueryCache().findAll({ queryKey: ["thread"] })) {
             if (query.queryKey[1] !== "null" && !allowed.has(query.queryKey[1])) forgetPeer(query.queryKey[1]);
         }

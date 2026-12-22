@@ -19,13 +19,13 @@ async function sha256(blob) {
 
 // Only the file and server-signed parameters go to the provider. The session
 // bearer and message metadata are used exclusively on our own API.
-export async function stage(kind, key, blob, signal, peer) {
+export async function stage(kind, key, blob, signal, peer, thread) {
     const epoch = generation();
     const digest = await sha256(blob);
     if (epoch !== generation()) throw fail("Session changed. Reopen the conversation.");
     const ticket = await checked(await authFetch(api + "/api/media/sign", {
         method: "POST", signal, headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ kind, key, peer, digest, bytes: blob.size })
+        body: JSON.stringify({ kind, key, peer, group: thread?.id, membership: thread?.membership, digest, bytes: blob.size })
     }));
     if (ticket.action === "legacy") return null;
     if (ticket.action === "upload") {
@@ -48,10 +48,12 @@ export async function stage(kind, key, blob, signal, peer) {
     return ticket.assetId;
 }
 
-export async function sendAttachment(kind, peer, key, blob, signal) {
-    const assetId = await stage(kind, key, blob, signal, peer);
+export async function sendAttachment(kind, peer, key, blob, signal, thread) {
+    const assetId = await stage(kind, key, blob, signal, peer, thread);
     const path = kind === "photo" ? "photos/" : "voice/";
-    return checked(await authFetch(api + "/api/messages/" + path + peer + "/" + key, {
+    const resource = thread ? "/api/groups/" + thread.id + "/messages/attachments/" + kind + "/" + thread.membership + "/" + key
+        : "/api/messages/" + path + peer + "/" + key;
+    return checked(await authFetch(api + resource, {
         method: "POST", signal, headers: { "Content-Type": assetId ? "application/json" : blob.type },
         body: assetId ? JSON.stringify({ assetId }) : blob
     }));

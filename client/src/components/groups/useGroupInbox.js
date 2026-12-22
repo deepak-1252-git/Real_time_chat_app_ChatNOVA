@@ -8,6 +8,11 @@ export function useGroupInbox() {
     const { data, error, refetch, hasNextPage, fetchNextPage, isFetching } = useInfiniteQuery({
         queryKey: groupInboxKey, initialPageParam: "", queryFn: loadGroupPage, getNextPageParam: page => page.next
     });
+    // Groups are paged by creation ID but displayed by last activity. Fetch
+    // remaining pages serially so older groups are searchable and sortable.
+    useEffect(() => {
+        if (hasNextPage && !isFetching && !error) void fetchNextPage({ cancelRefetch: false });
+    }, [hasNextPage, isFetching, error, fetchNextPage]);
     const [, tick] = useState(0);
     const now = performance.now();
     let deadline = Infinity;

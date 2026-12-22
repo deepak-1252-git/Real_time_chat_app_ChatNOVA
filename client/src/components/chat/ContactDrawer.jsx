@@ -1,5 +1,8 @@
 import { useDialogBack } from "../../hooks/useMobileBack";
-import { useEffect, useRef } from "react";
+import { useQuery } from "@tanstack/react-query";
+import { authFetch } from "../../auth/webSession";
+import ProfileSafety from "../safety/ProfileSafety";
+import { useEffect, useRef, useState } from "react";
 import { ArrowLeft, Phone, UserCircle, X } from "lucide-react";
 import Avatar from "../globalcomp/Avatar";
 import MuteAlerts from "../profilemenu/MuteAlerts";
@@ -11,7 +14,6 @@ export default function ContactDrawer({
     picture,
     bio,
     online,
-    messages,
     onProfile,
     onCall,
     onRemove,
@@ -34,7 +36,24 @@ export default function ContactDrawer({
             el.close();
         };
     }, []);
-    const photos = messages.filter((message) => message.photo);
+    const [all, setAll] = useState(false);
+    const [, update] = useState(0);
+    const { data, isError, refetch } = useQuery({
+        queryKey: ["shared", String(peer)], gcTime: 0,
+        queryFn: async ({ signal }) => {
+            const res = await authFetch((import.meta.env.VITE_API_URL || "") + "/api/messages/" + peer +
+                "/actions/shared", { signal, cache: "no-store" });
+            if (!res.ok) throw new Error("Shared photos unavailable.");
+            return (await res.json()).photos;
+        }
+    });
+    const photos = (data || []).filter(photo => Date.parse(photo.createdAt) + 86400000 > Date.now());
+    const oldest = photos.at(-1)?.createdAt;
+    useEffect(() => {
+        if (!oldest) return;
+        const timer = setTimeout(() => update(n => n + 1), Math.max(1, Date.parse(oldest) + 86400001 - Date.now()));
+        return () => clearTimeout(timer);
+    }, [oldest]);
     return (
         <dialog
             className="contact-drawer"
@@ -47,7 +66,7 @@ export default function ContactDrawer({
         >
             <header>
                 <button onClick={onClose} aria-label="Back to chat">
-                    <ArrowLeft size={16} /> Chat
+                    <ArrowLeft size={21} />
                 </button>
                 <strong>Contact info</strong>
             </header>
@@ -58,7 +77,7 @@ export default function ContactDrawer({
                 {bio && <p>{bio}</p>}
                 <div className="contact-tools">
                     <button aria-label="View full profile" title="View full profile" onClick={onProfile}>
-                        <UserCircle size={17} />
+                        <UserCircle size={17} /> Profile
                     </button>
                     <button
                         aria-label="Start voice call"
@@ -66,27 +85,31 @@ export default function ContactDrawer({
                         disabled={!online}
                         onClick={onCall}
                     >
-                        <Phone size={17} />
+                        <Phone size={17} /> Call
                     </button>
                 </div>
             </section>
             <section>
                 <h3>
-                    Shared media <span>{photos.length}</span>
+                    <span>Shared media · {photos.length}</span>
+                    {photos.length > 0 && <button type="button" aria-expanded={all}
+                        onClick={() => setAll(value => !value)}>{all ? "Show less" : "See all"}</button>}
                 </h3>
-                {photos.length ? (
+                {isError ? <button onClick={() => refetch()}>Retry shared media</button> : !data ?
+                    <p role="status">Loading photos…</p> : photos.length ? (
                     <div className="shared-photos">
-                        {photos.map((photo) => (
+                        {(all ? photos : photos.slice(0, 3)).map((photo) => (
                             <ChatAttachment peer={peer} key={photo._id} id={photo._id} />
                         ))}
                     </div>
                 ) : (
-                    <p>No photos in the loaded messages.</p>
+                    <p>No photos from the last 24 hours.</p>
                 )}
             </section>
             <section>
                 <h3>Conversation settings</h3>
-                <MuteAlerts peer={peer} />
+                <MuteAlerts peer={peer}/>
+                <ProfileSafety user={{ userId: peer, username: name }} onClose={onClose}/>
                 <button className="disconnect-action" onClick={onRemove}>
                     <X size={15} /> Remove connection
                 </button>

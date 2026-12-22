@@ -1,31 +1,38 @@
 import { sharedPostPath } from "../../auth/postLinks";
 import { voiceTime } from "../chat/voiceRecording";
-import GroupSection from "../groups/GroupSection";
+import GroupRow from "../groups/GroupSection";
 import Avatar from "../globalcomp/Avatar";
+import { conversations } from "./inboxModel";
 
 const time = new Intl.DateTimeFormat(undefined, { hour: "numeric", minute: "2-digit" });
 
-export default function InboxList({ groups, users, selectedUser, onSelectUser, lastMessages, unreadCounts, typingUsers, drafts, pendingSends, query, loading, error, onFind, onRetry }) {
-    return <div className="inbox-rows">
-        <GroupSection {...groups} query={query} />
-        {error && <div className="inbox-feedback" role="alert">{error} <button onClick={onRetry}>Retry</button></div>}
-        {!users.length && !error && <div className="inbox-feedback" role="status">
-            {loading ? "Loading conversations…" : query.trim() ? "No matching direct messages." : <>Your conversations will appear here.<button onClick={onFind}>Find people</button></>}
+export default function InboxList({ groups, users, selectedUser, onSelectUser, lastMessages, unreadCounts, typingUsers,
+    drafts, pendingSends, query, loading, error, onFind, online }) {
+    const rows = conversations(users, groups.inbox.rows, lastMessages, query, online);
+    const pending = new Set(pendingSends.map(item => String(item.receiverId)));
+    return <>
+        {!rows.length && !error && <div className="inbox-feedback" role="status">
+            {loading || (!online && groups.inbox.busy) ? "Loading conversations…" :
+                online ? "No matching connections online." : query.trim() ? "No matching chats or groups." :
+                    <>Your conversations will appear here.<button onClick={onFind}>Find people</button></>}
         </div>}
-        {users.map(person => {
-            const id = String(person.userId);
-            const latest = lastMessages[id];
+        {rows.map(({ key, group, contact, last }) => {
+            if (group) return <GroupRow key={key} group={group} {...groups}/>;
+            const id = String(contact.userId);
             const unread = unreadCounts[id] || 0;
-            return <button type="button" className="inbox-row" key={id} data-peer={id}
+            const preview = typingUsers[id] ? "Typing…" : pending.has(id) ? "Pending send" :
+                drafts[id] ? "Draft · " + drafts[id] : last?.photo ? "📷 Photo" :
+                last?.voiceMs ? "🎤 Voice " + voiceTime(Math.ceil(last.voiceMs / 1000)) :
+                sharedPostPath(last?.message) ? "Shared a post" : last?.message || "Start a conversation";
+            return <button type="button" className="inbox-row" key={key} data-peer={id}
                 aria-current={String(selectedUser) === id ? "true" : undefined}
                 onClick={() => onSelectUser(id)}>
-                <Avatar src={person.profilePicture} name={person.username} size={46} className="user-avatar" isOnline={person.status === "online"} />
-                <span className="inbox-copy"><strong>{person.username}</strong><span>{typingUsers[id] ? "Typing…" :
-                    pendingSends.some(item => item.receiverId === id) ? "Pending send" : drafts[id] ? "Draft · " + drafts[id] : (latest?.photo ? "📷 Photo" : latest?.voiceMs ? "🎤 Voice " + voiceTime(Math.ceil(latest.voiceMs / 1000)) : sharedPostPath(latest?.message) ? "Shared a post" : latest?.message || "Start a conversation")}</span></span>
-                <span className="inbox-meta">{latest && <time dateTime={latest.createdAt}>{time.format(new Date(latest.createdAt))}</time>}
+                <Avatar src={contact.profilePicture} name={contact.username} size={44} className="user-avatar" isOnline={contact.status === "online"} />
+                <span className="inbox-copy"><strong>{contact.username}</strong><span>{preview}</span></span>
+                <span className="inbox-meta">{last && <time dateTime={last.createdAt}>{time.format(new Date(last.createdAt))}</time>}
                     {unread > 0 && <span className="inbox-count" aria-label={unread + " unread messages"}>{unread > 99 ? "99+" : unread}</span>}
                 </span>
             </button>;
         })}
-    </div>;
+    </>;
 }

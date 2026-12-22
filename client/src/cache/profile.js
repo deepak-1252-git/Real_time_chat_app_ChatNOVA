@@ -1,5 +1,5 @@
 import { authFetch } from "../auth/webSession";
-import { cache, httpError } from "./client";
+import { cache, httpError, postLists } from "./client";
 
 export const myProfile = {
     queryKey: ["me"],
@@ -16,6 +16,11 @@ export function saveProfile(user) {
     if (!current || current.id !== user.id) return;
     cache.cancelQueries({ queryKey: myProfile.queryKey });
     cache.setQueryData(myProfile.queryKey, { ...current, ...user });
+    if ((user.username && user.username !== current.username) ||
+        (user.profilePicture !== undefined && user.profilePicture !== current.profilePicture)) {
+        cache.invalidateQueries({ predicate: query =>
+            postLists.has(query.queryKey[0]) || ["post", "stories"].includes(query.queryKey[0]) });
+    }
     cache.setQueryData(["profile", "me"], prev => prev ? {
         ...prev,
         username: user.username ?? prev.username,

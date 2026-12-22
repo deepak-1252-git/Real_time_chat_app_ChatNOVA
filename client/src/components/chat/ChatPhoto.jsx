@@ -1,21 +1,26 @@
 import { useMedia } from "../../cache/useMedia";
 import PhotoViewer from "../globalcomp/PhotoViewer";
-import { useEffect, useRef, useState } from "react";
-import { ImagePlus, Image as PhotoIcon, Mic } from "lucide-react";
+import { useCallback, useEffect, useRef, useState } from "react";
+import { Camera, ImagePlus, Image as PhotoIcon, Mic } from "lucide-react";
 import { authFetch } from "../../auth/webSession";
 import "../../styles/chat-photo.css";
 import { voiceTime } from "./voiceRecording";
 import PhotoEditor from "../media/PhotoEditor";
 import Modal from "../media/Modal";
 import { generation } from "../../cache/client";
-import { sendAttachment, validPhoto } from "../media/transfer";
+import { validPhoto } from "../media/transfer";
+import LiveCamera from "../media/LiveCamera";
+import { PhotoDialog } from "../media/PhotoDialog";
+import "../../styles/camera.css";
 import VoicePlayer from "./VoicePlayer";
 
 const endpoint = import.meta.env.VITE_API_URL + "/api/messages/photos/";
-export function PhotoComposer({ peer, connected, onSent }) {
+export function PhotoComposer({ connected, onQueue }) {
     const picker = useRef(null);
+    const [camera, setCamera] = useState(false);
     const [draft, setDraft] = useState(null);
     const [error, setError] = useState("");
+    const cameraError = useCallback(message => { setCamera(false); setError(message); }, []);
     function choose(e) {
         const file = e.target.files?.[0];
         e.target.value = "";
@@ -30,13 +35,21 @@ export function PhotoComposer({ peer, connected, onSent }) {
         <input hidden type="file" accept="image/jpeg,image/png" aria-label="Choose photo file" ref={picker} onChange={choose} />
         <button type="button" className="input-action" disabled={!connected} aria-label="Attach photo" title="Attach photo"
             onClick={() => picker.current?.click()}><ImagePlus size={20} /></button>
+        <button type="button" className="input-action" disabled={!connected} onClick={() => setCamera(true)}
+            aria-label="Take a photo" title="Take a photo"><Camera size={20}/></button>
+        {camera && <PhotoDialog className="camera-dialog" title="Camera" label="Camera" closeLabel="Close camera"
+            onDismiss={() => setCamera(false)}>
+            <LiveCamera onPhoto={file => { setCamera(false); setDraft(file); }}
+                onGallery={() => { setCamera(false); picker.current.click(); }}
+                onError={cameraError}/>
+        </PhotoDialog>}
         {error && !draft && <span className="photo-input-error" role="alert">{error} <button type="button" onClick={() => setError("")}>Dismiss</button></span>}
-        {draft && <SendPhotoDialog file={draft} peer={peer} connected={connected}
-            onClose={() => setDraft(null)} onSent={message => { setDraft(null); onSent(message); }}/>}
+        {draft && <SendPhotoDialog file={draft} connected={connected}
+            onClose={() => setDraft(null)} onQueue={blob => { onQueue("photo", blob); setDraft(null); }}/>}
     </>;
 }
 
-export function SendPhotoDialog({ file, peer, recipient, connected, onSent, onClose }) {
+export function SendPhotoDialog({ file, recipient, connected, onQueue, onClose }) {
     const editor = useRef(null);
     const draft = useRef({});
     const request = useRef(null);
@@ -56,12 +69,7 @@ export function SendPhotoDialog({ file, peer, recipient, connected, onSent, onCl
             draft.current.photo ??= await editor.current.exportPhoto();
             abort.signal.throwIfAborted();
             if (generation() !== session) return;
-            draft.current.key ??= Date.now() + "." + crypto.randomUUID();
-            const data = await sendAttachment("photo", peer, draft.current.key, draft.current.photo, abort.signal);
-            abort.signal.throwIfAborted();
-            if (generation() !== session) return;
-            if (!data.message?._id) throw new Error("Send not confirmed. Retry this photo.");
-            onSent(data.message);
+            onQueue(draft.current.photo);
         } catch (err) {
             if (request.current === abort) setError(err.name === "AbortError" ? "Confirmation timed out. Retry this photo."
                 : err.message || "Could not send photo.");
@@ -79,15 +87,17 @@ export function SendPhotoDialog({ file, peer, recipient, connected, onSent, onCl
         {error && <p role="alert">{error}</p>}
         <footer>
             <button type="button" disabled={busy} onClick={onClose}>Cancel</button>
-            <button type="button" disabled={busy || !connected} onClick={send}>{busy ? "Sending…" : "Send photo"}</button>
+            <button type="button" disabled={busy || !connected} onClick={send}>{busy ? "Preparing…" : "Send photo"}</button>
         </footer>
     </Modal>;
 }
 
-function VisibleAttachment({ peer, id, voiceMs }) {
+function VisibleAttachment({ peer, id, voiceMs, thread }) {
     const resource = voiceMs ? import.meta.env.VITE_API_URL + "/api/messages/voice/" : endpoint;
-    const { url, blob, busy, error, open } = useMedia(["media", "chat", String(peer), id],
-        signal => authFetch(resource + id, { signal, cache: "no-store" }));
+    const path = thread ? (import.meta.env.VITE_API_URL || "") + "/api/groups/" + thread.id + "/messages/" + id + "/attachment" : resource + id;
+    const key = thread ? ["media", "group", thread.id, thread.membership, id] : ["media", "chat", String(peer), id];
+    const { url, blob, busy, error, open } = useMedia(key,
+        signal => authFetch(path, { signal, cache: "no-store" }));
     if (error && !busy) return <button type="button" onClick={open}>Unavailable · Retry</button>;
     if (!url) return <AttachmentPlaceholder voiceMs={voiceMs}/>;
     return voiceMs ? <VoicePlayer blob={blob} url={url} duration={voiceMs / 1000}/>

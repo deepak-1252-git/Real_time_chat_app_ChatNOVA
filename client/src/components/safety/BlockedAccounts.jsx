@@ -10,18 +10,25 @@ export default function BlockedAccounts() {
     const [loading, setLoading] = useState(false);
     const [pending, setPending] = useState("");
     const [error, setError] = useState("");
-    const version = useRef(0);
+    const request = useRef(null);
 
     async function load(cursor = null) {
-        const current = ++version.current;
+        request.current?.abort();
+        const controller = new AbortController();
+        request.current = controller;
+        const { signal } = controller;
         setLoading(true); setError("");
         try {
-            const page = await safetyRequest("blocks" + (cursor ? "?after=" + cursor : ""));
-            if (current !== version.current) return;
+            const page = await safetyRequest("blocks" + (cursor ? "?after=" + cursor : ""), "GET", null, signal);
+            if (signal.aborted) return;
             setUsers(previous => cursor ? [...previous, ...page.users] : page.users);
             setNext(page.next);
-        } catch (err) { if (current === version.current) setError(err.message); }
-        finally { if (current === version.current) setLoading(false); }
+        } catch (err) { if (!signal.aborted) setError(err.message); }
+        finally { if (!signal.aborted) setLoading(false); }
+    }
+    function cancelList() {
+        request.current?.abort();
+        request.current = null;
     }
     useEffect(() => {
         if (!open) return;
@@ -29,14 +36,14 @@ export default function BlockedAccounts() {
         refresh();
         socket.on("safetyChanged", refresh);
         socket.on("connect", refresh);
-        return () => { version.current++; socket.off("safetyChanged", refresh); socket.off("connect", refresh); };
+        return () => { cancelList(); socket.off("safetyChanged", refresh); socket.off("connect", refresh); };
     }, [open]);
     async function unblock(user) {
         setPending(user.userId); setError("");
         try {
             await safetyRequest("blocks/" + user.userId, "DELETE");
             publishSafetyChange();
-            await load();
+            if (request.current) await load();
         } catch (err) { setError(err.message); }
         finally { setPending(""); }
     }

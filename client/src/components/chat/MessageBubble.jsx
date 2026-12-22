@@ -1,136 +1,84 @@
-import Modal from "../media/Modal";
-import { ChatAttachment } from "./ChatPhoto";
-import { useRef, useState } from "react";
+import { useRef, useEffect } from "react";
+import { ArrowUpRight, CheckCircle2, Circle, Image } from "lucide-react";
 import { sharedPostPath } from "../../auth/postLinks";
-import { Flag, Image, ArrowUpRight } from "lucide-react";
-import MessageReportDialog from "../safety/MessageReportDialog";
-const QUICK_REACTIONS = ["👍", "❤️", "😂", "😮", "😢", "🔥"];
+import { ChatAttachment } from "./ChatPhoto";
+import { summary } from "./messageActions";
+import { UploadBubble } from "./UploadBubble";
 
-function MessageBubble({ message, isMine, currentUserId, onReact }) {
-    const [reportOpen, setReportOpen] = useState(false);
-    const [choosing, setChoosing] = useState(false);
-    const reportTrigger = useRef(null);
-    function closeReport() {
-        setReportOpen(false);
-        requestAnimationFrame(() => reportTrigger.current?.focus({ preventScroll: true }));
+const clock = new Intl.DateTimeFormat(undefined, { hour: "2-digit", minute: "2-digit" });
+
+export default function MessageBubble({ message, isMine, currentUserId, actions, thread }) {
+    const press = useRef(null);
+    const held = useRef(false);
+    const id = message._id || message.id;
+    function cancel() {
+        clearTimeout(press.current?.timer);
+        press.current = null;
     }
-    const shared = sharedPostPath(message.message);
-    const reactions = Array.isArray(message.reactions) ? message.reactions : [];
-    const groupedReactions = QUICK_REACTIONS.map((emoji) => ({
-        emoji,
-        users: reactions.filter((reaction) => reaction.emoji === emoji)
-    })).filter((group) => group.users.length > 0);
-
-    const options = QUICK_REACTIONS.map(emoji => (
-        <button type="button" key={emoji} aria-label={`React ${emoji}`}
-            onClick={() => { setChoosing(false); onReact?.(message._id, emoji); }}>
-            {emoji}
-        </button>
-    ));
-
-    return (
-        <div data-message-id={message._id} className={`message-row ${isMine ? "mine" : "theirs"}`}>
-
-            {reportOpen && <MessageReportDialog message={message} onClose={closeReport} />}
-            <div className="message-tools">
-
-                <div className={`reaction-picker ${isMine ? "mine" : "theirs"}`}>
-                    <button
-                        type="button"
-                        className="reaction-add-button"
-                        aria-label="Add reaction"
-                        title="Add reaction"
-                        onClick={() => { if (window.matchMedia("(width < 768px)").matches) setChoosing(true); }}
-                    >
-                        ☺
-                    </button>
-
-                    <div className="reaction-options">{options}</div>
-                    {choosing && <Modal className="reaction-sheet" label="Add reaction" onDismiss={() => setChoosing(false)}>
-                        <div>{options}</div>
-                    </Modal>}
-                </div>
-
+    useEffect(() => cancel, []);
+    if (message.upload) return <UploadBubble item={message.upload}/>;
+    const selected = actions.selection.includes(id);
+    function menu(el) {
+        cancel();
+        if (held.current) return;
+        held.current = true;
+        actions.show(message, el);
+    }
+    function start(e) {
+        if (e.target.closest("dialog")) return;
+        cancel();
+        held.current = false;
+        if (!e.isPrimary || e.button !== 0 || e.target.closest('.reaction-chip')) return;
+        const el = e.currentTarget;
+        press.current = { x: e.clientX, y: e.clientY, timer: setTimeout(() => menu(el), 500) };
+    }
+    const body = message.message ?? message.text;
+    const shared = !thread && sharedPostPath(body);
+    const groups = summary(message, currentUserId);
+    const state = message.isRead ? "Read" : message.isDelivered ? "Delivered" : "Sent";
+    return <div data-message-id={id} className={"message-row " + (isMine ? "mine" : "theirs") + (selected ? " chosen" : "")}>
+        {actions.choosing && <button type="button" className="selection-check" aria-label="Select message" aria-pressed={selected}
+            onClick={() => actions.toggle(id)}>{selected ? <CheckCircle2/> : <Circle/>}</button>}
+        <div className={"message-bubble " + (isMine ? "mine" : "theirs") + (message.photo ? " with-photo" : "")}
+            tabIndex={0} aria-haspopup="dialog" role="group" aria-label="Chat message" aria-description="Hold, right-click or press Enter for actions"
+            onPointerDown={start} onPointerUp={cancel} onPointerLeave={cancel} onPointerCancel={cancel}
+            onPointerMove={e => {
+                const point = press.current;
+                if (point && Math.hypot(point.x - e.clientX, point.y - e.clientY) > 9) cancel();
+            }}
+            onContextMenu={e => {
+                if (e.target.closest("dialog")) return;
+                e.preventDefault();
+                if (!held.current || e.pointerType === "mouse") { held.current = false; menu(e.currentTarget); }
+            }}
+            onKeyDown={e => {
+                if (e.target !== e.currentTarget || !["Enter", " ", "ContextMenu", "F10"].includes(e.key)) return;
+                if (e.key === "F10" && !e.shiftKey) return;
+                e.preventDefault();
+                if (!e.repeat) actions.show(message, e.currentTarget);
+            }}
+            onClickCapture={e => {
+                if (e.target.closest("dialog")) return;
+                if (held.current && e.detail) { held.current = false; e.preventDefault(); e.stopPropagation(); return; }
+                if (actions.choosing) { e.preventDefault(); e.stopPropagation(); actions.toggle(id); }
+            }}>
+            {thread && !isMine && <strong className="message-author" dir="auto">{message.author}</strong>}
+            {(message.photo || message.voiceMs) ?
+                <ChatAttachment peer={isMine ? message.receiverId : message.senderId} thread={thread} id={id} voiceMs={message.voiceMs}/> :
+                <div className="message-text" dir="auto">{shared ?
+                    <a className="shared-post-link" href={shared} target="_blank" rel="noopener noreferrer">
+                        <Image size={20}/> View shared post <ArrowUpRight size={16}/>
+                    </a> : body}</div>}
+            <div className="message-time">
+                <time dateTime={message.createdAt}>{clock.format(new Date(message.createdAt))}</time>
+                {isMine && !thread && <span className={"message-ticks is-" + state.toLowerCase()} role="img"
+                    aria-label={state} title={state}>{state === "Sent" ? "✓" : "✓✓"}</span>}
             </div>
-
-            <div className={`message-bubble ${isMine ? "mine" : "theirs"}`}>
-
-                {(message.photo || message.voiceMs) ? <ChatAttachment peer={isMine ? message.receiverId : message.senderId} id={message._id} voiceMs={message.voiceMs} /> : <div className="message-text">
-                    {shared ? <a className="shared-post-link" href={shared} target="_blank" rel="noopener noreferrer">
-                        <Image size={20} aria-hidden="true" /> View shared post <ArrowUpRight size={16} aria-hidden="true" />
-                    </a> : message.message}
-                </div>}
-
-                <div className="message-time">
-                    {new Date(message.createdAt).toLocaleTimeString([], {
-                        hour: "2-digit",
-                        minute: "2-digit"
-                    })}
-
-                    {!isMine && <button type="button" ref={reportTrigger} className="message-report-trigger" title="Report message"
-                        aria-label="Report message" onClick={() => setReportOpen(true)}><Flag size={15} /></button>}
-                    {isMine && (() => {
-                        const deliveryState = message.isRead
-                            ? "read"
-                            : message.isDelivered
-                                ? "delivered"
-                                : "sent";
-
-                        return (
-                            <span
-                                className={`message-ticks is-${deliveryState}`}
-                                role="img"
-                                aria-label={
-                                    deliveryState === "read"
-                                        ? "Read"
-                                        : deliveryState === "delivered"
-                                            ? "Delivered"
-                                            : "Sent"
-                                }
-                                title={
-                                    deliveryState === "read"
-                                        ? "Read"
-                                        : deliveryState === "delivered"
-                                            ? "Delivered"
-                                            : "Sent"
-                                }
-                            >
-                                {deliveryState === "sent" ? "✓" : "✓✓"}
-                            </span>
-                        );
-                    })()}
-                </div>
-
-                <div className="message-reactions">
-                    {groupedReactions.map(({ emoji, users }) => {
-                        const reactedByMe = users.some(
-                            (reaction) =>
-                                String(reaction.userId || reaction.user) ===
-                                String(currentUserId)
-                        );
-
-                        return (
-                            <button
-                                type="button"
-                                key={emoji}
-                                className={`reaction-chip ${reactedByMe ? "reacted-by-me" : ""}`}
-                                onClick={() => onReact?.(message._id, emoji)}
-                                aria-label={`${emoji}, ${users.length} reactions`}
-                                title={users.map(
-                                    (reaction) => reaction.username || "User"
-                                ).join(", ")}
-                            >
-                                {emoji}
-                                <span>{users.length}</span>
-                            </button>
-                        );
-                    })}
-                </div>
-
-            </div>
-
+            {groups.length > 0 && <div className="message-reactions">
+                {groups.map(({ emoji, count, mine }) => <button type="button" key={emoji} className="reaction-chip"
+                    aria-pressed={mine} aria-label={emoji + ", " + count + " reactions"}
+                    onClick={() => actions.react(message, emoji)}>{emoji}<span>{count}</span></button>)}
+            </div>}
         </div>
-    );
+    </div>;
 }
-
-export default MessageBubble;

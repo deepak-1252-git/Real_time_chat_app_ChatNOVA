@@ -27,7 +27,6 @@ export default function LinkedPost() {
     const navigate = useNavigate();
     const profile = profilePath(useLocation().state?.linkedProfile);
     useEffect(() => {
-        document.body.setAttribute("data-chatnova-theme", localStorage.getItem("chatnova_theme") || "light");
         const title = document.title;
         document.title = "Photo post · ChatNOVA";
         return () => { document.title = title; };

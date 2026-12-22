@@ -1,5 +1,7 @@
 import { useDialogBack } from "../../hooks/useMobileBack";
-import { useEffect, useRef, useState } from "react";
+import { useMediaAccess } from "../../hooks/useMediaAccess";
+import MediaPermission from "../media/MediaPermission";
+import { useCallback, useEffect, useRef, useState } from "react";
 import { Mic } from "lucide-react";
 import "./device-check.css";
 
@@ -68,6 +70,9 @@ export default function CallDeviceCheck({ setup, onCancel, onJoin }) {
     const [error, setError] = useState("");
     const video = setup.type === "video";
     const { signal } = setup.controller;
+    const access = useMediaAccess(video, true);
+    const { native, ready, check } = access;
+    const attempted = useRef(false);
 
     useEffect(() => {
         const element = dialog.current;
@@ -82,8 +87,8 @@ export default function CallDeviceCheck({ setup, onCancel, onJoin }) {
         };
     }, [signal]);
 
-    async function enable() {
-        if (phase !== "idle") return;
+    const enable = useCallback(async () => {
+        if (phase !== "idle" || !ready || signal.aborted) return;
         if (!navigator.mediaDevices?.getUserMedia) {
             setError("Open ChatNOVA over HTTPS or localhost in a browser with calling support.");
             return;
@@ -101,9 +106,20 @@ export default function CallDeviceCheck({ setup, onCancel, onJoin }) {
             for (const track of next.getTracks()) track.addEventListener("ended", lost, { once: true });
             setStream(next); setPhase("ready");
         } catch (err) {
-            if (!signal.aborted) { setError(deviceError(err, video)); setPhase("idle"); }
+            if (signal.aborted) return;
+            if (native && err.name === "NotAllowedError") {
+                await check();
+                setError("Check device access in ChatNOVA settings.");
+            } else setError(deviceError(err, video));
+            setPhase("idle");
         }
-    }
+    }, [phase, ready, signal, video, native, check]);
+
+    useEffect(() => {
+        if (!native || !ready || attempted.current) return;
+        attempted.current = true;
+        enable();
+    }, [native, ready, enable]);
     async function join() {
         if (phase !== "ready" || !owned.current) return;
         setPhase("joining"); setError("");
@@ -122,14 +138,15 @@ export default function CallDeviceCheck({ setup, onCancel, onJoin }) {
         onCancel={e => { e.preventDefault(); onCancel(); }}>
         <h2 id="device-check-title">{video ? "Video" : "Audio"} call with {setup.name}</h2>
         <p>{video ? "Check your camera and microphone before joining." : "Check your microphone before joining."}</p>
+        {!ready && <MediaPermission access={access} purpose={video ? "make a video call" : "make a voice call"}/>}
         {stream && <Preview stream={stream} video={video} />}
-        {phase === "opening" && <p role="status">Waiting for device permission…</p>}
+        {phase === "opening" && <p role="status">Opening devices…</p>}
         {phase === "ready" && <p role="status">{video ? "Camera and microphone ready." : "Microphone ready."}</p>}
         {error && <p role="alert">{error}</p>}
         <footer><button type="button" onClick={onCancel}>{setup.incoming ? "Decline call" : "Cancel"}</button>
             {stream ? <button type="button" className="primary" disabled={phase !== "ready"} onClick={join}>
                 {phase === "joining" ? "Connecting…" : setup.incoming ? "Join call" : "Start call"}</button> :
-                <button type="button" className="primary" disabled={phase !== "idle"} onClick={enable}>
+                ready && <button type="button" className="primary" disabled={phase !== "idle"} onClick={enable}>
                     {video ? "Enable camera and microphone" : "Enable microphone"}</button>}</footer>
     </dialog>;
 }

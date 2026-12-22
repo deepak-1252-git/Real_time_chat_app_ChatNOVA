@@ -76,7 +76,7 @@ export default class MessageList extends Component {
     };
 
     render() {
-        const { messages, currentUserId, onReact, historyState, retryHistory, pagination } = this.props;
+        const { messages, currentUserId, actions, historyState, retryHistory, pagination } = this.props;
         return <div className="message-list paged-history" ref={this.list} onScroll={this.onScroll}
             tabIndex={0} aria-label="Conversation history" role="region">
             {pagination.cursor && <div className="history-pager">
@@ -90,7 +90,7 @@ export default class MessageList extends Component {
             {historyState === "error" && <div className="thread-status" role="alert">Could not load conversation. <button onClick={retryHistory}>Retry</button></div>}
             {!messages.length && historyState === "ready" && <div className="no-messages"><p>No messages yet.</p><span>Send the first message.</span></div>}
             {messages.map(message => <MessageBubble key={message._id} message={message}
-                isMine={String(message.senderId) === String(currentUserId)} currentUserId={currentUserId} onReact={onReact} />)}
+                isMine={String(message.senderId) === String(currentUserId)} currentUserId={currentUserId} actions={actions} />)}
         </div>;
     }
 }

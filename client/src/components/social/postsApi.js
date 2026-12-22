@@ -43,6 +43,7 @@ export function postsApi(path, options = {}) {
 // A list request already in flight when a tap completes may still return the old reaction.
 async function reactionPage(path, query, signal) {
     const readAt = performance.now();
+    query.set("limit", "20");
     query.set("include", "likes");
     query.set("byline", "1");
     query.set("saved", "me");

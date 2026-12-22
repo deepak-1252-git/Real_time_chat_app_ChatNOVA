@@ -233,21 +233,6 @@
     }
 }
 
-@keyframes chatNovaReveal {
-
-    0%,
-    78% {
-        transform: translateY(10px);
-        opacity: 0;
-        letter-spacing: 0.4em;
-    }
-
-    100% {
-        transform: translateY(0);
-        opacity: 1;
-        letter-spacing: 0.24em;
-    }
-}
 
 .nova-orb {
     animation: novaOrbFloat 5.5s ease-in-out infinite;
@@ -290,15 +275,9 @@
     animation: accentFlash 3.6s ease-out forwards;
 }
 
-.chatnova-sub {
-    opacity: 0;
-    animation: chatNovaReveal 3.6s cubic-bezier(0.16, 1, 0.3, 1) forwards;
-}
-
 @media (prefers-reduced-motion: reduce) {
 
-    .nova-word *,
-    .chatnova-sub {
+    .nova-word * {
         animation: none !important;
         opacity: 1;
     }

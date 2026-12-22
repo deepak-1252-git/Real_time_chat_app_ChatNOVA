@@ -1,4 +1,11 @@
-import processorUrl from "./voiceCapture.worklet.js?url&no-inline";
+import processorSource from "./voiceCapture.worklet.js?raw";
+
+// Load the bundled processor without a second request to the WebView's local origin.
+async function loadProcessor(context) {
+    const url = URL.createObjectURL(new Blob([processorSource], { type: "text/javascript" }));
+    try { await context.audioWorklet.addModule(url); }
+    finally { URL.revokeObjectURL(url); }
+}
 
 const rate = 16000;
 function wavBlob(samples) {
@@ -61,7 +68,7 @@ export async function startVoiceRecording({ signal, onTick, onDone, onError }) {
                 return device;
             }),
             context.resume(),
-            context.audioWorklet.addModule(processorUrl)
+            loadProcessor(context)
         ]);
         if (closed) return;
         if (context.sampleRate !== rate) throw new Error("This browser could not start 16 kHz recording.");

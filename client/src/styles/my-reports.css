@@ -44,7 +44,8 @@ body[data-chatnova-theme="dark"] .my-reports-view {
     display: flex;
     align-items: center;
     gap: 10px;
-    padding: max(10px, env(safe-area-inset-top)) 20px 10px;
+    min-height: var(--bar-height);
+    padding: 0 var(--space-5);
     background: var(--bg-panel);
     border-bottom: 1px solid var(--border-subtle);
 }
@@ -54,7 +55,7 @@ body[data-chatnova-theme="dark"] .my-reports-view {
 .my-reports-content {
     max-width: 820px;
     margin: auto;
-    padding: 20px clamp(14px, 4cqw, 34px) max(32px, env(safe-area-inset-bottom));
+    padding: 20px clamp(14px, 4cqw, 34px) 32px;
 }
 .my-reports-tools {
     display: flex;

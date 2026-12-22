@@ -1,127 +1,118 @@
-import { useRef, useState } from "react";
-import { ListFilter, Search, Settings, UsersRound, X } from "lucide-react";
-import Avatar from "../globalcomp/Avatar";
+import { useEffect, useRef, useState } from "react";
+import { ArrowDown, RefreshCw, Search, X } from "lucide-react";
+import { usePullToRefresh } from "../../hooks/usePullToRefresh";
+import { newPeople, normalize } from "./inboxModel";
+import InboxMenu from "./InboxMenu";
 import InboxList from "./InboxList";
-import UserSearch from "./UserSearch";
+import Requests from "./UserList";
 import PeopleResults from "./PeopleResults";
 import "../../styles/people-search.css";
-import UserList from "./UserList";
+import "../../styles/inbox-navigation.css";
 
-const TABS = ["meet", "online", "discover", "requests"];
+const chips = [["meet", "All"], ["online", "Online"], ["requests", "Requests"]];
 
-function Sidebar({
-    groups, activeTab, setActiveTab, users, selectedUser, profileId, onProfile, hasMore, onRetrySearch,
-    onOpen, user, onSelectUser, searchText, setSearchText, lastMessages, unreadCounts,
-    typingUsers, drafts, pendingSends, inboxQuery, setInboxQuery, onRetry, onAction, onScrollEnd, loading, error, pendingCount
+export default function Sidebar({
+    groups, activeTab, setActiveTab, users, incoming, outgoing, directory, profileId, onProfile,
+    onOpen, searchText, setSearchText, onRetry, onMarkAll, onAction, loading, error, pendingCount, ...chat
 }) {
     const search = useRef(null);
-    const [filterTab, setFilterTab] = useState("");
-    const [queries, setQueries] = useState({ online: "", requests: "" });
-    const localQuery = (queries[activeTab] || "").trim().toLocaleLowerCase();
-    const localFilter = activeTab === "meet" ? inboxQuery : queries[activeTab];
-    const filtering = filterTab === activeTab || Boolean(localFilter);
-    function toggleFilter() {
-        if (filtering) {
-            if (activeTab === "meet") setInboxQuery("");
-            else setQueries(prev => ({ ...prev, [activeTab]: "" }));
-            setFilterTab("");
-        } else {
-            setFilterTab(activeTab);
-            requestAnimationFrame(() => search.current?.closest("aside")?.querySelector(".user-search input")?.focus());
-        }
-    }
-    function discover() {
-        setActiveTab("discover");
-        search.current?.focus();
-    }
-    const matches = item => (item.username || "").toLocaleLowerCase().includes(localQuery);
-    const filtered = activeTab === "online" ? users.filter(matches) : activeTab === "requests" ?
-        { incoming: users.incoming.filter(matches), outgoing: users.outgoing.filter(matches) } : users;
-    return (
-        <aside className="chat-sidebar">
-            <header className="inbox-heading">
-                <button className="mobile-self" aria-label="Your profile" onClick={e => onOpen("profile", e.currentTarget)}>
-                    <Avatar src={user.profilePicture} name={user.username} size={32}/></button>
-                <div className="inbox-title"><span className="inbox-wordmark"><i/>ChatNOVA</span>
-                    <h1>{({ meet: "Your Inbox", online: "Online now", discover: "Find people", requests: "Requests" })[activeTab]}</h1></div>
-                <button type="button" className="inbox-groups" onClick={e => onOpen("groups", e.currentTarget)}>
-                    <UsersRound size={15}/> Groups</button>
-                <button className="mobile-settings" aria-label="Settings" onClick={e => onOpen("settings", e.currentTarget)}><Settings size={16}/></button>
-            </header>
+    const list = useRef(null);
+    const [notice, setNotice] = useState("");
+    const [failed, setFailed] = useState("");
+    const [marking, setMarking] = useState(false);
+    const term = normalize(searchText);
+    const showPeople = activeTab === "meet" && Boolean(term);
+    const count = pendingCount + groups.inbox.rows.filter(g => g.role === "invited").length;
+    const people = showPeople ? newPeople(directory.users, users, term) : [];
+    const issue = error || (groups.inbox.error && activeTab !== "online" ? "Couldn’t refresh groups." : "");
+    const pull = usePullToRefresh(list, refreshList, activeTab);
 
-            <div className="people-search">
-                <div role="search" aria-label="People">
-                    <Search size={17} aria-hidden="true"/>
-                    <input type="search" ref={search} aria-label="Find people" autoComplete="off" spellCheck={false}
-                        maxLength={80} placeholder="Find people" value={activeTab === "discover" ? searchText : ""}
-                        onFocus={() => setActiveTab("discover")} onClick={discover}
-                        onChange={e => { setActiveTab("discover"); setSearchText(e.target.value); }}
-                        onKeyDown={event => {
-                            if (event.key === "Escape") {
-                                event.preventDefault();
-                                setSearchText("");
-                                setActiveTab("meet");
-                                event.currentTarget.blur();
-                            }
-                            if (event.key === "Enter" && !event.nativeEvent.isComposing && activeTab === "discover" && users.length) {
-                                onProfile(users[0].userId);
-                            }
-                        }}/>
-                    {activeTab === "discover" && searchText && <button type="button" aria-label="Clear people search"
-                        onClick={() => { setSearchText(""); search.current?.focus(); }}><X size={17}/></button>}
-                </div>
-                {activeTab !== "discover" && <button type="button" className="people-filter" aria-pressed={filtering}
-                    aria-label={activeTab === "meet" ? "Filter chats" : activeTab === "online" ? "Filter online contacts" : "Filter requests"}
-                    onClick={toggleFilter}><ListFilter size={18}/></button>}
-            </div>
+    useEffect(() => {
+        list.current.scrollTop = 0;
+        setNotice("");
+        setFailed("");
+    }, [term, activeTab]);
+    useEffect(() => {
+        if (!notice) return;
+        const timer = setTimeout(() => setNotice(""), 2600);
+        return () => clearTimeout(timer);
+    }, [notice]);
 
-            <div className="connection-tabs" role="tablist" aria-label="People">
-                {TABS.map((tab) =>
-                    <button key={tab} type="button" role="tab" tabIndex={activeTab === tab ? 0 : -1} aria-selected={activeTab === tab}
-                        onKeyDown={event => {
-                            const index = TABS.indexOf(tab);
-                            const next = {
-                                ArrowRight: (index + 1) % TABS.length, ArrowLeft: (index + TABS.length - 1) % TABS.length,
-                                Home: 0, End: TABS.length - 1
-                            }[event.key];
-                            if (next === undefined) return;
+    async function refreshList() {
+        setFailed("");
+        try { await onRetry(); }
+        catch { setFailed("Couldn’t refresh your inbox."); }
+    }
+    async function markAll() {
+        if (marking) return;
+        setMarking(true);
+        setFailed("");
+        setNotice("");
+        try {
+            await onMarkAll();
+            setNotice("All conversations marked as read.");
+        } catch { setFailed("Couldn’t mark all as read. Try again from Inbox options."); }
+        finally { setMarking(false); }
+    }
+
+    return <aside className="chat-sidebar" aria-label="Inbox">
+        <header className="inbox-heading">
+            <h1>Chats</h1>
+            <InboxMenu onCreate={button => onOpen("groups", button)} onRequests={() => {
+                setSearchText("");
+                setActiveTab("requests");
+            }} onRead={markAll} marking={marking}/>
+        </header>
+        <div className="people-search">
+            <div role="search" aria-label="Inbox search">
+                <Search size={17} aria-hidden="true"/>
+                <input type="search" ref={search} aria-label="Search chats, groups and people"
+                    autoComplete="off" spellCheck={false} maxLength={80} value={searchText}
+                    placeholder={activeTab === "meet" ? "Search chats, groups and people" :
+                        activeTab === "online" ? "Search online contacts" : "Search requests"}
+                    onChange={event => setSearchText(event.target.value)}
+                    onKeyDown={event => {
+                        if (event.key === "Escape") {
                             event.preventDefault();
-                            setActiveTab(TABS[next]);
-                            event.currentTarget.parentElement.children[next].focus();
-                        }} className={`connection-tab ${activeTab === tab ? "active" : ""}`} onClick={() => tab === "discover" ? discover() : setActiveTab(tab)}>
-                        {tab === "requests" && pendingCount > 0 && <span className="request-tab-badge">{pendingCount > 99 ? "99+" : pendingCount}</span>}
-                        {tab === "meet" ? "Chats" : tab === "discover" ? "Find" : tab[0].toUpperCase() + tab.slice(1)}
-                    </button>)}
+                            setSearchText("");
+                            event.currentTarget.blur();
+                        }
+                        if (event.key === "Enter" && !event.nativeEvent.isComposing && term) {
+                            event.preventDefault();
+                            list.current.querySelector(".inbox-row, .request-person, .people-result")?.click();
+                        }
+                    }}/>
+                {searchText && <button type="button" aria-label="Clear search"
+                    onClick={() => { setSearchText(""); search.current.focus(); }}><X size={16}/></button>}
             </div>
-
-            {filtering && activeTab === "meet" &&
-                <UserSearch label="Search conversations"
-                    searchText={inboxQuery}
-                    setSearchText={setInboxQuery}
-                />}
-
-            {filtering && (activeTab === "online" || activeTab === "requests") &&
-                <UserSearch label={activeTab === "online" ? "Search online contacts" : "Search requests"}
-                    searchText={queries[activeTab]} setSearchText={value => setQueries(prev => ({ ...prev, [activeTab]: value }))}/>}
-            {activeTab === "discover" ? <PeopleResults users={users} query={searchText}
-                current={profileId} onOpen={onProfile} onMore={onScrollEnd} hasMore={hasMore}
-                loading={loading} error={error} retry={onRetrySearch} /> :
-                activeTab === "meet" ? <InboxList {...{ groups, users, selectedUser, onSelectUser, lastMessages, unreadCounts, typingUsers, drafts, pendingSends, loading, error, onRetry }}
-                query={inboxQuery} onFind={discover} /> : <UserList
-                users={filtered} onProfile={onProfile}
-                tab={activeTab}
-                selectedUser={selectedUser}
-                onSelectUser={onSelectUser}
-                lastMessages={lastMessages}
-                unreadCounts={unreadCounts}
-                typingUsers={typingUsers}
-                onAction={onAction}
-                onScrollEnd={onScrollEnd}
-                loading={loading}
-                error={error}
-            />}
-        </aside>
-    );
+        </div>
+        <div className="inbox-chips" role="group" aria-label="Filter conversations">
+            {chips.map(([id, label]) => <button type="button" key={id}
+                aria-pressed={id === activeTab} onClick={() => setActiveTab(id)}>
+                <span>{label}{id === "requests" && count > 0 &&
+                    <b aria-label={count + " pending requests"}>{count > 99 ? "99+" : count}</b>}</span>
+            </button>)}
+        </div>
+        <div ref={list} className="inbox-rows" aria-busy={pull.pending} onScroll={event => {
+            const el = event.currentTarget;
+            if (showPeople && !directory.loading && !directory.error && directory.hasMore &&
+                el.scrollHeight - el.scrollTop - el.clientHeight < 84) directory.loadMore();
+        }}>
+            {(pull.distance > 0 || pull.pending) && <div className="inbox-pull" role="status"
+                style={{ height: pull.pending ? 40 : Math.floor(pull.distance * .55) }}>
+                {pull.pending ? <RefreshCw size={16}/> : <ArrowDown size={16}/>}
+                {pull.pending ? "Refreshing…" : pull.ready ? "Release to refresh" : "Pull to refresh"}
+            </div>}
+            {issue && <div className="inbox-feedback" role="alert">{issue} <button onClick={refreshList}>Retry</button></div>}
+            {failed && !issue && <p className="inbox-notice" role="alert">{failed}</p>}
+            {(notice || marking) && <p className="inbox-notice" role="status">{marking ? "Marking as read…" : notice}</p>}
+            {activeTab === "requests" ?
+                <Requests {...{ groups, incoming, outgoing, onAction, onProfile, loading }} query={searchText}/> :
+                <InboxList {...chat} {...{ groups, users, loading }} error={issue} query={searchText}
+                    online={activeTab === "online"} onFind={() => search.current?.focus()}/>}
+            {showPeople && <PeopleResults users={people} current={profileId} onOpen={onProfile}
+                onMore={directory.loadMore} hasMore={directory.hasMore} loading={directory.loading}
+                error={directory.error} retry={directory.refresh}/>}
+        </div>
+    </aside>;
 }
-
-export default Sidebar;

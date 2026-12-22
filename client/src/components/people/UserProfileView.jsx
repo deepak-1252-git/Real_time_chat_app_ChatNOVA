@@ -1,14 +1,15 @@
 import { useDialogBack, usePhone } from "../../hooks/useMobileBack";
 import { useEffect, useRef, useState } from "react";
-import { ArrowLeft, Ban, Bell, Check, Clock3, Ellipsis, Flag, LogOut, MessageCircle, Pencil, Settings, UserMinus, UserPlus, Users, X } from "lucide-react";
+import { ArrowLeft, Ban, Bell, Check, Clock3, Ellipsis, Flag, MessageCircle, Settings, UserMinus, UserPlus, Users, X } from "lucide-react";
 import { snapshotFetch } from "../../cache/conditional";
-import { httpError } from "../../cache/client";
+import { usePullToRefresh } from "../../hooks/usePullToRefresh";
+import { httpError, refresh } from "../../cache/client";
 import { usePrivateRead } from "../social/usePrivateRead";
 import Avatar from "../globalcomp/Avatar";
 import formatLastSeen from "../globalcomp/LastSeen";
 import MuteAlerts from "../profilemenu/MuteAlerts";
 import ProfileSafety from "../safety/ProfileSafety";
-import EditProfileDialog from "./EditProfileDialog";
+import OwnerIdentity from "./EditProfileDialog";
 import ProfileGrid from "./ProfileGrid";
 import "../../styles/people-profile.css";
 
@@ -61,23 +62,6 @@ function OptionsMenu({ phone, label, onClose, children }) {
         onClick={event => { if (event.target === event.currentTarget) onClose(); }}>
         {children}
     </dialog>;
-}
-
-function OwnerOptions({ onOpen }) {
-    const { open, setOpen, root, trigger, phone } = useProfileOptions();
-    function choose(target) {
-        setOpen(false);
-        onOpen?.(target, trigger.current);
-    }
-
-    return <div className="person-options" ref={root}>
-        <button type="button" aria-label="Profile options" aria-expanded={open} ref={trigger}
-            onClick={() => setOpen(!open)}><Ellipsis size={22}/></button>
-        {open && <OptionsMenu phone={phone} onClose={() => setOpen(false)} label="Account actions">
-            <button type="button" onClick={() => choose("settings")}><Settings size={17}/> Settings</button>
-            <button type="button" className="person-danger" onClick={() => choose("logout")}><LogOut size={17}/> Sign out</button>
-        </OptionsMenu>}
-    </div>;
 }
 
 function ProfileOptions({ person, onRemove, onBlocked, busy }) {
@@ -152,10 +136,10 @@ export default function UserProfileView({ id, isOwner = false, connected, onBack
     const [result, retry] = usePrivateRead(["profile", profileKey], signal => readProfile(profileKey, signal));
     const [busy, setBusy] = useState(false);
     const [error, setError] = useState("");
-    const [editing, setEditing] = useState(false);
     const back = useRef(null);
-    const editTrigger = useRef(null);
     const person = result?.value;
+    const list = useRef(null);
+    const pull = usePullToRefresh(list, () => Promise.all([retry(), refresh("posts", profileKey), refresh("saved")]), profileKey);
     useEffect(() => { back.current?.focus({ preventScroll: true }); }, []);
     async function change(action) {
         if (!person || busy || owner) return;
@@ -172,11 +156,13 @@ export default function UserProfileView({ id, isOwner = false, connected, onBack
     }
     const online = owner ? (connected ?? person?.status === "online") : person?.status === "online";
     const presence = online ? "Online" : person?.lastSeen ? formatLastSeen(person.lastSeen) : person?.status ? "Offline" : "";
-    return <main className="person-view" aria-label={owner ? "Your profile" : "User profile"}>
+    return <main ref={list} className="person-view" aria-label={owner ? "Your profile" : "User profile"}>
         <header className="person-bar">
             <button type="button" aria-label="Back from profile" ref={back} onClick={onBack}><ArrowLeft size={20}/></button>
-            <strong>{owner ? "Your profile" : "Profile"}</strong>
-            {person && (owner ? <OwnerOptions onOpen={onOpen}/>
+            <strong>{pull.pending ? "Refreshing…" : pull.ready ? "Release to refresh" : pull.distance ?
+                "Pull to refresh" : owner ? "Your profile" : "Profile"}</strong>
+            {person && (owner ? <button className="owner-gear" type="button" aria-label="Settings"
+                onClick={event => onOpen("settings", event.currentTarget)}><Settings size={21}/></button>
                 : <ProfileOptions person={person} onRemove={() => change("remove")} busy={busy} onBlocked={onBlocked}/>)}
         </header>
         {!person ? <div className="person-empty" role="status">
@@ -184,8 +170,12 @@ export default function UserProfileView({ id, isOwner = false, connected, onBack
             {result?.retry && <button type="button" onClick={retry}>Try again</button>}
         </div> : <div className="person-content">
             <section className="person-card" aria-label="About">
-                <div className="person-cover" aria-hidden="true"/>
+                <div className="person-cover" aria-hidden="true">
+                    {person.profilePicture && <img src={person.profilePicture} key={person.profilePicture}
+                        alt="" onError={event => { event.currentTarget.hidden = true; }}/>}
+                </div>
                 <div className="person-body">
+                    {owner ? <OwnerIdentity profile={person} presence={presence} online={online} onSaved={retry}/> : <>
                     <div className="person-identity">
                         <div className="person-avatar">
                             <Avatar name={person.username} src={person.profilePicture} size={92} isOnline={online}/>
@@ -195,8 +185,6 @@ export default function UserProfileView({ id, isOwner = false, connected, onBack
                             {presence && <span className={online ? "person-online" : ""}>{presence}</span>}
                         </div>
                         <div className="person-actions" aria-live="polite" aria-busy={busy}>
-                            {owner ? <button type="button" className="person-primary" ref={editTrigger} onClick={() => setEditing(true)}>
-                                <Pencil size={16}/> Edit profile</button> : <>
                                 {person.relation === "none" && <button type="button" className="person-primary" disabled={busy} onClick={() => change("request")}>
                                     <UserPlus size={17}/> Connect</button>}
                                 {person.relation === "request_sent" && <>
@@ -209,24 +197,17 @@ export default function UserProfileView({ id, isOwner = false, connected, onBack
                                 </>}
                                 {person.relation === "connected" && <button type="button" disabled={busy} className="person-primary"
                                     onClick={() => onMessage(person.userId)}><MessageCircle size={17}/> Message</button>}
-                            </>}
                         </div>
                     </div>
                     {error && <p role="alert">{error}</p>}
-                    {person.bio ? <p className="person-bio">{person.bio}</p>
-                        : owner && <p className="person-bio person-bio-empty">Add a short bio so people know who you are.</p>}
-                    {person.intro && <div className="person-intro">
-                        <strong>Intro{owner && person.introAudience !== "everyone" ? " · Only me" : ""}</strong>
-                        <p>{person.intro}</p>
-                    </div>}
+                    {(person.bio || person.intro) && <p className="person-bio">{person.bio || person.intro}</p>}
+                    </>}
                     {owner ? <OwnerStats connections={person.connectionCount} posts={person.postCount}/>
                         : <Mutual mutual={person.mutual}/>}
                 </div>
             </section>
             <ProfileGrid owner={owner ? "me" : person.userId} count={person.postCount}
-                isOwner={owner} viewerId={person.userId} onChanged={retry}/>
-            {owner && editing && <EditProfileDialog profile={person}
-                onClose={() => { setEditing(false); editTrigger.current?.focus(); }} onSaved={retry}/>}
+                isOwner={owner} viewerId={person.userId} person={person}/>
         </div>}
     </main>;
 }

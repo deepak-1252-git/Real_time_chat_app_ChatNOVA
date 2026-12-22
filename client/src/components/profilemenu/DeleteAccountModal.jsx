@@ -1,3 +1,4 @@
+import { applyTheme } from "../../theme";
 import { useMobileBack } from "../../hooks/useMobileBack";
 import { authFetch, accountDeleted } from "../../auth/webSession";
 import { useEffect, useState } from "react";
@@ -56,7 +57,7 @@ function DeleteAccountModal({ onClose, googleOnly }) {
 
             socket.disconnect();
             accountDeleted();
-            localStorage.removeItem("chatnova_theme");
+            applyTheme("system");
             localStorage.removeItem("chatnova_notification_sound");
             localStorage.removeItem("chatnova_notification_sound_type");
             localStorage.removeItem("chatnova_show_online_status");

@@ -1,9 +1,9 @@
 import { bindSocketSession } from "../auth/socketSession";
 import { loadGroupPage } from "../components/groups/groupRequest";
-import { resetGroups, watchGroupSummaries, syncGroupMessages } from "./groups";
+import { resetGroups, watchGroupSummaries, syncGroupMessages, syncGroupInbox } from "./groups";
 import socket from "../socket";
 import { cache, refresh, discard, forgetPeer, revokeSocial, removeContent, social } from "./client";
-import { recordMessage, reactToMessage, receipts, expireChats } from "./chat";
+import { recordMessage, reactToMessage, receipts, expireChats, eraseMessages } from "./chat";
 
 let peer = null;
 export function activeChat(value) {
@@ -36,6 +36,7 @@ export function observeSession() {
         discard({ queryKey: ["stories"] });
         discard({ queryKey: ["media", "story"] });
         if (userId) {
+            discard({ queryKey: ["shared", String(userId)] });
             cache.cancelQueries({ queryKey: ["connections"] });
             cache.cancelQueries({ queryKey: ["inbox"] });
             forgetPeer(userId);
@@ -80,7 +81,12 @@ export function observeSession() {
             refresh("comments", id);
             if (mine) refresh("activity");
         }
-        if (kind === "activity") refresh("activity");
+        if (kind === "activity") {
+            // An event can race the first fetch, before the query has data.
+            const filter = { queryKey: ["activity"] };
+            cache.cancelQueries(filter);
+            cache.invalidateQueries(filter);
+        }
     }
     const handlers = {
         disconnect: () => { disconnected = true; },
@@ -88,9 +94,12 @@ export function observeSession() {
             if (disconnected) catchUp();
             disconnected = false;
         },
+        messagesErased: eraseMessages,
+        groupRosterChanged: id => refresh("groups", "roster", id),
         receiveMessage: message => recordMessage(message, true, peer),
         messageSent: message => recordMessage(message, false),
-        "messages-read": ({ readerId }) => receipts(readerId),
+        "messages-read": ({ readerId, through }) => receipts(readerId, null, through),
+        inboxReadChanged: () => { refresh("inbox"); syncGroupInbox(); },
         messageDelivered: ({ messageId, receiverId }) => receipts(receiverId, [messageId]),
         messagesDelivered: ({ messageIds = [], receiverId }) => receipts(receiverId, messageIds),
         messageReactionUpdated: reactToMessage,

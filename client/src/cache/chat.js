@@ -1,4 +1,4 @@
-import { cache, threadKey } from "./client.js";
+import { cache, threadKey, discard } from "./client.js";
 
 const lifetime = 86400000;
 export const live = (message, now = Date.now()) => Date.parse(message.createdAt) > now - lifetime;
@@ -23,10 +23,12 @@ export function mergePage(start, current, page, older = false) {
     const updates = page.delta && current?.cursor && previous.length
         ? page.messages.filter(item => compare(item, previous[0]) >= 0)
         : page.messages;
+    const erased = new Set(current?.erased || []);
     const rows = older ? mergeMessages(updates, previous) :
         mergeMessages(mergeMessages(page.delta ? previous : [], updates), changes);
     return {
-        messages: rows,
+        messages: erased.size ? rows.filter(m => !erased.has(m._id)) : rows,
+        ...(erased.size && { erased: [...erased] }),
         cursor: page.delta ? current?.cursor : page.nextCursor,
         sync: older ? current?.sync : page.sync
     };
@@ -44,7 +46,9 @@ export function markRead(peer) {
 export function recordMessage(message, received, active) {
     if (!message?._id || !live(message)) return;
     const peer = String(received ? message.senderId : message.receiverId);
+    if (message.photo) cache.invalidateQueries({ queryKey: ["shared", peer] });
     const key = threadKey(peer);
+    if (cache.getQueryData(key)?.erased?.includes(message._id)) return;
     if (cache.getQueryState(key)?.fetchStatus === "fetching" && !cache.getQueryData(key)) {
         cache.setQueryData(key, { messages: [message], cursor: null });
     } else patchThread(peer, rows => mergeMessages(rows, [message]));
@@ -58,10 +62,10 @@ export function recordMessage(message, received, active) {
     });
 }
 
-export function receipts(peer, ids) {
+export function receipts(peer, ids, through) {
     const delivered = ids && new Set(ids.map(String));
     patchThread(peer, rows => rows.map(item => {
-        if (String(item.receiverId) !== String(peer)) return item;
+        if (String(item.receiverId) !== String(peer) || (through && Date.parse(item.createdAt) > Date.parse(through))) return item;
         if (!delivered) return { ...item, isRead: true, isDelivered: true };
         return delivered.has(String(item._id)) ? { ...item, isDelivered: true } : item;
     }));
@@ -88,4 +92,18 @@ export function expireChats(now = Date.now()) {
         delete unreadCounts[peer];
     }
     cache.setQueryData(["inbox"], { ...inbox, lastMessages, unreadCounts });
+}
+
+export function eraseMessages({ peer, ids }) {
+    const removed = new Set(ids);
+    const key = threadKey(peer);
+    cache.cancelQueries({ queryKey: key }, { revert: false });
+    cache.setQueryData(key, old => old && ({ ...old,
+        messages: old.messages.filter(m => !removed.has(m._id)),
+        erased: [...new Set([...(old.erased || []), ...ids])].slice(-500)
+    }));
+    for (const id of ids) cache.removeQueries({ queryKey: ["media", "chat", peer, id] });
+    discard({ queryKey: ["shared", peer] });
+    cache.invalidateQueries({ queryKey: key });
+    cache.invalidateQueries({ queryKey: ["inbox"] });
 }
