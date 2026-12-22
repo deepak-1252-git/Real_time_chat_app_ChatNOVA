@@ -1,6 +1,8 @@
 import { QueryClient } from "@tanstack/react-query";
 
-// One in-memory namespace per authenticated session. No query data is persisted.
+// Web is memory-only. The Android entry point installs its private preview store.
+export let phoneCache;
+export function attachPhoneCache(storage) { phoneCache = storage; }
 export const cache = new QueryClient({
     defaultOptions: {
         queries: {
@@ -12,6 +14,7 @@ export const cache = new QueryClient({
 let epoch = 0;
 export const generation = () => epoch;
 export function clearSessionCache() {
+    phoneCache?.clear(true);
     epoch++;
     cache.clear();
 }
@@ -42,6 +45,17 @@ export function forgetPeer(id) {
     }
 }
 
+export function clearPrivateViews() {
+    phoneCache?.clear();
+    // Cancel any pre-revocation reads before mounted views fetch again.
+    // Keep the contact rows mounted until the refreshed list arrives.
+    // A temporary empty list would drop pending sends to unrelated peers.
+    cache.cancelQueries({ queryKey: ["connections"] });
+    refresh("connections");
+    refresh("me");
+    discard({ predicate: q => !["me", "connections"].includes(q.queryKey[0]) });
+}
+
 export function revokeSocial() {
     discard({ predicate: ({ queryKey: [area, kind] }) =>
         (social.has(area) && !(area === "intro" && kind === "me")) ||
@@ -50,6 +64,7 @@ export function revokeSocial() {
 
 export function removeContent(kind, id) {
     const story = kind === "story";
+    if (!story && kind === "post") phoneCache?.forgetPost(id);
     cache.removeQueries({ queryKey: ["media", kind, id] });
     // Preserve the loaded grid and its scroll position after a confirmed
     // removal. A page reset would collapse all rows and scroll back to the top.

@@ -2,7 +2,7 @@ import { bindSocketSession } from "../auth/socketSession";
 import { loadGroupPage } from "../components/groups/groupRequest";
 import { resetGroups, watchGroupSummaries, syncGroupMessages, syncGroupInbox } from "./groups";
 import socket from "../socket";
-import { cache, refresh, discard, forgetPeer, revokeSocial, removeContent, social } from "./client";
+import { cache, refresh, discard, clearPrivateViews, forgetPeer, revokeSocial, removeContent, social } from "./client";
 import { recordMessage, reactToMessage, receipts, expireChats, eraseMessages } from "./chat";
 
 let peer = null;
@@ -15,12 +15,16 @@ export function observeSession() {
     let disconnected = false;
     const unbind = bindSocketSession(socket);
     const summaries = watchGroupSummaries(loadGroupPage);
-    function catchUp() {
+    let syncedAt = -Infinity;
+    function catchUp(force = false) {
         expireChats();
+        // A resumed WebView can fire online, foreground and connect together.
+        if (!force && performance.now() - syncedAt < 1000) return;
+        syncedAt = performance.now();
         // Inactive queries are marked stale only. Attachments are immutable.
         cache.invalidateQueries({ predicate: q => {
             const [area] = q.queryKey;
-            return social.has(area) || ["thread", "inbox", "connections", "groups", "group"].includes(area);
+            return (area === "me" && q.state.status === "error") || social.has(area) || ["thread", "inbox", "connections", "groups", "group"].includes(area);
         } }, { cancelRefetch: false });
     }
     function relationships() {
@@ -32,27 +36,15 @@ export function observeSession() {
         resetGroups(id);
     }
     function removed({ userId } = {}) {
-        groupsChanged();
-        discard({ queryKey: ["stories"] });
-        discard({ queryKey: ["media", "story"] });
-        if (userId) {
-            discard({ queryKey: ["shared", String(userId)] });
-            cache.cancelQueries({ queryKey: ["connections"] });
-            cache.cancelQueries({ queryKey: ["inbox"] });
-            forgetPeer(userId);
-        }
-        relationships();
-        refresh("inbox");
+        if (userId) forgetPeer(userId);
+        clearPrivateViews();
     }
     function safety(event) {
         removed({ userId: event.detail });
-        revokeSocial();
     }
     function content({ kind, id, owner, deleted } = {}) {
         if (kind === "account") {
-            groupsChanged();
-            forgetPeer(owner);
-            revokeSocial();
+            removed({ userId: owner });
             return;
         }
         const mine = cache.getQueryData(["me"])?.id === owner;
@@ -89,9 +81,10 @@ export function observeSession() {
         }
     }
     const handlers = {
+        connect_error: () => { disconnected = true; },
         disconnect: () => { disconnected = true; },
         connect: () => {
-            if (disconnected) catchUp();
+            if (disconnected) catchUp(true);
             disconnected = false;
         },
         messagesErased: eraseMessages,
@@ -109,7 +102,7 @@ export function observeSession() {
         connectionRequestChanged: relationships,
         presenceUpdated: ({ userId }) => refresh("profile", String(userId)),
         directoryChanged: () => { relationships(); groupsChanged(); revokeSocial(); },
-        safetyChanged: () => { relationships(); groupsChanged(); revokeSocial(); },
+        safetyChanged: () => removed(),
         groupsChanged,
         groupHistoryChanged: id => { syncGroupMessages(id); summaries.hint(id); },
         groupReadChanged: summaries.hint,
@@ -118,7 +111,13 @@ export function observeSession() {
     for (const [event, handler] of Object.entries(handlers)) socket.on(event, handler);
     const visible = () => { if (!document.hidden) expireChats(); };
     window.addEventListener("chatnova-safety", safety);
-    const online = () => { if (!disconnected) catchUp(); };
+    const online = () => {
+        if (!socket.connected) {
+            disconnected = true;
+            socket.connect();
+        } else catchUp();
+    };
+    window.addEventListener("chatnova-resume", online);
     window.addEventListener("online", online);
     document.addEventListener("visibilitychange", visible);
     if (!socket.connected) socket.connect();
@@ -126,6 +125,7 @@ export function observeSession() {
         for (const [event, handler] of Object.entries(handlers)) socket.off(event, handler);
         window.removeEventListener("chatnova-safety", safety);
         window.removeEventListener("online", online);
+        window.removeEventListener("chatnova-resume", online);
         document.removeEventListener("visibilitychange", visible);
         peer = null;
         summaries.stop();
