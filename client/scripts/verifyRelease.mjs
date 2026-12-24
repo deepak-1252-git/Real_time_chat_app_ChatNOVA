@@ -4,6 +4,10 @@ import { createHash } from "node:crypto";
 import { existsSync, readdirSync, readFileSync, writeFileSync } from "node:fs";
 import { join, resolve } from "node:path";
 
+// Public SHA-256 fingerprint of the installed v2.0 (11) release certificate.
+// A different valid keystore would still produce an incompatible update.
+const installedSigner = "5d807950014452748ebdfe78fe79504a15bc4ab8d165a731a08b2d64fd54ee6c";
+
 const executable = name => process.platform === "win32" ? name + ".exe" : name;
 const jdk = name => process.env.JAVA_HOME ? join(process.env.JAVA_HOME, "bin", executable(name)) : executable(name);
 const digest = data => createHash("sha256").update(data).digest("hex");
@@ -32,6 +36,9 @@ export function verifyRelease() {
         "-alias", process.env.CHATNOVA_KEY_ALIAS, "-storepass:env", "CHATNOVA_STORE_PASSWORD"]);
     if (certs.length !== 1 || certs[0][1].toLowerCase() !== digest(certificate) || /CN=Android Debug\b/i.test(report)) {
         throw new Error("The signed APK must use the configured release certificate.");
+    }
+    if (digest(certificate) !== installedSigner) {
+        throw new Error("Use the same signing key as ChatNOVA v2.0 (11). Release metadata was not generated.");
     }
     const manifest = execFileSync(join(tools, executable("aapt")), ["dump", "badging", apk], { encoding: "utf8" });
     const version = manifest.match(/^package: name='com\.chatnova\.app' versionCode='(\d+)' versionName='([^']+)'/m);

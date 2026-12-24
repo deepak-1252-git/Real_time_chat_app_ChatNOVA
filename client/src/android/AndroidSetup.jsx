@@ -153,7 +153,7 @@ export default function AndroidSetup() {
     if (status.changes && !dismissed) {
         function done() {
             rememberInstall(status.code, localStorage);
-            setDismissed(true);
+            setStatus({ ...status, changes: false });
         }
         return <Sheet title={"What’s new in " + current.versionName} close={done}>
             <Notes notes={current.notes} />
@@ -166,7 +166,7 @@ export default function AndroidSetup() {
         setDismissed(true);
     }
     return <Sheet title="Get notified about new messages?" close={skip}>
-        <p>Get alerts for messages, requests and calls while ChatNOVA is in the background.
+        <p>Get alerts for messages, groups, requests and activity, even when ChatNOVA is open.
             Names and message text stay hidden. Change this anytime in Settings → Notifications.</p>
         <footer>
             <button onClick={skip}>Not now</button>

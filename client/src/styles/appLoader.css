@@ -55,17 +55,31 @@
 }
 .nova-loading .session-account { color: white; }
 
-.nova-connection {
-  position: fixed;
-  top: calc(var(--safe-area-inset-top, 0px) + 6px);
-  left: 50%;
-  transform: translateX(-50%);
-  z-index: 1200;
-  pointer-events: none;
-  border-radius: 16px;
-  padding: 5px 14px;
-  background: #12493e;
-  color: white;
-  box-shadow: 0 2px 8px #0002;
-  font: 600 13px/1.4 system-ui, sans-serif;
+/* Reserve a row inside the existing viewport. Avoid covering the contact
+   name, call buttons or the compose box when the keyboard is open. */
+.nova-connection ~ :is(.chat-page, .linked-post-page) {
+    padding-top: calc(var(--safe-top, 0px) + 26px);
 }
+.nova-connection {
+    position: fixed;
+    inset: calc(var(--app-top, 0px) + var(--safe-top, 0px)) 0 auto;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    gap: 7px;
+    height: 26px;
+    z-index: 1200;
+    pointer-events: none;
+    background: #12493e;
+    color: white;
+    font: 600 13px/1.4 system-ui, sans-serif;
+}
+.nova-connection::before {
+    content: "";
+    border-radius: 50%;
+    width: 7px;
+    height: 7px;
+    background: #6ee7b7;
+}
+.nova-connection[data-offline="true"] { background: #57370e; }
+.nova-connection[data-offline="true"]::before { background: #fcd34d; }

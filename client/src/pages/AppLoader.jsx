@@ -33,17 +33,20 @@ function AppLoader() {
   }, [id, theme, ended]);
   const navigate = useNavigate();
   const openNotification = useEffectEvent((path, options) => navigate(path, options));
-  const [connecting, setConnecting] = useState(false);
+  const [connecting, setConnecting] = useState("");
   useEffect(() => {
     if (!id || ended) return;
     let timer;
     function update() {
       clearTimeout(timer);
-      if (socket.connected && navigator.onLine) setConnecting(false);
-      else timer = setTimeout(() => setConnecting(navigator.onLine ? "Connecting…" : "Offline"), 600);
+      if (!navigator.onLine) setConnecting("Offline");
+      else if (socket.connected) setConnecting("");
+      else timer = setTimeout(() => setConnecting(navigator.onLine ? "Connecting…" : "Offline"), 450);
     }
     socket.on("connect", update);
     socket.on("disconnect", update);
+    socket.on("connect_error", update);
+    window.addEventListener("chatnova-resume", update);
     window.addEventListener("offline", update);
     window.addEventListener("online", update);
     update();
@@ -51,6 +54,8 @@ function AppLoader() {
       clearTimeout(timer);
       socket.off("connect", update);
       socket.off("disconnect", update);
+      socket.off("connect_error", update);
+      window.removeEventListener("chatnova-resume", update);
       window.removeEventListener("offline", update);
       window.removeEventListener("online", update);
     };
@@ -88,7 +93,8 @@ function AppLoader() {
 
   if (ended || error?.status === 401) return <Navigate to={postLoginPath(location.pathname, false, location.search)} replace />;
   if (id) return <PublishQueue key={id} owner={id}>
-    {connecting && <div className="nova-connection" role="status">{connecting}</div>}
+    {connecting && <div className="nova-connection" data-offline={connecting === "Offline"}
+      role="status" aria-live="polite">{connecting}</div>}
     <Outlet />
   </PublishQueue>;
 

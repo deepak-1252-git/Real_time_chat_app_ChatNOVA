@@ -1,4 +1,5 @@
 import { android } from "../android/bridge";
+import { getPushState } from "../android/pushState";
 import { hasMobileLayer, usePhone } from "../hooks/useMobileBack";
 import { useTabSwipe } from "../hooks/useTabSwipe";
 import { normalize } from "../components/sidebar/inboxModel";
@@ -214,7 +215,8 @@ function Chat() {
 
     useEffect(() => {
         const onTone = ({ kind, actor, tone, group }) => {
-            if (android && document.hidden) return;
+            // Foreground FCM already uses the user's Android channel sound.
+            if (android && (document.hidden || getPushState() === "enabled")) return;
             if (group && !document.hidden && new URLSearchParams(window.location.search).get("group") === group) return;
             if (kind === "message" && actor === String(activePeer.current) && !document.hidden) return;
             playNotificationSound(tone, user?.preferences?.notificationVolume);

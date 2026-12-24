@@ -303,14 +303,6 @@
     }
 }
 
-.thread-offline {
-    margin: 0;
-    background: var(--mint);
-    color: var(--accent);
-    padding: 7px 14px;
-    font-size: .84rem;
-}
-
 .thread-avatar {
     border: 0;
     border-radius: 50%;

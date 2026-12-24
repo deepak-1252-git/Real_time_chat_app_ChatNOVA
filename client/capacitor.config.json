@@ -9,6 +9,6 @@
     "StatusBar": { "overlaysWebView": true, "style": "DEFAULT" },
     "NativeSession": { "origin": "https://real-time-chat-app-59yw.onrender.com", "googleSignIn": false },
     "SplashScreen": { "launchShowDuration": 1500, "launchFadeOutDuration": 100, "backgroundColor": "#059669", "showSpinner": false },
-    "PushNotifications": { "presentationOptions": [] }
+    "PushNotifications": { "presentationOptions": ["alert", "sound", "badge"] }
   }
 }

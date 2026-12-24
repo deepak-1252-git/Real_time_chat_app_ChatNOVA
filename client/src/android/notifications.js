@@ -1,4 +1,8 @@
 import { PushNotifications } from "@capacitor/push-notifications";
+import { destination, retryPush } from "./pushPolicy";
+import { callMedia } from "./callMedia";
+import { setPushState, getPushState } from "./pushState";
+export { subscribePush, getPushState } from "./pushState";
 import { nativeSession } from "./bridge";
 import { authFetch } from "../auth/webSession";
 
@@ -7,30 +11,26 @@ export const promptKey = "chatnova.android.seenNotifExplainer";
 const key = "chatnova.android.pushOwner";
 const endpoint = (import.meta.env.VITE_API_URL || "") + "/api/auth/mobile/push";
 const androidHeaders = { "X-ChatNOVA-Android": "1" };
-const listeners = new Set();
 let owner = null;
-let state = "checking";
 let timeout;
 let generation = 0;
 let retryAfterSettings = false;
+let optedIn = false;
 
-export const getPushState = () => state;
-export function subscribePush(listener) {
-    listeners.add(listener);
-    return () => listeners.delete(listener);
-}
 function show(next) {
     clearTimeout(timeout);
-    state = next;
-    listeners.forEach(listener => listener());
+    setPushState(next);
 }
 
 async function save(token) {
-    if (!owner || (state !== "registering" && state !== "enabled")) return;
+    if (!owner || (getPushState() !== "registering" && getPushState() !== "enabled")) return;
     const current = generation;
+    const controller = new AbortController();
+    const deadline = setTimeout(() => controller.abort(), 15000);
     try {
         const response = await authFetch(endpoint, {
-            method: "PUT", headers: { ...androidHeaders, "Content-Type": "application/json" }, body: JSON.stringify({ token })
+            method: "PUT", headers: { ...androidHeaders, "Content-Type": "application/json" }, body: JSON.stringify({ token, activityChannel: "activity_v2" }),
+            signal: controller.signal
         });
         if (current !== generation) return;
         if (response.status === 503) return show("server");
@@ -39,14 +39,15 @@ async function save(token) {
         show("enabled");
     } catch {
         if (current === generation) show("failed");
+    } finally {
+        clearTimeout(deadline);
     }
 }
 
 export async function openAlertSettings() {
-    if (!owner || state !== "blocked") return;
+    if (!owner || getPushState() !== "blocked") return;
     retryAfterSettings = true;
     try {
-        const { callMedia } = await import("./callMedia");
         await callMedia.settings();
     } catch {
         retryAfterSettings = false;
@@ -54,7 +55,8 @@ export async function openAlertSettings() {
 }
 
 export async function enablePush(prompt = true) {
-    if (!owner || state === "registering" || state === "removing") return;
+    if (!owner || getPushState() === "registering" || getPushState() === "removing") return;
+    if (prompt) optedIn = true;
     const current = generation;
     show("registering");
     try {
@@ -78,6 +80,8 @@ export async function enablePush(prompt = true) {
 
 export async function disablePush() {
     const current = ++generation;
+    optedIn = false;
+    retryAfterSettings = false;
     show("removing");
     try {
         const result = await authFetch(endpoint, { method: "DELETE", headers: androidHeaders });
@@ -95,6 +99,7 @@ export async function disablePush() {
 export function watchPush(userId, navigate) {
     const session = ++generation;
     owner = userId;
+    optedIn = localStorage.getItem(key) === userId;
     show("checking");
     const handles = [];
     async function init() {
@@ -103,17 +108,11 @@ export function watchPush(userId, navigate) {
         if (!config.push) return show("unavailable");
         handles.push(
             PushNotifications.addListener("registration", data => { if (owner === userId) void save(data.value); }),
-            PushNotifications.addListener("registrationError", () => { if (owner === userId && state === "registering") show("failed"); }),
+            PushNotifications.addListener("registrationError", () => { if (owner === userId && getPushState() === "registering") show("failed"); }),
             PushNotifications.addListener("pushNotificationActionPerformed", ({ notification }) => {
                 if (owner !== userId || localStorage.getItem(key) !== userId) return;
-                const { account, screen, target } = notification.data || {};
-                if (account && account !== userId) return;
-                // Untrusted notification extras can select only an internal view.
-                const valid = typeof target === "string" && /^[a-f0-9]{24}$/.test(target);
-                if (screen === "inbox" && valid) navigate("/chat", { state: { chatPeer: target } });
-                else if (screen === "group" && valid) navigate("/chat?group=" + target);
-                else if (screen === "requests") navigate("/chat", { state: { requests: true } });
-                else navigate(screen === "activity" ? "/chat?view=activity" : "/chat");
+                const route = destination(notification.data, userId);
+                if (route) navigate(...route);
             })
         );
         await Promise.all(handles);
@@ -125,14 +124,17 @@ export function watchPush(userId, navigate) {
     }
     function resume() {
         if (owner !== userId) return;
-        const retry = retryAfterSettings || localStorage.getItem(key) === userId;
+        const retry = retryAfterSettings || optedIn;
         retryAfterSettings = false;
-        if (retry && ["blocked", "failed", "server"].includes(state)) void enablePush(false);
+        if (retryPush(getPushState(), retry)) void enablePush(false);
     }
     window.addEventListener("chatnova-resume", resume);
+    window.addEventListener("online", resume);
     init().catch(() => { if (session === generation) show("failed"); });
     return () => {
         window.removeEventListener("chatnova-resume", resume);
+        window.removeEventListener("online", resume);
+        optedIn = false;
         generation++;
         owner = null;
         retryAfterSettings = false;

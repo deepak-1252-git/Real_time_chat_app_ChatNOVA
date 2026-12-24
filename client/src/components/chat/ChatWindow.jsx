@@ -76,7 +76,6 @@ function ChatWindow({
                 !messages.some(m => m.senderId === currentUserId && m.clientMessageId === item.clientMessageId))}
                 connected={connected} retry={outbox.retry} remove={outbox.remove} />
             {sendError && <p role="alert" className="thread-status">{sendError}</p>}
-            {!connected && <p role="status" className="thread-offline">Reconnecting… Your draft is saved in this tab.</p>}
             <MessageInput connected={connected} key={`compose-${selectedUser}`}
                 message={message}
                 setMessage={setMessage}
