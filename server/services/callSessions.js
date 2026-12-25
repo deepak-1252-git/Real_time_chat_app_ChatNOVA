@@ -1,3 +1,4 @@
+const { sendCallPush } = require("./mobilePush");
 const { randomUUID } = require("node:crypto");
 
 const { readCallIce, issueCallIce } = require("../config/callIce");
@@ -12,13 +13,44 @@ module.exports = function callSessions(io, connectedPeers) {
     const ice = readCallIce(process.env);
     const byUser = new Map();
     const send = (id, event, data) => io.to(id).emit(event, data);
+    const recent = new Map();
+    function budget(user) {
+        const now = Date.now();
+        const attempts = (recent.get(user) || []).filter(t => t > now - 60000);
+        if (attempts.length >= 6) return false;
+        attempts.push(now);
+        recent.set(user, attempts);
+        setTimeout(() => { if (recent.get(user) === attempts) recent.delete(user); }, 60000).unref();
+        return true;
+    }
+    function alertPhones(call) {
+        if (call.winner || call.closed || call.expiresAt <= Date.now()) return;
+        const visible = new Set();
+        for (const id of call.devices) {
+            const data = io.sockets.sockets.get(id)?.data;
+            if (data?.callForeground && data.identity?.sessionId) visible.add(String(data.identity.sessionId));
+        }
+        void sendCallPush(call, false, visible);
+    }
+    function silence(call) {
+        call.offer = null;
+        if (call.notified.size) void sendCallPush(call, true);
+    }
+    function ring(call, id) {
+        if (call.winner || call.closed || call.expiresAt <= Date.now() || call.devices.has(id)) return;
+        call.devices.add(id);
+        send(id, "call:incoming", { callId: call.id, callerId: call.caller, callType: call.callType,
+            offer: call.offer, expiresAt: call.expiresAt });
+    }
     function close(call, reason) {
         if (byUser.get(call.caller) !== call) return;
+        call.closed = true;
+        if (!call.winner) silence(call);
         clearTimeout(call.timer);
         byUser.delete(call.caller);
         byUser.delete(call.peer);
         for (const id of [call.origin, ...call.devices]) send(id, "call:ended", { callId: call.id, reason });
-        if (!call.winner && (reason === "unanswered" || reason === "ended")) {
+        if (!call.winner && ["unanswered", "ended", "disconnected"].includes(reason)) {
             void recordNotification({ io, recipient: call.peer, actor: call.caller, type: "missed_call", target: call.caller, label: call.callType });
         }
     }
@@ -37,13 +69,11 @@ module.exports = function callSessions(io, connectedPeers) {
             const call = byUser.get(user);
             if (!call) return;
             if (call.origin === socket.id || call.winner === socket.id) return close(call, reason);
-            if (call.devices.delete(socket.id)) {
-                send(socket.id, "call:ended", { callId: call.id, reason });
-                if (!call.devices.size) close(call, reason);
-            }
+            // Closing an unanswered tab is not a decline. A replacement
+            // socket may still collect the offer until the original deadline.
+            if (call.devices.delete(socket.id)) alertPhones(call);
         }
         socket.once("disconnect", () => leave("disconnected"));
-        socket.on("call:ready", () => { socket.data.callsReady = true; });
         socket.on("callUser", () => socket.emit("actionRejected", { message: "Refresh ChatNOVA to use calling." }));
 
         // Preserve packet order within a socket while membership queries await MongoDB.
@@ -59,6 +89,21 @@ module.exports = function callSessions(io, connectedPeers) {
                 }).catch(() => respond(unavailable)).finally(() => { pending--; });
             });
         }
+        listen("call:ready", async ({ visible }, ack) => {
+            socket.data.callsReady = true;
+            socket.data.callForeground = visible !== false;
+            const call = byUser.get(user);
+            if (call && call.peer === user && !call.winner && !call.devices.has(socket.id)) {
+                if (!await connectedPeers(call.caller, user)) {
+                    close(call, "removed");
+                    return ack(unavailable);
+                }
+                if (!socket.connected || socket.userId !== user || byUser.get(user) !== call) return ack(unavailable);
+                ring(call, socket.id);
+            }
+            if (visible === false && call?.peer === user) alertPhones(call);
+            ack({ ok: true });
+        });
         listen("call:ice-config", async ({ peer }, ack) => {
             if (!socket.data.callsReady || typeof peer !== "string" || !/^[a-f\d]{24}$/.test(peer) ||
                 !await connectedPeers(user, peer) || !socket.connected || socket.userId !== user) return ack(unavailable);
@@ -68,8 +113,6 @@ module.exports = function callSessions(io, connectedPeers) {
                 if (peer !== other || !lookup(call.id)) return ack(unavailable);
             } else {
                 if (byUser.has(peer)) return ack(unavailable);
-                const ids = io.sockets.adapter.rooms.get("user:" + peer);
-                if (!ids || ![...ids].some(id => io.sockets.sockets.get(id)?.data.callsReady)) return ack(unavailable);
             }
             ack({ ok: true, ...issueCallIce(ice, user) });
         });
@@ -79,16 +122,16 @@ module.exports = function callSessions(io, connectedPeers) {
                 !await connectedPeers(user, receiverId) || !socket.connected || socket.userId !== user) return ack(unavailable);
             if (byUser.has(user) || byUser.has(receiverId)) return ack({ok:false, message:"One of the accounts is already in a call."});
             const room = io.sockets.adapter.rooms.get("user:" + receiverId) || [];
-            const devices = new Set([...room].filter(id => io.sockets.sockets.get(id)?.data.callsReady));
-            if (!devices.size) return ack(unavailable);
+            if (!budget(user)) return ack({ ok: false, message: "Too many calls. Try again in a minute." });
             const call = { id: randomUUID(), caller: user, peer: receiverId, callType, origin: socket.id,
-                devices, winner: null, candidates: [] };
+                devices: new Set(), notified: new Set(), winner: null, candidates: [],
+                offer: { type: "offer", sdp: offer.sdp }, expiresAt: Date.now() + 45000 };
             call.timer = setTimeout(() => close(call, "unanswered"), 45000);
             call.timer.unref();
             byUser.set(user, call); byUser.set(receiverId, call);
             ack({ ok:true, callId:call.id });
-            for (const id of devices) send(id, "call:incoming", { callId:call.id, callerId:user, callType,
-                offer: {type:"offer", sdp:offer.sdp} });
+            for (const id of room) if (io.sockets.sockets.get(id)?.data.callsReady) ring(call, id);
+            alertPhones(call);
         });
         async function allowed(call) {
             if (!call) return false;
@@ -100,7 +143,9 @@ module.exports = function callSessions(io, connectedPeers) {
             const call = lookup(callId);
             if (!call || user !== call.peer || !validDescription(answer,"answer") ||
                 !await allowed(call) || call.winner) return ack(unavailable);
+            if (Date.now() >= call.expiresAt) { close(call, "unanswered"); return ack(unavailable); }
             call.winner = socket.id;
+            silence(call);
             clearTimeout(call.timer);
             for (const id of call.devices) {
                 if (id === socket.id) continue;
@@ -135,8 +180,11 @@ module.exports = function callSessions(io, connectedPeers) {
             });
         }
         listen("call:end", async ({callId}, ack) => {
-            if (!lookup(callId)) return ack(unavailable);
-            leave("ended"); ack({ok:true});
+            const call = lookup(callId);
+            if (!call) return ack(unavailable);
+            if (!call.winner && call.peer === user) close(call, "declined");
+            else leave("ended");
+            ack({ok:true});
         });
     }
     return {attach, revoke};

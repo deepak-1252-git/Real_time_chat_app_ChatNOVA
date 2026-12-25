@@ -51,11 +51,14 @@ module.exports = async ({ baseURL, db, request, web, user, connect, clientId, pr
     assert.equal((await mobile("push", { token: push }, rotated.token, "PUT")).status, 204);
     assert.equal((await sessions.findOne({ _id })).pushToken, push);
     assert.equal((await sessions.findOne({ _id })).activityV2, false);
-    assert.equal((await mobile("push", { token: push, activityChannel: "activity_v2" }, rotated.token, "PUT")).status, 204);
+    assert.equal((await sessions.findOne({ _id })).callAlerts, false);
+    assert.equal((await mobile("push", { token: push, activityChannel: "activity_v2", calls: "ring_v1" }, rotated.token, "PUT")).status, 204);
     assert.equal((await sessions.findOne({ _id })).activityV2, true);
+    assert.equal((await sessions.findOne({ _id })).callAlerts, true);
     assert.equal((await mobile("push", {}, rotated.token, "DELETE")).status, 204);
     assert.equal((await sessions.findOne({ _id })).pushToken, undefined);
     assert.equal((await sessions.findOne({ _id })).activityV2, undefined);
+    assert.equal((await sessions.findOne({ _id })).callAlerts, undefined);
     const disconnected = once(socket, "disconnect");
     assert.equal((await mobile("logout", { refreshToken: rotated.refreshToken })).status, 204);
     await disconnected;

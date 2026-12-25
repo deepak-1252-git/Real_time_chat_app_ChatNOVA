@@ -7,6 +7,7 @@ const deviceSessionSchema = new mongoose.Schema({
     authVersion: { type: Number, default: 0 },
     mobile: Boolean,
     activityV2: Boolean,
+    callAlerts: Boolean,
     pushToken: { type: String, select: false },
     refreshVersion: Number,
     refreshDigest: String,

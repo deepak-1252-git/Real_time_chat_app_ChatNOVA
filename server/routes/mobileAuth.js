@@ -72,6 +72,7 @@ router.use("/push", protect, (req, res, next) => {
 });
 router.put("/push", async (req, res) => {
     const token = req.body?.token;
+    const callAlerts = req.body?.calls === "ring_v1";
     const activityV2 = req.body?.activityChannel === "activity_v2";
     if (typeof token !== "string" || !/^[a-zA-Z0-9_:.-]{32,4096}$/.test(token)) {
         return res.status(400).json({ message: "Invalid device token." });
@@ -80,9 +81,9 @@ router.put("/push", async (req, res) => {
     try {
         const { sessionId, userId, authVersion } = req.user;
         // An installation may switch accounts. Never send the old account's alerts to the new one.
-        await DeviceSession.updateMany({ pushToken: token, _id: { $ne: sessionId } }, { $unset: { pushToken: 1, activityV2: 1 } });
+        await DeviceSession.updateMany({ pushToken: token, _id: { $ne: sessionId } }, { $unset: { pushToken: 1, activityV2: 1, callAlerts: 1 } });
         const result = await DeviceSession.updateOne({ _id: sessionId, userId, authVersion, mobile: true,
-            revokedAt: null, expiresAt: { $gt: new Date() } }, { $set: { pushToken: token, activityV2 } });
+            revokedAt: null, expiresAt: { $gt: new Date() } }, { $set: { pushToken: token, activityV2, callAlerts } });
         res.status(result.matchedCount ? 204 : 401).end();
     } catch {
         res.status(503).json({ message: "Could not enable notifications." });
@@ -90,7 +91,7 @@ router.put("/push", async (req, res) => {
 });
 router.delete("/push", async (req, res) => {
     try {
-        await DeviceSession.updateOne({ _id: req.user.sessionId, userId: req.user.userId }, { $unset: { pushToken: 1, activityV2: 1 } });
+        await DeviceSession.updateOne({ _id: req.user.sessionId, userId: req.user.userId }, { $unset: { pushToken: 1, activityV2: 1, callAlerts: 1 } });
         res.status(204).end();
     } catch {
         res.status(503).json({ message: "Could not disable notifications." });

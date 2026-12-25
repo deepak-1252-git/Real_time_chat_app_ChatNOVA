@@ -24,7 +24,7 @@ module.exports = async function checkCallSessions({db, request, connect}) {
             s.emit("call:ready");
             return s;
         };
-        const [a, aTab, b, bTab, other] = await Promise.all([0,0,1,1,2].map(open));
+        const [a, aTab, other] = await Promise.all([0,0,2].map(open));
         const ask = (s,name,data) => s.timeout(3000).emitWithAck("call:" + name,data);
         const event = (s,name) => once(s,"call:" + name,{signal:AbortSignal.timeout(3500)}).then(([d])=>d);
         const offer = {type:"offer",sdp:"fixture"}, answer = {type:"answer",sdp:"fixture"};
@@ -32,6 +32,47 @@ module.exports = async function checkCallSessions({db, request, connect}) {
         const network = (s, peer) => ask(s,"ice-config",{peer:String(peer)});
         assert.equal((await network(other, ids[1])).ok, false);
         assert.ok((await network(a, ids[1])).ok);
+        // A late Android socket can join after push and auth recovery, even
+        // after another ringing socket drops. Repeated ready is idempotent.
+        const before = Date.now();
+        const held = await invite();
+        assert.ok(held.ok);
+        const queued = { callId: held.callId, candidate: { candidate: "early" } };
+        assert.ok((await ask(a,"ice",queued)).ok);
+        const wake = async () => {
+            const phone = await connect(tokens[1]);
+            sockets.push(phone);
+            const arrivals = [];
+            phone.on("call:incoming", data => arrivals.push(data));
+            assert.ok((await ask(phone,"ready",{visible:true})).ok);
+            assert.ok((await ask(phone,"ready",{visible:true})).ok);
+            assert.equal(arrivals.length,1);
+            const [item] = arrivals;
+            assert.equal(item.callId,held.callId);
+            assert.deepEqual(item.offer,offer);
+            assert.ok(item.expiresAt >= before + 45000 && item.expiresAt <= Date.now() + 45000);
+            return phone;
+        };
+        (await wake()).disconnect();
+        const b = await wake();
+        const icePending = event(b,"ice");
+        assert.ok((await ask(b,"answer",{callId:held.callId,answer})).ok);
+        assert.deepEqual(await icePending,queued);
+        assert.ok((await ask(a,"end",{callId:held.callId})).ok);
+        const declined = await invite();
+        const result = event(a,"ended");
+        assert.ok((await ask(b,"end",{callId:declined.callId})).ok);
+        assert.equal((await result).reason,"declined");
+        assert.equal((await ask(b,"answer",{callId:declined.callId,answer})).ok,false);
+        const missed = await invite();
+        assert.ok((await ask(a,"end",{callId:missed.callId})).ok);
+        const filter = {recipient:ids[1],type:"missed_call",actor:ids[0]};
+        for (let i = 0; i < 50 && !await db.collection("notifications").findOne(filter); i++) {
+            await new Promise(resolve => setTimeout(resolve,30));
+        }
+        assert.equal(await db.collection("notifications").countDocuments(filter),1);
+        const bTab = await open(1);
+        await ask(bTab,"ready",{visible:true});
         const [start, ring1, ring2] = await Promise.all([invite(),event(b,"incoming"),event(bTab,"incoming")]);
         assert.ok(start.ok);
         const callId = start.callId;
@@ -67,6 +108,7 @@ module.exports = async function checkCallSessions({db, request, connect}) {
         assert.equal((await network(a,ids[1])).ok,false);
     } finally {
         for (const s of sockets) s.disconnect();
+        await db.collection("notifications").deleteMany({recipient:group});
         await db.collection("connections").deleteMany({requester:group});
         await db.collection("devicesessions").deleteMany({userId:group});
         await db.collection("users").deleteMany({_id:group});

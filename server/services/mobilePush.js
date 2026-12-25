@@ -2,7 +2,12 @@ const { GoogleAuth } = require("google-auth-library");
 const DeviceSession = require("../models/DeviceSession");
 const User = require("../models/userModel");
 
-const pushEnabled = () => Boolean(process.env.FCM_PROJECT_ID);
+const { checkConfig, errorCode } = require("./pushConfig");
+const configuration = checkConfig(process.env);
+const pushEnabled = () => configuration === "READY" || configuration === "ADC";
+if (!pushEnabled() && (process.env.FCM_PROJECT_ID || process.env.RENDER === "true")) {
+    console.warn("Android push configuration:", configuration);
+}
 let auth;
 
 const alerts = new Map([
@@ -16,8 +21,10 @@ const alerts = new Map([
 
 // Only opaque account / thread IDs and fixed labels leave the service.
 // Do not forward message bodies, call links, profile data or user-defined labels.
-function payload(token, kind, recipient, target) {
+function payload(token, kind, recipient, target, activityV2 = true) {
     const [channel, screen, body] = alerts.get(kind) || alerts.get("activity");
+    // Older installations only have the original low-importance activity channel.
+    const channelId = channel === "activity" && activityV2 ? "activity_v2" : channel;
     const data = { screen };
     const id = /^[a-f0-9]{24}$/;
     if (id.test(String(recipient))) data.account = String(recipient);
@@ -26,38 +33,70 @@ function payload(token, kind, recipient, target) {
         token, data,
         notification: { title: "ChatNOVA", body },
         android: {
-            priority: channel === "activity" ? "normal" : "high", ttl: "300s",
-            notification: { channel_id: channel, tag: channel + (data.target ? "-" + data.target : ""),
-                ...(channel !== "activity" && { default_sound: true }) }
+            priority: channel === "activity" ? "normal" : "high", ttl: channel === "messages" ? "86400s" : "300s",
+            notification: { channel_id: channelId, tag: screen + (data.target ? "-" + data.target : ""),
+                ...(channelId !== "activity" && { default_sound: true }) }
         }
     } };
 }
 
-async function sendPush(recipient, kind, target) {
+// Wake-ups contain only the opaque call ID and routing metadata. An offer
+// can only be retrieved on the recipient's authenticated signalling socket.
+function callPayload(token, account, call, ended, now = Date.now()) {
+    const remaining = Math.ceil((call.expiresAt - now) / 1000);
+    if (!ended && (remaining < 1 || remaining > 45)) return null;
+    return { message: {
+        token, data: {
+            event: ended ? "ring_end_v1" : "ring_v1", account: String(account),
+            callId: call.id, media: call.callType, expiresAt: String(call.expiresAt)
+        },
+        android: { priority: ended ? "normal" : "high", ttl: ended ? "45s" : remaining + "s" }
+    } };
+}
+
+async function sendCallPush(call, ended = false, visible = new Set()) {
+    return sendPush(call.peer, null, null, { call, ended, visible });
+}
+
+async function sendPush(recipient, kind, target, ring) {
     if (!pushEnabled()) return;
     try {
-        const user = await User.findById(recipient).select("authVersion").lean();
+        const user = await User.findById(recipient).select("authVersion preferences.quietHours").lean();
         if (!user) return;
-        const sessions = await DeviceSession.find({ userId: recipient, authVersion: user.authVersion ?? 0,
+        if (ring && !ring.ended) {
+            const { quietNow } = require("./notificationSounds");
+            if (quietNow(user.preferences?.quietHours, new Date()) ||
+                await require("../models/NotificationMute").exists({ recipient, actor: ring.call.caller })) return;
+        }
+        const sessions = await DeviceSession.find({ ...(ring && { callAlerts: true }), userId: recipient, authVersion: user.authVersion ?? 0,
             mobile: true, revokedAt: null, expiresAt: { $gt: new Date() }, pushToken: { $type: "string" }
-        }).select("_id +pushToken").lean();
+        }).select("_id +pushToken activityV2").lean();
         if (!sessions.length) return;
         auth ??= new GoogleAuth({ scopes: ["https://www.googleapis.com/auth/firebase.messaging"] });
         const client = await auth.getClient();
         const url = "https://fcm.googleapis.com/v1/projects/" + process.env.FCM_PROJECT_ID + "/messages:send";
-        await Promise.all(sessions.map(async ({ _id, pushToken }) => {
+        await Promise.all(sessions.map(async ({ _id, pushToken, activityV2 }) => {
             try {
-                await client.request({ method: "POST", url, data: payload(pushToken, kind, recipient, target), timeout: 8000 });
+                if (ring && !ring.ended && (ring.call.closed || ring.call.winner ||
+                    ring.visible.has(String(_id)) || ring.call.notified.has(String(_id)))) return;
+                if (ring?.ended && !ring.call.notified.has(String(_id))) return;
+                const data = ring ? callPayload(pushToken, recipient, ring.call, ring.ended) :
+                    payload(pushToken, kind, recipient, target, activityV2 === true);
+                if (!data) return;
+                if (ring && !ring.ended) ring.call.notified.add(String(_id));
+                await client.request({ method: "POST", url, data, timeout: 8000 });
             } catch (error) {
-                if (error.response?.data?.error?.details?.some(item => item.errorCode === "UNREGISTERED")) {
-                    await DeviceSession.updateOne({ _id, pushToken }, { $unset: { pushToken: 1 } });
-                } else console.warn("Android notification delivery failed.");
+                const code = errorCode(error);
+                console.warn("Android FCM:", code);
+                if (code === "UNREGISTERED") {
+                    await DeviceSession.updateOne({ _id, pushToken }, { $unset: { pushToken: 1, activityV2: 1, callAlerts: 1 } });
+                }
             }
         }));
-    } catch {
+    } catch (error) {
         // Provider errors can contain credentials and device tokens. Never log them.
-        console.warn("Android notification service unavailable.");
+        console.warn("Android FCM:", errorCode(error));
     }
 }
 
-module.exports = { sendPush, pushEnabled, payload };
+module.exports = { sendPush, pushEnabled, payload, sendCallPush, callPayload };
