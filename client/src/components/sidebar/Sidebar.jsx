@@ -1,3 +1,4 @@
+import { warmScrolledRows } from "../../hooks/useInboxPreload";
 import { useEffect, useRef, useState } from "react";
 import { ArrowDown, RefreshCw, Search, X } from "lucide-react";
 import { usePullToRefresh } from "../../hooks/usePullToRefresh";
@@ -95,6 +96,7 @@ export default function Sidebar({
         </div>
         <div ref={list} className="inbox-rows" aria-busy={pull.pending} onScroll={event => {
             const el = event.currentTarget;
+            if (!showPeople) warmScrolledRows(el);
             if (showPeople && !directory.loading && !directory.error && directory.hasMore &&
                 el.scrollHeight - el.scrollTop - el.clientHeight < 84) directory.loadMore();
         }}>

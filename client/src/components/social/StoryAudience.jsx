@@ -34,25 +34,31 @@ export default function StoryAudience({ item, open, onOpen, onClose }) {
         return () => controller.abort();
     }, [id, mine, open, retry]);
 
+    const [burst, setBurst] = useState(null);
     const [busy, setBusy] = useState(false);
     async function react(emoji) {
         if (busy) return;
         const sequence = ++revision.current;
+        const previous = reaction;
+        const next = previous === emoji ? null : emoji;
+        setReaction(next);
+        setBurst(next ? { emoji, sequence } : null);
         setBusy(true);
         setError("");
         try {
             const response = await storiesApi(id + "/view", {
                 method: "PUT", headers: { "Content-Type": "application/json" },
-                body: JSON.stringify({ reaction: reaction === emoji ? null : emoji }),
+                body: JSON.stringify({ reaction: next }),
                 signal: AbortSignal.timeout(10000)
             });
             const data = await response.json();
             if (revision.current === sequence) setReaction(data.reaction);
-        } catch { setError("Couldn’t save. Tap an emoji to retry."); }
+        } catch { setReaction(previous); setBurst(null); setError("Couldn’t save. Tap an emoji to retry."); }
         finally { setBusy(false); }
     }
     const retryButton = error && <button type="button" onClick={() => setRetry(n => n + 1)}>{error} Retry</button>;
     if (!mine) return <div className="story-reactions" role="group" aria-label="Story reactions">
+        {burst && <span key={burst.sequence} className="story-burst" aria-hidden="true" onAnimationEnd={() => setBurst(null)}>{burst.emoji}</span>}
         {reactions.map(emoji => <button type="button" disabled={busy} key={emoji} aria-pressed={reaction === emoji}
             onClick={() => react(emoji)}>{emoji}</button>)}
         {error && <span role="status">{error}</span>}

@@ -44,8 +44,8 @@ export default function ImageCropper({ file, ratio, view, onChange, onReady, onE
         async exportPhoto() {
             if (!image) throw new Error("Wait for the photo to load.");
             const target = document.createElement("canvas");
-            drawCrop(target, image, ratio, view, ratio[0] === 1 ? 512 : ratio[0] === 4 ? 1350 : 1920, paint);
-            const blob = await new Promise(resolve => target.toBlob(resolve, "image/jpeg", 0.92));
+            drawCrop(target, image, ratio, view, ratio[0] === 1 ? 512 : ratio[0] === 4 ? 1350 : 1080 * 16 / 9, paint);
+            const blob = await new Promise(resolve => target.toBlob(resolve, "image/jpeg", ratio[0] === 9 ? 0.8 : 0.92));
             if (!validPhoto(blob)) throw new Error("Could not prepare this photo. Try a smaller image.");
             return blob;
         }

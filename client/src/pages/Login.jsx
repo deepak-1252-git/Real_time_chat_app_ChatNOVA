@@ -7,7 +7,7 @@ import AuthShell from "../components/auth/AuthShell";
 import GoogleSignIn from "../components/auth/GoogleSignIn";
 import { Eye, EyeOff, Lock, Mail } from "lucide-react";
 
-function Login() {
+function Login({ prepareChat }) {
     const navigate = useNavigate();
     const query = new URLSearchParams(useLocation().search);
     const sessionEnded = query.get("reason") === "session-ended";
@@ -25,6 +25,7 @@ function Login() {
     const authenticate = async (credential) => {
         setError("");
         setLoading(true);
+        if (!post && !story) prepareChat();
         try {
             if (credential) await signInWithGoogle(credential, rememberMe);
             else await signIn(email, password, rememberMe);

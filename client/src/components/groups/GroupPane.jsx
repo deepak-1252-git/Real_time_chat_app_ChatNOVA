@@ -2,6 +2,8 @@ import { useState } from "react";
 import { ArrowLeft } from "lucide-react";
 import { usePrivateRead } from "../social/usePrivateRead";
 import { groupRequest } from "./groupRequest";
+import { cache } from "../../cache/client";
+import { groupInboxKey } from "../../cache/groups";
 import GroupThread from "./GroupThread";
 
 export default function GroupPane({ id, ...props }) {
@@ -22,7 +24,10 @@ function Conversation({ id, ...props }) {
     const [draft, setDraft] = useState(null);
     const [result, retry] = usePrivateRead(["groups", "detail", id], signal =>
         groupRequest("/" + id, "GET", null, signal));
-    const group = result?.value;
+    // Only a current inbox seat can select the matching offline history.
+    const preview = !result?.status && cache.getQueryData(groupInboxKey)?.pages
+        .flatMap(page => page.groups).find(row => row.id === id && row.membership);
+    const group = result?.value || (preview && { ...preview, seatId: preview.membership });
     if (!group || group.role === "invited") {
         return <Unavailable onBack={props.onBack} retry={result?.retry && retry} loading={!result} />;
     }

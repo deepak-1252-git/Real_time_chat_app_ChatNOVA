@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useEffectEvent, useRef, useState } from "react";
 import { generation, cache } from "../cache/client";
 import { syncGroupInbox } from "../cache/groups";
 import { recordMessage } from "../cache/chat";
@@ -8,6 +8,13 @@ import { sendAttachment } from "../components/media/transfer";
 export function useAttachmentQueue(account) {
     const jobs = useRef(new Map());
     const [items, setItems] = useState([]);
+    const resume = useEffectEvent(() => {
+        for (const job of jobs.current.values()) {
+            if (job.retryOnReconnect) { job.error = ""; job.retryOnReconnect = false; }
+        }
+        publish();
+        void pump();
+    });
     useEffect(() => {
         const active = jobs.current;
         setItems([]);
@@ -16,30 +23,42 @@ export function useAttachmentQueue(account) {
             active.clear();
         }
         const logout = () => { stop(); setItems([]); };
+        const online = () => resume();
+        const offline = () => {
+            for (const job of active.values()) job.abort?.abort();
+            publish();
+        };
+        window.addEventListener("offline", offline);
+        window.addEventListener("online", online);
         window.addEventListener("chatnova:signed-out", logout);
-        return () => { window.removeEventListener("chatnova:signed-out", logout); stop(); };
+        return () => {
+            window.removeEventListener("online", online);
+            window.removeEventListener("offline", offline);
+            window.removeEventListener("chatnova:signed-out", logout);
+            stop();
+        };
     }, [account]);
 
-    // Release failed blobs once the server no longer accepts the original send ID.
+    // Drop even offline jobs when the server no longer accepts the original ID.
     useEffect(() => {
-        const failed = items.filter(item => item.error);
-        if (!failed.length) return;
+        if (!items.length) return;
         const expires = item => Date.parse(item.createdAt) + 15 * 60000;
-        const deadline = Math.min(...failed.map(expires));
+        const deadline = Math.min(...items.map(expires));
         const timer = setTimeout(() => {
-            for (const item of failed) {
-                if (jobs.current.get(item.key)?.error && expires(item) <= Date.now()) item.remove();
+            for (const item of items) {
+                if (jobs.current.has(item.key) && expires(item) <= Date.now()) item.remove();
             }
         }, Math.max(1, deadline - Date.now() + 1));
         return () => clearTimeout(timer);
     }, [items]);
-    const publish = () => setItems([...jobs.current.values()].map(job => ({ ...job })));
+    const publish = () => setItems([...jobs.current.values()].map(job => ({ ...job, waiting: !navigator.onLine })));
     function drop(job) {
         job.abort?.abort();
         jobs.current.delete(job.key);
         publish();
     }
     async function pump() {
+        if (!navigator.onLine) return;
         const queue = [...jobs.current.values()];
         if (queue.some(item => item.abort)) return;
         const job = queue.find(item => !item.error);
@@ -63,11 +82,14 @@ export function useAttachmentQueue(account) {
             }
             jobs.current.delete(key);
         } catch (error) {
-            if (valid()) job.error = error.status ? error.message : "Couldn’t confirm upload.";
+            if (valid() && !abort.signal.aborted) {
+                job.retryOnReconnect = !error.status;
+                job.error = error.status ? error.message : "Couldn’t confirm upload.";
+            }
         } finally {
             if (jobs.current.has(key) && !valid()) jobs.current.delete(key);
             job.abort = null;
-            if (!abort.signal.aborted) { publish(); void pump(); }
+            if (generation() === job.epoch) { publish(); void pump(); }
         }
     }
     function enqueue({ peer, thread, kind, blob }) {

@@ -4,7 +4,7 @@ import "../../styles/groups.css";
 
 const time = new Intl.DateTimeFormat(undefined, { hour: "numeric", minute: "2-digit" });
 
-export default function GroupRow({ group, current, select, manage }) {
+export default function GroupRow({ group, current, select, manage, warm }) {
     const { id, name, role, last, unread, ownerName } = group;
     const invited = role === "invited";
     const press = useRef(null);
@@ -33,7 +33,8 @@ export default function GroupRow({ group, current, select, manage }) {
     return <button type="button" className="inbox-row group-row" data-group={id}
         aria-current={current === id ? "true" : undefined}
         aria-haspopup={invited ? "dialog" : undefined} title="Hold or right-click for group details"
-        onPointerDown={start} onPointerMove={event => {
+        onPointerEnter={() => !invited && warm?.()} onFocus={() => !invited && warm?.()}
+        onPointerDown={event => { if (!invited) warm?.(); start(event); }} onPointerMove={event => {
             const first = press.current;
             if (first && Math.hypot(event.clientX - first.x, event.clientY - first.y) > 9) cancel();
         }}

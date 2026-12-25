@@ -1,11 +1,16 @@
-export default function PendingSends({ items, connected, retry, remove }) {
-    if (!items.length) return null;
-    return <section className="pending-sends" aria-label="Pending sends">
-        {items.map(item => <div className="pending-send" key={item.clientMessageId}>
-            <p>{item.message}</p>
-            <span role="status">{item.state === "sending" ? "Sending…" : item.detail || "Waiting for confirmation."}</span>
-            {item.state === "waiting" && <button type="button" disabled={!connected} onClick={() => retry(item.clientMessageId)}>Retry</button>}
-            {item.state !== "sending" && <button type="button" onClick={() => remove(item.clientMessageId)}>Dismiss</button>}
-        </div>)}
-    </section>;
+import { Clock3, AlertCircle, X } from "lucide-react";
+
+export default function PendingSend({ item }) {
+    const failed = item.state !== "sending" && item.detail && item.detail !== "Waiting for connection.";
+    return <div className="message-row mine" data-pending={item.key}>
+        <div className="message-bubble mine in-flight">
+            <div className="message-text" dir="auto">{item.message}</div>
+            <div className="send-state" role="status">
+                {failed ? <AlertCircle size={14}/> : <Clock3 size={13}/>}
+                <span>{failed ? item.detail : item.state === "sending" ? "Sending…" : "Waiting for connection"}</span>
+                {failed && item.state === "waiting" && <button type="button" onClick={item.retry}>Retry</button>}
+                {item.state !== "sending" && <button type="button" onClick={item.remove} aria-label="Discard pending message"><X size={14}/></button>}
+            </div>
+        </div>
+    </div>;
 }

@@ -35,14 +35,6 @@ import ConnectedCallOverlay from "../components/calls/ConnectedCallOverlay";
 import CallAudio from "../components/calls/CallAudio";
 import VideoCall from "../components/calls/VideoCall";
 
-import "../styles/chat.css";
-import "../styles/profilemenu.css";
-import "../styles/sidebar.css";
-import "../styles/calls.css";
-import "../styles/globalcom.css";
-import "../styles/variables.css";
-import "../styles/inbox.css";
-
 import { playNotificationSound } from "../utils/notificationSounds";
 
 
@@ -452,7 +444,7 @@ function Chat() {
 
     const sendMessage = () => {
 
-        if (!socket.connected || !message.trim() || !selectedUser) {
+        if (!message.trim() || !selectedUser) {
             return;
         }
 
@@ -465,6 +457,7 @@ function Chat() {
 
         const error = outbox.enqueue(String(selectedUser), messageText);
         if (error) { setSendError(error); return; }
+        setSendError("");
         setMessage("");
     };
 
@@ -786,7 +779,7 @@ function Chat() {
                 <SettingsView key={viewParams.get("view")} onBack={backFromProfile} onOpen={open}
                     initial={isReportsView ? "reports" : isReviewView ? "review" : ""} canReview={user.canReviewMessages}/>
             </Suspense> : groupId ? <Suspense fallback={<main className="group-thread" role="status">Opening group…</main>}>
-                <GroupPane uploads={uploads} key={groupId} id={groupId} onBack={backFromGroup} onManage={manageGroup} covered={Boolean(panel)}
+                <GroupPane outbox={outbox} uploads={uploads} key={groupId} id={groupId} onBack={backFromGroup} onManage={manageGroup} covered={Boolean(panel)}
                     connected={connected} />
             </Suspense> : <ChatWindow key={selectedUser || "empty"} onProfile={() => openProfile(selectedUser)}
                 emptyActions={{ contact: enrichedConnections[0], onChat: selectUser, onFind: findPeople, onOpen: open }}

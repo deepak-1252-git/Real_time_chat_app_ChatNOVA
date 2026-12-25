@@ -2,17 +2,21 @@ import { useState, useEffect, useRef } from "react";
 import { CheckSquare, Copy, Flag, Trash2, X } from "lucide-react";
 import { useMobileBack } from "../../hooks/useMobileBack";
 import { authFetch } from "../../auth/webSession";
-import { generation } from "../../cache/client";
-import { eraseMessages } from "../../cache/chat";
+import { cache, generation, threadKey, phoneCache } from "../../cache/client";
+import { eraseMessages, reactToMessage } from "../../cache/chat";
 import { syncGroupInbox, syncGroupMessages } from "../../cache/groups";
 import MessageReportDialog from "../safety/MessageReportDialog";
 import { groupRequest } from "../groups/groupRequest";
 import Modal from "../media/Modal";
-import { copyText, owns, reactions, removable, summary } from "./messageActions";
+import { copyText, owns, reactions, removable, summary, projectedMessages } from "./messageActions";
 import "../../styles/conversation.css";
 
 const idOf = row => row._id || row.id;
-export function useMessageActions({ rows, viewer, peer, thread, onReact }) {
+export function useMessageActions({ rows: source, viewer, peer, thread, onReact }) {
+    const [edits, setEdits] = useState(new Map());
+    const [hidden, setHidden] = useState(new Set());
+    const inFlight = useRef(new Set());
+    const rows = projectedMessages(source, viewer, edits, hidden);
     const [selection, setSelection] = useState([]);
     const [popup, setPopup] = useState(null);
     const [notice, setNotice] = useState("");
@@ -50,17 +54,38 @@ export function useMessageActions({ rows, viewer, peer, thread, onReact }) {
     }
     async function react(row, emoji) {
         if (popup) close();
+        const id = idOf(row);
+        if (inFlight.current.has(id)) return;
+        const session = generation();
+        const next = summary(row, viewer).some(r => r.mine && r.emoji === emoji) ? null : emoji;
+        inFlight.current.add(id);
+        setEdits(old => new Map(old).set(id, next));
         try {
             if (thread) {
-                const mine = summary(row, viewer).some(item => item.mine && item.emoji === emoji);
-                await groupRequest(url + "/" + row.id + "/reaction", "PUT",
-                    { membership, emoji: mine ? null : emoji }, AbortSignal.timeout(12000));
+                await groupRequest(url + "/" + id + "/reaction", "PUT",
+                    { membership, emoji: next }, AbortSignal.timeout(12000));
+                if (session !== generation()) return;
+                cache.setQueryData(["group", thread.id, membership], data => data && ({
+                    ...data, pages: data.pages.map(page => ({
+                        ...page, messages: projectedMessages(page.messages, viewer, new Map([[id, next]]), new Set())
+                    }))
+                }));
                 syncGroupMessages(thread.id);
             } else {
-                const reply = await onReact(row._id, emoji);
+                const reply = await onReact(id, emoji);
                 if (!reply?.success) throw new Error();
+                if (session === generation()) reactToMessage(reply);
             }
-        } catch { setNotice("Couldn’t update the reaction. Try again."); }
+        } catch {
+            setNotice("Couldn’t update the reaction. Try again.");
+            if (generation() === session) {
+                if (thread) syncGroupMessages(thread.id);
+                else cache.invalidateQueries({ queryKey: threadKey(peer) });
+            }
+        } finally {
+            inFlight.current.delete(id);
+            setEdits(old => { const copy = new Map(old); copy.delete(id); return copy; });
+        }
     }
     async function copy() {
         try {
@@ -75,10 +100,23 @@ export function useMessageActions({ rows, viewer, peer, thread, onReact }) {
         setBusy(true);
         const session = generation();
         const ids = deleting.map(idOf);
+        phoneCache?.forgetHistory(thread ? "group" : "thread", thread?.id || peer);
+        setHidden(old => new Set([...old, ...ids]));
+        close();
+        clear();
         try {
             const signal = AbortSignal.timeout(20000);
             if (thread) {
                 await groupRequest(url + "/delete", "POST", { ids, membership }, signal);
+                if (session !== generation()) return;
+                const queryKey = ["group", thread.id, membership];
+                await cache.cancelQueries({ queryKey });
+                cache.setQueryData(queryKey, data => data && ({
+                    ...data, pages: data.pages.map(page => ({
+                        ...page, messages: page.messages.filter(m => !ids.includes(m.id))
+                    }))
+                }));
+                for (const id of ids) cache.removeQueries({ queryKey: ["media", "group", thread.id, membership, id] });
                 syncGroupMessages(thread.id);
                 syncGroupInbox();
             } else {
@@ -87,9 +125,11 @@ export function useMessageActions({ rows, viewer, peer, thread, onReact }) {
                 if (!res.ok) throw new Error();
                 if (session === generation()) eraseMessages({ peer, ids });
             }
-            clear();
         } catch { setNotice("Couldn’t confirm deletion. Check the chat and try again."); }
-        finally { setBusy(false); close(); }
+        finally {
+            setHidden(old => { const copy = new Set(old); ids.forEach(id => copy.delete(id)); return copy; });
+            setBusy(false);
+        }
     }
 
     const header = choosing && <header className="selection-bar" onKeyDown={e => { if (e.key === "Escape") clear(); }}>
@@ -124,5 +164,5 @@ export function useMessageActions({ rows, viewer, peer, thread, onReact }) {
             source={thread ? "group" : "direct"} onReport={thread ? (feedback, signal) =>
                 groupRequest(url + "/" + active.id + "/reports", "POST", { ...feedback, membership }, signal) : undefined}/>}
     </>;
-    return { header, overlays, open: Boolean(popup), choosing, selection, show, toggle, react };
+    return { rows, header, overlays, open: Boolean(popup), choosing, selection, show, toggle, react };
 }

@@ -245,3 +245,21 @@
 @media (max-height: 460px) {
     .story-screen .story-reactions, .story-screen .story-eyes { bottom: calc(8px + var(--safe-bottom)); }
 }
+
+.story-reactions .story-burst {
+    background: transparent;
+    position: absolute;
+    left: 50%;
+    bottom: 100%;
+    font-size: 46px;
+    pointer-events: none;
+    animation: story-float 760ms ease-out both;
+}
+@keyframes story-float {
+    from { transform: translate(-50%, 0) scale(.55); opacity: 0; }
+    20% { opacity: 1; }
+    to { transform: translate(-65%, -26dvh) rotate(-12deg) scale(1.25); opacity: 0; }
+}
+@media (prefers-reduced-motion: reduce) {
+    .story-reactions .story-burst { display: none; }
+}

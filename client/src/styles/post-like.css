@@ -5,3 +5,19 @@
 .post-like button[aria-disabled="true"] { cursor:progress; }
 .post-like span { font-size:.9rem; font-variant-numeric:tabular-nums; }
 .post-like p { flex-basis:100%; margin:0; font-size:.9rem; }
+.post-card .photo-thumbnail { position: relative; touch-action: manipulation; }
+.post-card .photo-thumbnail .photo-love {
+    width: clamp(64px, 24%, 112px); height: auto;
+    position: absolute; left: 50%; top: 50%; color: white; pointer-events: none;
+    z-index: 1; filter: drop-shadow(0 5px 12px #34031655);
+    animation: photo-love 720ms ease-out both;
+}
+@keyframes photo-love {
+    0% { transform: translate(-50%, -50%) scale(.3) rotate(-15deg); opacity: 0; }
+    23% { transform: translate(-50%, -50%) scale(1.1); opacity: 1; }
+    57% { transform: translate(-50%, -50%) scale(.96); opacity: 1; }
+    100% { transform: translate(-50%, -52%) scale(1.07); opacity: 0; }
+}
+@media (prefers-reduced-motion: reduce) {
+    .post-card .photo-thumbnail .photo-love { display: none; }
+}

@@ -10,7 +10,7 @@ import { Smile, SendHorizontal } from "lucide-react";
 const EmojiPicker = lazy(() => import("emoji-picker-react"));
 
 function MessageInput({
-    message, connected,
+    message,
     setMessage,
     onSend, onQueue,
     recipientId,
@@ -147,8 +147,8 @@ function MessageInput({
     return (
         <div className="message-input-area">
 
-            <PhotoComposer connected={connected} onQueue={onQueue} />
-            <VoiceComposer connected={connected} onQueue={onQueue} />
+            <PhotoComposer connected onQueue={onQueue} />
+            <VoiceComposer connected onQueue={onQueue} />
             {!android && <div className="emoji-picker-wrapper" ref={emojiPickerRef}>
 
                 <button
@@ -185,7 +185,7 @@ function MessageInput({
                 type="button"
                 className="send-button"
                 onClick={handleSend}
-                disabled={!connected || !message.trim()}
+                disabled={!message.trim()}
                 aria-label="Send message"
             >
                 <SendHorizontal size={19} />

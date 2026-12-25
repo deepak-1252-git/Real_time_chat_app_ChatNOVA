@@ -10,8 +10,9 @@ import "../styles/stories.css";
 const validId = id => typeof id === "string" && /^[a-f0-9]{24}$/i.test(id);
 
 function Gallery({ before, onOpen }) {
-    const { rows, next, retry, refresh, message } = useStories(before ? "?" + new URLSearchParams({ before }) : "");
+    const { rows, deletionError, next, retry, refresh, message } = useStories(before ? "?" + new URLSearchParams({ before }) : "");
     return <>
+        {deletionError && <p role="alert">Couldn’t delete the story. Try again.</p>}
         {!rows && <p role="status">{message}</p>}
         {retry && <button type="button" onClick={refresh}>Retry stories</button>}
         {rows?.length === 0 && <p>{before ? "No older stories." : "No active stories."}</p>}

@@ -15,24 +15,26 @@ async function fetchPage(peer, query, signal) {
     return page;
 }
 
+export function threadOptions(peer) {
+    return {
+        queryKey: threadKey(peer), staleTime: Infinity,
+        queryFn: async ({ signal, queryKey }) => {
+            const start = cache.getQueryData(queryKey);
+            const query = start?.sync ? "?since=" + encodeURIComponent(start.sync) : "";
+            const page = await fetchPage(peer, query, AbortSignal.any([signal, AbortSignal.timeout(15000)]));
+            return mergePage(start, cache.getQueryData(queryKey), page);
+        }
+    };
+}
+
 export function useThreadHistory(peer, onForbidden) {
     const key = threadKey(peer);
     const forbidden = useRef(onForbidden);
     useEffect(() => { forbidden.current = onForbidden; }, [onForbidden]);
-    const { data, isError, refetch } = useQuery({
-        queryKey: key, enabled: Boolean(peer), staleTime: Infinity,
-        queryFn: async ({ signal, queryKey }) => {
-            const start = cache.getQueryData(queryKey);
-            const query = start?.sync ? "?since=" + encodeURIComponent(start.sync) : "";
-            try {
-                const page = await fetchPage(peer, query, signal);
-                return mergePage(start, cache.getQueryData(queryKey), page);
-            } catch (error) {
-                if (!signal.aborted && denied(error)) forbidden.current(peer);
-                throw error;
-            }
-        }
-    });
+    const { data, isError, error, refetch } = useQuery({ ...threadOptions(peer), enabled: Boolean(peer) });
+    useEffect(() => {
+        if (peer && denied(error)) forbidden.current(peer);
+    }, [peer, error]);
     const older = useRef(null);
     const [pager, setPager] = useState("idle");
     useEffect(() => {
@@ -64,7 +66,7 @@ export function useThreadHistory(peer, onForbidden) {
             if (older.current === request) older.current = null;
         }
     }
-    const rows = data?.messages || empty;
+    const rows = denied(error) ? empty : data?.messages || empty;
     return {
         messages: rows.length && !live(rows[0]) ? rows.filter(item => live(item)) : rows,
         historyState: !peer ? "ready" : isError ? "error" : data ? "ready" : "loading",

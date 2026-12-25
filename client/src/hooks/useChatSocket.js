@@ -59,7 +59,8 @@ function useChatSocket(userId, { onTyping, onStopTyping, onPresenceUpdated }) {
                 return;
             }
 
-            socket.emit("toggleMessageReaction", { messageId, emoji }, resolve);
+            socket.timeout(10000).emit("toggleMessageReaction", { messageId, emoji },
+                (error, result) => resolve(error ? { success: false } : result));
         });
     };
 
@@ -72,11 +73,11 @@ function useChatSocket(userId, { onTyping, onStopTyping, onPresenceUpdated }) {
         if (socket.connected && !paused.current) socket.emit("activeChat", { userId: activeChatRef.current });
     };
     const emitTyping = (recipientId) => {
-        socket.emit("typing", { recipientId });
+        if (socket.connected) socket.emit("typing", { recipientId });
     };
 
     const emitStopTyping = (recipientId) => {
-        socket.emit("stop-typing", { recipientId });
+        if (socket.connected) socket.emit("stop-typing", { recipientId });
     };
 
     const markMessagesRead = (senderId) => {

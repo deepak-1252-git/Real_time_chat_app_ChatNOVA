@@ -174,3 +174,7 @@ body[data-chatnova-theme] dialog.bubble-actions[open] [role="group"] button {
     .chat-page .message-row .message-bubble { max-width: calc(100% - 54px); }
     .chat-page .message-row .message-bubble.with-photo { max-width: calc(100% - 54px); }
 }
+.message-row .in-flight { opacity: .94; }
+.send-state { display: flex; align-items: center; gap: 5px; justify-content: end; flex-wrap: wrap; font-size: 12px; margin-top: 4px; }
+.send-state button { display: inline-flex; align-items: center; padding: 6px; color: inherit; font-weight: 700; text-decoration: underline; }
+.send-state svg { flex-shrink: 0; }

@@ -1,4 +1,7 @@
 import { useCallback, useEffect, useRef, useState } from "react";
+import { groupRequest } from "../components/groups/groupRequest";
+import { cache } from "../cache/client";
+import { syncGroupInbox, syncGroupMessages } from "../cache/groups";
 import socket from "../socket";
 import { loginMarker, readOutbox, writeOutbox } from "../auth/outboxStorage";
 
@@ -20,6 +23,7 @@ export default function useSendOutbox(owner, onSaved, history) {
     }, [owner, marker]);
 
     const remove = useCallback(id => {
+        attempts.current.get(id)?.abort?.();
         attempts.current.delete(id);
         commit(queue.current.filter(item => item.clientMessageId !== id));
     }, [commit]);
@@ -27,11 +31,39 @@ export default function useSendOutbox(owner, onSaved, history) {
     const attempt = useCallback(id => {
         const item = queue.current.find(entry => entry.clientMessageId === id);
         if (!active.current || marker !== loginMarker() || !item || item.state === "blocked" ||
-            attempts.current.has(id) || !socket.connected) return;
+            attempts.current.has(id) || !navigator.onLine || (!item.group && !socket.connected)) return;
         const update = (state, detail) => commit(queue.current.map(entry =>
             entry.clientMessageId === id ? { ...entry, state, detail } : entry));
         if (Date.now() - item.created >= retryWindow) {
             update("blocked", "Retry window ended. Check the conversation."); return;
+        }
+        if (item.group) {
+            const control = new AbortController();
+            attempts.current.set(id, control);
+            const current = () => active.current && marker === loginMarker() && attempts.current.get(id) === control;
+            const { group, membership } = item;
+            update("sending", "");
+            void (async () => {
+                try {
+                    const result = await groupRequest("/" + group + "/messages", "POST",
+                        { text: item.message, clientMessageId: id, membership },
+                        AbortSignal.any([control.signal, AbortSignal.timeout(20000)]));
+                    if (!current()) return;
+                    if (!result?.id) throw Error("Missing confirmation");
+                    syncGroupInbox();
+                    // Retain the bubble until a visible thread has caught up.
+                    await cache.invalidateQueries({ queryKey: ["group", group, membership] });
+                    if (current()) remove(id);
+                } catch (error) {
+                    if (!current()) return;
+                    attempts.current.delete(id);
+                    if ([400, 401, 403, 404, 409].includes(error.status)) {
+                        update("blocked", "Could not send to this group.");
+                        syncGroupMessages(group);
+                    } else update("waiting", "Send not confirmed.");
+                }
+            })();
+            return;
         }
         const attemptId = Symbol();
         attempts.current.set(id, attemptId);
@@ -55,18 +87,28 @@ export default function useSendOutbox(owner, onSaved, history) {
         active.current = true;
         const pending = attempts.current;
         const resume = () => { for (const item of [...queue.current]) attempt(item.clientMessageId); };
-        const disconnect = () => {
+        const stop = () => {
+            for (const task of pending.values()) task.abort?.();
             pending.clear();
+        };
+        const disconnect = () => {
+            stop();
             commit(queue.current.map(item => item.state === "sending" ? { ...item, state: "waiting", detail: "Waiting for connection." } : item));
         };
-        const forget = () => { active.current = false; pending.clear(); commit([]); };
+        const forget = () => { active.current = false; stop(); commit([]); };
         socket.on("connect", resume);
         socket.on("disconnect", disconnect);
         window.addEventListener("chatnova:signed-out", forget);
-        if (socket.connected) resume();
+        window.addEventListener("online", resume);
+        window.addEventListener("offline", disconnect);
+        window.addEventListener("chatnova-resume", resume);
+        resume();
         return () => {
             active.current = false;
-            pending.clear();
+            stop();
+            window.removeEventListener("online", resume);
+            window.removeEventListener("offline", disconnect);
+            window.removeEventListener("chatnova-resume", resume);
             socket.off("connect", resume); socket.off("disconnect", disconnect);
             window.removeEventListener("chatnova:signed-out", forget);
         };
@@ -94,13 +136,15 @@ export default function useSendOutbox(owner, onSaved, history) {
         return () => clearTimeout(timer);
     }, [items, commit]);
 
-    function enqueue(receiverId, message) {
+    function enqueue(receiverId, message, thread) {
+        if (thread && message.length > 4000) return "Use up to 4,000 characters per group message.";
         if (marker !== loginMarker() || !active.current) return "Session changed. Sign in again.";
         if (message.length > 16000) return "Use up to 16,000 characters per message.";
         if (queue.current.length >= 40) return "Resolve pending sends before sending more messages.";
         const created = Date.now();
         const clientMessageId = created + "." + crypto.randomUUID();
-        commit([...queue.current, { receiverId, message, clientMessageId, created, state: "waiting", detail: "" }]);
+        commit([...queue.current, { receiverId, message, clientMessageId, created,
+            ...(thread && { group: thread.id, membership: thread.membership }), state: "waiting", detail: "" }]);
         attempt(clientMessageId);
         return "";
     }

@@ -1,9 +1,8 @@
 
 import { useRef, useState } from "react";
 import ContactDrawer from "./ContactDrawer";
-import PendingSends from "./PendingSends";
 import { useMessageActions } from "./useMessageActions";
-import { withUploads } from "./messageActions";
+import { pendingJobs, withUploads } from "./messageActions";
 import { Timer } from "lucide-react";
 import ChatHeader from "./ChatHeader";
 import MessageList from "./MessageList";
@@ -34,7 +33,10 @@ function ChatWindow({
 
     const [drawer, setDrawer] = useState(false);
     const actions = useMessageActions({ rows: messages, viewer: currentUserId, peer: selectedUser, onReact });
-    const visible = withUploads(messages, uploads.items.filter(job => job.peer === selectedUser), currentUserId);
+    const visible = withUploads(actions.rows, [
+        ...uploads.items.filter(job => job.peer === selectedUser),
+        ...pendingJobs(outbox, selectedUser)
+    ], currentUserId);
     const infoButton = useRef(null);
     function closeDrawer() {
         setDrawer(false);
@@ -72,9 +74,6 @@ function ChatWindow({
                 actions={actions}
             />
 
-            <PendingSends items={outbox.items.filter(item => item.receiverId === String(selectedUser) &&
-                !messages.some(m => m.senderId === currentUserId && m.clientMessageId === item.clientMessageId))}
-                connected={connected} retry={outbox.retry} remove={outbox.remove} />
             {sendError && <p role="alert" className="thread-status">{sendError}</p>}
             <MessageInput connected={connected} key={`compose-${selectedUser}`}
                 message={message}

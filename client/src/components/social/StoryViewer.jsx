@@ -1,4 +1,6 @@
 import { useEffect, useRef, useState } from "react";
+import { useMutation } from "@tanstack/react-query";
+import { generation } from "../../cache/client";
 import { ChevronLeft, ChevronRight, Flag, ImageOff, LockKeyhole, Pause, Play, Trash2, UsersRound, X } from "lucide-react";
 import StoryAudience from "./StoryAudience";
 import Avatar from "../globalcomp/Avatar";
@@ -7,42 +9,30 @@ import TextOverlay from "../media/TextOverlay";
 import ReportDialog from "../safety/MessageReportDialog";
 import PostPhoto from "./PostPhoto";
 import { storiesApi } from "./postsApi";
-import { useStories } from "./useStories";
+import { storiesAround } from "../../cache/preload";
+import { useStories, useStoryPreload } from "./useStories";
 import { useMedia } from "../../cache/useMedia";
 import { useStoryPlayback } from "./useStoryPlayback";
 import { storyAge, storyDuration } from "./storyPlayback";
 import "../../styles/story-viewer.css";
 
 function DeleteStory({ id, onCancel, onDeleted }) {
-    const request = useRef(null);
-    const [busy, setBusy] = useState(false);
-    const [error, setError] = useState("");
-    useEffect(() => () => request.current?.abort(), []);
-
-    async function remove() {
-        if (request.current) return;
-        const controller = new AbortController();
-        request.current = controller;
-        setBusy(true);
-        setError("");
-        const timeout = setTimeout(() => controller.abort(), 20_000);
-        try {
-            await storiesApi(id, { method: "DELETE", signal: controller.signal });
-            onDeleted();
-        } catch (err) {
-            if (err.status === 404) onDeleted();
-            else setError(controller.signal.aborted ? "Confirmation timed out. Check your stories before retrying." : err.message);
-        } finally {
-            clearTimeout(timeout);
-            request.current = null;
-            setBusy(false);
+    const { mutate, isPending: busy } = useMutation({
+        mutationKey: ["story-delete", generation()], networkMode: "always", gcTime: 5000,
+        mutationFn: async storyId => {
+            try { await storiesApi(storyId, { method: "DELETE", signal: AbortSignal.timeout(20000) }); }
+            catch (err) { if (err.status !== 404) throw err; }
         }
+    });
+    function remove() {
+        if (busy) return;
+        mutate(id);
+        onDeleted();
     }
     return <Modal className="story-delete" label="Delete story?" onDismiss={() => { if (!busy) onCancel(); }}>
         <div>
             <h2>Delete story?</h2>
             <p>This story will disappear for you and your connections. You can’t undo this.</p>
-            {error && <p role="alert">{error}</p>}
             <footer>
                 <button type="button" disabled={busy} onClick={onCancel}>Cancel</button>
                 <button type="button" disabled={busy} onClick={remove}>{busy ? "Deleting…" : "Confirm delete"}</button>
@@ -166,6 +156,7 @@ export default function StoryViewer({ ids, start, onClose: dismiss }) {
     const [index, setIndex] = useState(() => ids.indexOf(start));
     const [paused, setPaused] = useState(() => window.matchMedia("(prefers-reduced-motion: reduce)").matches);
     const id = ids[index];
+    useStoryPreload(storiesAround(ids, index), true);
     return <Modal className="story-viewer" label="Story viewer" onDismiss={onClose}>
         <StorySlide key={id} id={id} index={index} count={ids.length}
             onNext={() => index + 1 < ids.length ? setIndex(index + 1) : onClose()}

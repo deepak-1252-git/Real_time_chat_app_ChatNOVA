@@ -16,13 +16,14 @@ export default function PostComments({ post, onClose }) {
         const query = before ? "?" + new URLSearchParams({ before }) : "";
         return (await postsApi(path + query, { signal })).json();
     }, [path, before]);
-    const [result, refresh] = usePrivateRead(["comments", post._id, before || ""], read, { freshOnOpen: true });
+    const [result, refresh] = usePrivateRead(["comments", post._id, before || ""], read, { background: true });
     const page = result?.value;
     const [draft, setDraft] = useState("");
     const [notice, setNotice] = useState("");
     const [busy, setBusy] = useState(false);
     const request = useRef(null);
     const sendKey = useRef(null);
+    const [removing, setRemoving] = useState(null);
     const [deleteId, setDeleteId] = useState(null);
     const [reportId, setReportId] = useState(null);
     const report = page?.items.find(item => item._id === reportId);
@@ -46,6 +47,7 @@ export default function PostComments({ post, onClose }) {
             setNotice(error.status ? error.message : "Could not confirm the change. Check your connection and try again.");
         } finally {
             window.clearTimeout(timer);
+            setRemoving(null);
             request.current = null;
             setBusy(false);
         }
@@ -70,6 +72,8 @@ export default function PostComments({ post, onClose }) {
     }
 
     function remove(id) {
+        if (request.current) return;
+        setRemoving(id);
         change("/" + id, "DELETE", null, () => { setDeleteId(null); setNotice("Comment deleted."); });
     }
 
@@ -91,7 +95,7 @@ export default function PostComments({ post, onClose }) {
                 {page.isOwner && <button type="button" className="comment-setting" disabled={busy} onClick={turnComments}>
                     {page.enabled ? "Turn off comments" : "Turn on comments"}</button>}
                 {page.items.length === 0 && <p className="comment-empty">{before ? "No older comments." : "No comments yet."}</p>}
-                {page.items.length > 0 && <ul aria-label="Comments on this post">{page.items.map(item =>
+                {page.items.length > 0 && <ul aria-label="Comments on this post">{page.items.filter(item => item._id !== removing).map(item =>
                     <li key={item._id}>
                         <Avatar name={item.username} size={32}/>
                         <div>

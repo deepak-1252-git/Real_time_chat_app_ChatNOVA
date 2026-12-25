@@ -6,7 +6,7 @@ import StoryViewer from "./StoryViewer";
 import PostCard from "./PostCard";
 import MorePosts from "./MorePosts";
 import { groupStories } from "./storyPlayback";
-import { useStories } from "./useStories";
+import { useStories, useStoryPreload } from "./useStories";
 import { usePostPages } from "./usePostPages";
 import { usePullToRefresh } from "../../hooks/usePullToRefresh";
 import { refresh } from "../../cache/client";
@@ -15,8 +15,9 @@ import "../../styles/community-feed.css";
 
 function StoryStrip({ onCamera }) {
     const [preview, setPreview] = useState(null);
-    const { rows, message, retry, refresh: reload } = useStories("?strip=1");
+    const { rows, deletionError, message, retry, refresh: reload } = useStories("?strip=1");
     const groups = groupStories(rows);
+    useStoryPreload(groups.filter(g => !g.seen).map(g => g.start._id));
     const own = groups.find(group => group.start.mine);
     const ordered = own ? [own, ...groups.filter(group => group !== own)] : groups;
     const queue = ordered.flatMap(group => group.items);
@@ -25,6 +26,7 @@ function StoryStrip({ onCamera }) {
         {own ? <Plus size={15}/> : <><i><Plus/></i>Your story</>}
     </button>;
     return <section className="story-strip" aria-label="Stories">
+        {deletionError && <small role="alert">Couldn’t delete the story. Try again.</small>}
         {!own && add}
         {ordered.map(({ start, items, seen }) => <div className="story-person" key={start.author}>
             <StoryLink className={"story-link" + (seen ? " story-seen" : "")} item={start} rows={queue} onOpen={setPreview}>

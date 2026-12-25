@@ -1,3 +1,5 @@
+import { cache } from "../../cache/client";
+import { groupKey, mergeGroupPage } from "../../cache/groupHistory";
 import { snapshotFetch } from "../../cache/conditional";
 
 export async function groupRequest(path, method = "GET", body, signal) {
@@ -23,4 +25,34 @@ export async function loadGroupPage({ pageParam, signal, ids }) {
         until: row.last ? started + Date.parse(row.last.expiresAt) - data.serverTime : Infinity,
         badgeUntil: row.unread ? started + row.unreadUntil - data.serverTime : Infinity
     })) };
+}
+
+export function historyOptions(thread) {
+    const queryKey = groupKey(thread);
+    return {
+        queryKey, initialPageParam: "", getNextPageParam: page => page.next || undefined,
+        queryFn: async ({ signal, pageParam }) => {
+            const first = !pageParam && cache.getQueryData(queryKey)?.pages[0];
+            const path = "/" + thread.id + "/messages";
+            async function read(query) {
+                const started = performance.now();
+                const data = await groupRequest(path + query, "GET", null,
+                    AbortSignal.any([signal, AbortSignal.timeout(15000)]));
+                if (data.membership !== thread.membership) {
+                    throw Object.assign(new Error("Membership changed."), { status: 404 });
+                }
+                return mergeGroupPage(first, data, started);
+            }
+            if (pageParam) return read("?before=" + encodeURIComponent(pageParam));
+            if (first?.sync) {
+                try {
+                    const merged = await read("?since=" + encodeURIComponent(first.sync));
+                    if (merged) return merged;
+                } catch (error) {
+                    if (error.status !== 400 || signal.aborted) throw error;
+                }
+            }
+            return read("");
+        }
+    };
 }
