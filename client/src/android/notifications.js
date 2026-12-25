@@ -29,7 +29,7 @@ async function save(token) {
     const deadline = setTimeout(() => controller.abort(), 15000);
     try {
         const response = await authFetch(endpoint, {
-            method: "PUT", headers: { ...androidHeaders, "Content-Type": "application/json" }, body: JSON.stringify({ token, activityChannel: "activity_v2" }),
+            method: "PUT", headers: { ...androidHeaders, "Content-Type": "application/json" }, body: JSON.stringify({ token, activityChannel: "activity_v2", calls: "ring_v1" }),
             signal: controller.signal
         });
         if (current !== generation) return;
@@ -89,6 +89,7 @@ export async function disablePush() {
         if (!result.ok) throw new Error();
         localStorage.removeItem(key);
         show("disabled");
+        await callMedia.clearRinging?.().catch(() => {});
         await PushNotifications.removeAllDeliveredNotifications().catch(() => {});
         await PushNotifications.unregister().catch(() => {});
     } catch {

@@ -1,7 +1,9 @@
 import { useDialogBack } from "../../hooks/useMobileBack";
 import { useMediaAccess } from "../../hooks/useMediaAccess";
 import MediaPermission from "../media/MediaPermission";
-import { useCallback, useEffect, useRef, useState } from "react";
+import { callMedia, hasCallMedia } from "../../android/callMedia";
+import { canStartDirectly } from "./permissions";
+import { useCallback, useEffect, useEffectEvent, useRef, useState } from "react";
 import { Mic } from "lucide-react";
 import "./device-check.css";
 
@@ -62,12 +64,67 @@ function Preview({ stream, video }) {
 }
 
 export default function CallDeviceCheck({ setup, onCancel, onJoin }) {
+    const [fallback, setFallback] = useState(null);
+    const join = useEffectEvent(onJoin);
+    useEffect(() => {
+        const video = setup.type === "video";
+        const signal = setup.controller.signal;
+        let active = true, owned = null;
+        const release = () => {
+            active = false;
+            stop(owned);
+            owned = null;
+        };
+        async function connect() {
+            const granted = await canStartDirectly(video, hasCallMedia && callMedia, navigator.permissions);
+            if (!active || signal.aborted) return;
+            if (!granted || !navigator.mediaDevices?.getUserMedia) { setFallback(""); return; }
+            try {
+                const stream = await navigator.mediaDevices.getUserMedia({ audio: true, video });
+                if (!active || signal.aborted) { stop(stream); return; }
+                owned = stream;
+                await join(setup, stream, () => {
+                    if (!active || stream.getTracks().some(track => track.readyState !== "live")) {
+                        throw new Error("Device disconnected. Try again.");
+                    }
+                    owned = null;
+                });
+            } catch (err) {
+                if (active) setFallback(owned ? err.message : deviceError(err, video));
+                release();
+            }
+        }
+        signal.addEventListener("abort", release);
+        connect();
+        return () => { signal.removeEventListener("abort", release); release(); };
+    }, [setup]);
+
+    if (fallback !== null) return <ManualCheck setup={setup} onCancel={onCancel} onJoin={onJoin} errorText={fallback} />;
+    return <Connecting onCancel={onCancel} />;
+}
+
+function Connecting({ onCancel }) {
+    const dialog = useRef(null);
+    useDialogBack(dialog);
+    useEffect(() => {
+        const el = dialog.current;
+        el.showModal();
+        return () => el.close();
+    }, []);
+    return <dialog className="device-check" aria-label="Connecting call" ref={dialog}
+        onCancel={event => { event.preventDefault(); onCancel(); }}>
+        <p role="status">Connecting…</p>
+        <footer><button type="button" onClick={onCancel}>Cancel</button></footer>
+    </dialog>;
+}
+
+function ManualCheck({ setup, onCancel, onJoin, errorText }) {
     const dialog = useRef(null);
     useDialogBack(dialog);
     const owned = useRef(null);
     const [stream, setStream] = useState(null);
     const [phase, setPhase] = useState("idle");
-    const [error, setError] = useState("");
+    const [error, setError] = useState(errorText);
     const video = setup.type === "video";
     const { signal } = setup.controller;
     const access = useMediaAccess(video, true);
@@ -116,10 +173,10 @@ export default function CallDeviceCheck({ setup, onCancel, onJoin }) {
     }, [phase, ready, signal, video, native, check]);
 
     useEffect(() => {
-        if (!native || !ready || attempted.current) return;
+        if (errorText || !native || !ready || attempted.current) return;
         attempted.current = true;
         enable();
-    }, [native, ready, enable]);
+    }, [native, ready, enable, errorText]);
     async function join() {
         if (phase !== "ready" || !owned.current) return;
         setPhase("joining"); setError("");

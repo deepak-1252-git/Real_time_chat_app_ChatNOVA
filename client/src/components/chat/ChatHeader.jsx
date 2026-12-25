@@ -58,18 +58,16 @@ function ChatHeader({
 
                 <button
                     type="button"
-                    aria-label="Audio call" title={isOnline ? "Audio Call" : "User is offline"}
+                    aria-label="Audio call" title="Audio call"
                     onClick={onAudioCall}
-                    disabled={!isOnline}
                 >
                     <Phone size={19} />
                 </button>
 
                 <button
                     type="button"
-                    aria-label="Video call" title={isOnline ? "Video Call" : "User is offline"}
+                    aria-label="Video call" title="Video call"
                     onClick={onVideoCall}
-                    disabled={!isOnline}
                 >
                     <Video size={20} />
                 </button>

@@ -1,5 +1,6 @@
 import { useEffect, useState } from "react";
 import { Mic, MicOff, PhoneOff } from "lucide-react";
+import SpeakerButton from "./SpeakerButton";
 import Avatar from "../globalcomp/Avatar";
 
 export default function ConnectedCallOverlay({
@@ -32,6 +33,7 @@ export default function ConnectedCallOverlay({
                     <time>{duration}</time> · Connected
                 </p>
                 <div className="incoming-call-actions">
+                    <SpeakerButton />
                     <button
                         className="mute-call-button"
                         aria-label={isMuted ? "Unmute" : "Mute"}

@@ -82,7 +82,6 @@ export default function ContactDrawer({
                     <button
                         aria-label="Start voice call"
                         title="Voice call"
-                        disabled={!online}
                         onClick={onCall}
                     >
                         <Phone size={17} /> Call

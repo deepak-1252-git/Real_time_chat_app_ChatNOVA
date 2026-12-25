@@ -1,3 +1,4 @@
+import { callMedia, hasCallMedia } from "./callMedia";
 import { App } from "@capacitor/app";
 import { restorePhone } from "./phoneCache";
 import { cache } from "../cache/client";
@@ -9,6 +10,16 @@ restorePhone().catch(() => {}).then(async () => {
     await import("../main.jsx");
     await import("./appearance");
 });
+
+async function openCall() {
+    const outsideChat = () => location.pathname.startsWith("/posts/") || location.pathname.startsWith("/stories");
+    if (!hasCallMedia || !outsideChat()) return;
+    const item = await callMedia.incoming().catch(() => null);
+    if (item?.id && item.expiresAt > Date.now() && outsideChat()) location.replace("/chat");
+}
+window.addEventListener("chatnova-call-visit", openCall);
+window.addEventListener("chatnova-resume", openCall);
+openCall();
 
 App.addListener("backButton", async ({ canGoBack }) => {
     const setup = document.querySelector("dialog[data-android-setup][open]");

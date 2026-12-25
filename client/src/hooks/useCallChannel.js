@@ -1,8 +1,16 @@
 import { useCallback, useEffect, useRef } from "react";
 import socket from "../socket";
+import { hasCallMedia, callMedia } from "../android/callMedia";
+
+export function finishIncoming(id) {
+    if (hasCallMedia && id) callMedia.finishIncoming({ id }).catch(() => {});
+}
 
 function endRemote(id) {
-    if (id && socket.connected) socket.emit("call:end", { callId:id });
+    if (id && socket.connected) {
+        finishIncoming(id);
+        socket.emit("call:end", { callId:id });
+    }
 }
 
 export default function useCallChannel(userId) {
@@ -15,9 +23,17 @@ export default function useCallChannel(userId) {
     }, []);
     useEffect(() => {
         if (!userId) return;
-        const ready = () => socket.emit("call:ready");
+        const visibility = visible => {
+            if (socket.connected) socket.emit("call:ready", { visible });
+        };
+        const ready = () => visibility(!document.hidden);
+        const pause = () => visibility(false);
+        window.addEventListener("chatnova-resume", ready);
+        window.addEventListener("chatnova-pause", pause);
+        document.addEventListener("visibilitychange", ready);
         const reset = () => { current.current = null; };
         const incoming = data => {
+            if (current.current?.id === data.callId) return;
             if (current.current) { endRemote(data.callId); return; }
             current.current = { id:data.callId, peer:data.callerId, ready:false, ice:[] };
             handlers.current.onIncomingCall?.(data);
@@ -26,6 +42,7 @@ export default function useCallChannel(userId) {
             if (data?.callId && current.current?.id === data.callId) handlers.current[callback]?.(data);
         };
         const ended = data => {
+            finishIncoming(data.callId);
             if (current.current?.id !== data.callId) return;
             reset();
             handlers.current.onCallEnded?.(data);
@@ -38,7 +55,11 @@ export default function useCallChannel(userId) {
         for (const [event, fn] of Object.entries(events)) socket.on(event, fn);
         if (socket.connected) ready();
         return () => {
+            window.removeEventListener("chatnova-resume", ready);
+            window.removeEventListener("chatnova-pause", pause);
+            document.removeEventListener("visibilitychange", ready);
             for (const [event, fn] of Object.entries(events)) socket.off(event, fn);
+            pause();
             endCall();
         };
     }, [userId, endCall]);

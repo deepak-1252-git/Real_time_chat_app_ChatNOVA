@@ -253,3 +253,31 @@ body[data-call-pip] .video-call :is(.call-self, .call-swap) { display: none; }
 body[data-call-pip] .call-peer {
     position: fixed; inset: 0; width: auto; height: auto; border-radius: 0; transition: none;
 }
+
+.call-test-box .incoming-call-actions:has(.call-speaker) button {
+    display: grid;
+    place-items: center;
+    margin: 0;
+    width: 50px;
+    height: 50px;
+    padding: 0;
+    border-radius: 50%;
+}
+.call-test-box .call-speaker { color: #143d35; background: #d7efe9; }
+.call-test-box .call-speaker[aria-pressed="true"] { background: #007457; color: white; }
+.call-speaker:disabled { opacity: .6; }
+.incoming-call-actions { position: relative; }
+.call-route-error {
+    position: absolute;
+    inset: auto 0 calc(100% + 3px);
+    background: #152421;
+    color: white;
+    font-size: 12px;
+    padding: 5px;
+    text-align: center;
+    border-radius: 12px;
+}
+@media (max-width: 360px) {
+    .video-call-controls { gap: 8px; padding: 8px; }
+    .video-call-controls button { width: 46px; height: 46px; }
+}

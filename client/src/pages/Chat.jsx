@@ -19,7 +19,8 @@ import { forgetPeer as evictThread } from "../cache/client";
 import { markRead, recordMessage } from "../cache/chat";
 import { useThreadHistory, useInbox, useMessageExpiry } from "../hooks/useThreadHistory";
 import { fetchCallIce } from "../hooks/callIce";
-import useCallChannel from "../hooks/useCallChannel";
+import useCallChannel, { finishIncoming } from "../hooks/useCallChannel";
+import useNativeDecision from "../hooks/useNativeDecision";
 import useChatSocket from "../hooks/useChatSocket";
 import useWebRTC from "../hooks/useWebRTC";
 import useConnections from "../hooks/useConnections";
@@ -291,10 +292,12 @@ function Chat() {
     const {prepare, confirm, cancelAttempt, sendIceCandidate, sendIceRestartOffer, sendIceRestartAnswer,
         endCall: sendSocketEndCall, setCallHandlers} = useCallChannel(user?.id);
         
+    const [incomingId, setIncomingId] = useState(null);
     const [callNotice, setCallNotice] = useState("");
 
     const handleMediaCleanup = useCallback(() => {
         sendSocketEndCall();
+        setIncomingId(null);
         dismissSetup();
         setRemoteStreams(null);
     }, [dismissSetup, sendSocketEndCall]);
@@ -387,6 +390,7 @@ function Chat() {
                 setCallNotice("");
                 remoteOfferRef.current = callData.offer;
 
+                setIncomingId(callData.callId);
                 setCaller(callData.callerId);
                 setCallType(callData.callType);
                 setCallStatus("incoming");
@@ -396,7 +400,7 @@ function Chat() {
             onIceCandidate: handleRemoteIceCandidate,
             onCallEnded: ({reason}) => {
                 handleCallEnded();
-                const notices = { answered_elsewhere:"Call answered on another device.", unanswered:"No answer.",
+                const notices = { declined: "Call declined.", answered_elsewhere:"Call answered on another device.", unanswered:"No answer.",
                     disconnected:"The call disconnected." };
                 setCallNotice(notices[reason] || "");
             },
@@ -433,8 +437,8 @@ function Chat() {
     );
 
     useEffect(() => {
-        if (setup && !setup.incoming && (setup.peer !== selectedUser || !selectedUserIsOnline)) dismissSetup();
-    }, [setup, selectedUser, selectedUserIsOnline, dismissSetup]);
+        if (setup && !setup.incoming && setup.peer !== selectedUser) dismissSetup();
+    }, [setup, selectedUser, dismissSetup]);
 
     const callerUserData = connections.find((connection) => String(connection.userId) === String(caller)) || onlineUsers.find((onlineUser) => String(onlineUser.userId) === String(caller));
 
@@ -487,14 +491,21 @@ function Chat() {
 
     function openDeviceCheck(type, incoming = false) {
         const peer = incoming ? caller : selectedUser;
-        if (!socket.connected || !peer || setupRef.current || peerConnectionRef.current) return;
+        if (!socket.connected) { setCallNotice("Reconnect to start a call."); return; }
+        if (!peer || setupRef.current || peerConnectionRef.current) return;
         if (incoming ? callStatus !== "incoming" : callStatus !== "idle") return;
         setCallNotice("");
+        if (incoming) finishIncoming(incomingId);
         const next = { type, incoming, peer, name: incoming ? callerUsername : selectedUsername,
             controller: new AbortController() };
         setupRef.current = next;
         setSetup(next);
     }
+
+    useNativeDecision(callStatus === "incoming" && !setup ? incomingId : null, user?.id, callType, choice => {
+        if (choice === "accept") openDeviceCheck(callType, true);
+        else cleanupCall();
+    });
 
     async function joinPreparedCall(check, stream, takeStream) {
         const current = () => setupRef.current === check && socket.connected &&

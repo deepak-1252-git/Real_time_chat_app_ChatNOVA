@@ -1,5 +1,6 @@
 import { useRef, useState } from "react";
 import { Mic, MicOff, PhoneOff, PictureInPicture2, Video, VideoOff } from "lucide-react";
+import SpeakerButton from "./SpeakerButton";
 import Avatar from "../globalcomp/Avatar";
 import useCallPlayback from "../../hooks/useCallPlayback";
 import useVideoPip from "../../hooks/useVideoPip";
@@ -85,6 +86,7 @@ export default function VideoCall({ localStream, remoteStream, remoteUserName, p
         {(remote.blocked || local.blocked) && <button className="call-play" type="button"
             onClick={() => { remote.retry(); local.retry(); }}>Tap to play video</button>}
         <div className="video-call-controls">
+            <SpeakerButton video />
             <button type="button" className="call-control-button" aria-pressed={isMuted}
                 aria-label={isMuted ? "Unmute" : "Mute"} onClick={onMute}>{isMuted ? <MicOff/> : <Mic/>}</button>
             <button type="button" className="call-control-button" aria-pressed={isCameraOff}
