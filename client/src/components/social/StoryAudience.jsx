@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState } from "react";
 import { Eye, X } from "lucide-react";
-import { reactions } from "../chat/messageActions";
+import { ReactionPill } from "../chat/MessageTools";
 import Avatar from "../globalcomp/Avatar";
 import Modal from "../media/Modal";
 import { storiesApi } from "./postsApi";
@@ -57,10 +57,9 @@ export default function StoryAudience({ item, open, onOpen, onClose }) {
         finally { setBusy(false); }
     }
     const retryButton = error && <button type="button" onClick={() => setRetry(n => n + 1)}>{error} Retry</button>;
-    if (!mine) return <div className="story-reactions" role="group" aria-label="Story reactions">
+    if (!mine) return <div className="story-reactions">
         {burst && <span key={burst.sequence} className="story-burst" aria-hidden="true" onAnimationEnd={() => setBurst(null)}>{burst.emoji}</span>}
-        {reactions.map(emoji => <button type="button" disabled={busy} key={emoji} aria-pressed={reaction === emoji}
-            onClick={() => react(emoji)}>{emoji}</button>)}
+        <ReactionPill current={reaction} onPick={react} disabled={busy} story/>
         {error && <span role="status">{error}</span>}
     </div>;
     return <>

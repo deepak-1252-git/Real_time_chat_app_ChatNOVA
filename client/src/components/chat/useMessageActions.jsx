@@ -1,5 +1,6 @@
-import { useState, useEffect, useRef } from "react";
-import { CheckSquare, Copy, Flag, Trash2, X } from "lucide-react";
+import { useCallback, useState, useEffect, useRef } from "react";
+import { MessageTools, ReactionPill } from "./MessageTools";
+import { CheckSquare, Reply, Copy, Flag, Trash2, X } from "lucide-react";
 import { useMobileBack } from "../../hooks/useMobileBack";
 import { authFetch } from "../../auth/webSession";
 import { cache, generation, threadKey, phoneCache } from "../../cache/client";
@@ -8,20 +9,52 @@ import { syncGroupInbox, syncGroupMessages } from "../../cache/groups";
 import MessageReportDialog from "../safety/MessageReportDialog";
 import { groupRequest } from "../groups/groupRequest";
 import Modal from "../media/Modal";
-import { copyText, owns, reactions, removable, summary, projectedMessages } from "./messageActions";
+import { copyText, owns, removable, summary, projectedMessages } from "./messageActions";
 import "../../styles/conversation.css";
 
 const idOf = row => row._id || row.id;
-export function useMessageActions({ rows: source, viewer, peer, thread, onReact }) {
+export function useMessageActions({ rows: source, viewer, peer, thread, onReact, pagination }) {
     const [edits, setEdits] = useState(new Map());
     const [hidden, setHidden] = useState(new Set());
     const inFlight = useRef(new Set());
     const rows = projectedMessages(source, viewer, edits, hidden);
+    const [replyId, setReply] = useState(null);
+    const [jump, setJump] = useState(null);
+    const byId = new Map(rows.map(row => [idOf(row), row]));
+    const reply = byId.get(replyId);
+    const chooseReply = row => {
+        setReply(idOf(row));
+        requestAnimationFrame(() => document.querySelector(".message-input-area [aria-label='Message']")?.focus());
+    };
     const [selection, setSelection] = useState([]);
     const [popup, setPopup] = useState(null);
     const [notice, setNotice] = useState("");
     const [busy, setBusy] = useState(false);
     const target = useRef(null);
+    useEffect(() => {
+        if (!jump || jump.loading) return;
+        const node = document.querySelector('[data-message-id="' + jump.id + '"]');
+        if (node) {
+            node.scrollIntoView({ block: "center", behavior: "instant" });
+            node.querySelector(".message-bubble")?.focus({ preventScroll: true });
+            node.classList.add("quote-highlight");
+            setTimeout(() => node.classList.remove("quote-highlight"), 1600);
+            setJump(null);
+        } else if (pagination?.state !== "loading") {
+            if (!pagination?.cursor || pagination.state === "error" || jump.left === 0 ||
+                jump.last === pagination.cursor) {
+                setNotice("Original unavailable or outside the loaded history.");
+                setJump(null);
+            } else {
+                const waiting = { ...jump, loading: true };
+                setJump(waiting);
+                void Promise.resolve(pagination.loadOlder()).finally(() => {
+                    setJump(current => current !== waiting ? current :
+                        { ...jump, left: jump.left - 1, last: pagination.cursor });
+                });
+            }
+        }
+    }, [jump, pagination, rows]);
     const selected = rows.filter(m => selection.includes(idOf(m)));
     const active = rows.find(m => idOf(m) === popup?.id);
     const choosing = selected.length > 0;
@@ -43,14 +76,14 @@ export function useMessageActions({ rows: source, viewer, peer, thread, onReact 
         else if (selection.length < 100) setSelection([...selection, id]);
         else setNotice("Select up to 100 messages.");
     }
-    function close() {
+    const close = useCallback(() => {
         setPopup(null);
         requestAnimationFrame(() => target.current?.focus({ preventScroll: true }));
-    }
+    }, []);
     function show(row, button) {
         target.current = button;
         if (choosing) toggle(idOf(row));
-        else setPopup({ mode: "options", id: idOf(row) });
+        else setPopup({ mode: "options", id: idOf(row), anchor: button });
     }
     async function react(row, emoji) {
         if (popup) close();
@@ -87,9 +120,9 @@ export function useMessageActions({ rows: source, viewer, peer, thread, onReact 
             setEdits(old => { const copy = new Map(old); copy.delete(id); return copy; });
         }
     }
-    async function copy() {
+    async function copy(items = selected) {
         try {
-            await navigator.clipboard.writeText(copyText(selected));
+            await navigator.clipboard.writeText(copyText(items));
             clear();
             setNotice("Copied to clipboard.");
         } catch { setNotice("Clipboard unavailable. Allow clipboard access and try again."); }
@@ -135,24 +168,23 @@ export function useMessageActions({ rows: source, viewer, peer, thread, onReact 
     const header = choosing && <header className="selection-bar" onKeyDown={e => { if (e.key === "Escape") clear(); }}>
         <button type="button" aria-label="Close selection" onClick={clear}><X/></button>
         <strong aria-live="polite">{selected.length} selected</strong>
-        <button type="button" aria-label="Copy selected messages" title="Copy" onClick={copy}><Copy/></button>
+        <button type="button" aria-label="Copy selected messages" title="Copy" onClick={() => copy()}><Copy/></button>
         {removable(selected, viewer) && <button type="button" aria-label="Delete for everyone" title="Delete for everyone"
             onClick={() => setPopup({ mode: "delete" })}><Trash2/></button>}
     </header>;
     const overlays = <>
         {notice && <div className="action-notice" role="status">{notice}</div>}
-        {popup?.mode === "options" && active && <Modal label="Message actions" className="bubble-actions" onDismiss={close}>
-            <div role="group" aria-label="Reactions">
-                {reactions.map(emoji => <button type="button" key={emoji} aria-label={"React " + emoji}
-                    aria-pressed={summary(active, viewer).some(r => r.mine && r.emoji === emoji)}
-                    onClick={() => react(active, emoji)}>{emoji}</button>)}
+        {popup?.mode === "options" && active && <MessageTools anchor={popup.anchor} dismiss={close}>
+            <ReactionPill current={summary(active, viewer).find(r => r.mine)?.emoji} onPick={emoji => react(active, emoji)}/>
+            <div className="nova-tool-row">
+                <button type="button" onClick={() => { close(); chooseReply(active); }}><Reply/>Reply</button>
+                <button type="button" onClick={() => { close(); void copy([active]); }}><Copy/>Copy</button>
+                <button type="button" onClick={() => { toggle(idOf(active)); close(); }}><CheckSquare/>Select</button>
+                {owns(active, viewer) ?
+                    <button type="button" className="danger" aria-label="Delete for everyone" onClick={() => setPopup({ ...popup, mode: "delete" })}><Trash2/>Delete</button> :
+                    <button type="button" aria-label="Report message" onClick={() => setPopup({ ...popup, mode: "report" })}><Flag/>Report</button>}
             </div>
-            <button type="button" onClick={() => { toggle(idOf(active)); close(); }}><CheckSquare/>Select</button>
-            {owns(active, viewer) ?
-                <button className="danger" type="button" onClick={() => setPopup({ ...popup, mode: "delete" })}><Trash2/>Delete for everyone</button> :
-                <button type="button" onClick={() => setPopup({ ...popup, mode: "report" })}><Flag/>Report message</button>}
-            <button type="button" onClick={close}><X/>Cancel</button>
-        </Modal>}
+        </MessageTools>}
         {popup?.mode === "delete" && removable(deleting, viewer) &&
             <Modal label="Confirm deletion" className="bubble-actions delete-dialog" onDismiss={() => !busy && close()}>
                 <h2>Delete {deleting.length === 1 ? "this message" : deleting.length + " messages"} for everyone?</h2>
@@ -164,5 +196,7 @@ export function useMessageActions({ rows: source, viewer, peer, thread, onReact 
             source={thread ? "group" : "direct"} onReport={thread ? (feedback, signal) =>
                 groupRequest(url + "/" + active.id + "/reports", "POST", { ...feedback, membership }, signal) : undefined}/>}
     </>;
-    return { rows, header, overlays, open: Boolean(popup), choosing, selection, show, toggle, react };
+    return { rows, reply, chooseReply, cancelReply: () => setReply(null), byId,
+        jump: id => { if (/^[a-f0-9]{24}$/.test(id)) setJump({ id, left: 20 }); },
+        header, overlays, open: Boolean(popup), choosing, selection, show, toggle, react };
 }

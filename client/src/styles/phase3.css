@@ -1,0 +1,88 @@
+.nova-compose { flex: none; min-width: 0; margin-top: auto; background: var(--bg-panel); }
+.chat-page .nova-compose .message-input-area {
+    background: var(--bg-panel); border-color: var(--line); padding: 9px 10px; gap: 4px; min-height: 60px;
+}
+.chat-page .nova-compose .message-input-area :is(input[type=text],textarea) {
+    width: 0; min-width: 0; flex: 1; padding: 10px 12px; min-height: 42px; resize: none;
+    font: inherit; font-size: 16px; line-height: 20px; background: var(--bg-subtle);
+    color: var(--text-primary); border: 1px solid var(--line); border-radius: 20px;
+}
+.chat-page .nova-compose .message-input-area :is(input,textarea):focus { outline: 2px solid var(--brand); outline-offset: -2px; }
+.chat-page .nova-compose .message-input-area button:is(.input-action,.send-button) {
+    padding: 0; width: 42px; height: 42px; min-height: 42px; border: 0; border-radius: 50%;
+    display: inline-flex; align-items: center; justify-content: center; cursor: pointer;
+}
+.chat-page .nova-compose button.input-action { background: transparent; color: var(--text-secondary); }
+.chat-page .nova-compose button.send-button { background: var(--brand-solid); color: white; }
+.hold-mic { touch-action: none; user-select: none; -webkit-touch-callout: none; }
+.chat-page .record-strip, .chat-page .record-problem {
+    display: flex; align-items: center; gap: 6px; justify-content: space-between; position: absolute;
+    background: var(--bg-panel); color: var(--text-primary); inset: 1px 57px 1px 6px; font-size: 13px;
+}
+.record-strip span { font-weight: 650; font-variant-numeric: tabular-nums; }
+.record-strip small { color: var(--text-secondary); display: inline-flex; align-items: center; flex-wrap: wrap; gap: 2px; }
+.chat-page .record-strip button,.chat-page .reply-strip > button:last-child {
+    flex: none; padding: 0; border: none; background: var(--brand-soft); color: var(--brand);
+    width: 40px; height: 40px; display: grid; place-items: center; border-radius: 50%; cursor: pointer;
+}
+.chat-page .record-strip button:first-child { color: var(--error-ink); background: var(--bg-subtle); }
+.camera-recovery { padding: 24px; display: grid; gap: 12px; }
+.camera-recovery button { min-height: 44px; border-radius: 12px; }
+.nova-picker { background: var(--bg-panel); color: var(--text-primary); overflow: auto; max-height: 78dvh; }
+.nova-picker .picker-tabs { display: flex; gap: 4px; padding: 8px; }
+.nova-picker .picker-tabs button,.nova-picker .sticker-grid button {
+    flex: 1; padding: 6px; color: inherit; font-weight: 650; border: none; background: transparent;
+    min-height: 38px; cursor: pointer; border-radius: 12px;
+}
+.nova-picker .picker-tabs button[aria-pressed=true],.nova-picker .sticker-grid button:hover {
+    color: var(--brand); background: var(--brand-soft);
+}
+.sticker-grid { display: grid; grid-template-columns: repeat(3,minmax(0,1fr)); gap: 2px; padding: 4px 8px 12px; }
+.sticker-grid .nova-sticker { display: block; width: min(100%,100px); height: auto; margin: auto; }
+.message-bubble .nova-sticker { display: block; width: min(112px,35vw); height: auto; margin: auto; }
+.chat-page .message-row .message-bubble { position: relative; touch-action: pan-y pinch-zoom; translate: var(--drag,0) 0; }
+.chat-page .message-row .message-bubble:has(.message-reactions) { margin-bottom: 17px; overflow: visible; min-width: 58px; }
+.chat-page .message-row .message-bubble .message-reactions {
+    position: absolute; left: 3px; top: auto; bottom: -16px; right: auto; flex-wrap: nowrap; margin: 0;
+}
+.chat-page .message-row .message-bubble.mine .message-reactions { left: auto; right: 3px; }
+body[data-chatnova-theme] .chat-page .message-row .message-bubble button.reaction-chip {
+    white-space: nowrap; min-height: 25px; box-shadow: 0 2px 4px #00181014; padding: 2px 6px; font-size: 13px;
+}
+.chat-page .reply-strip { display: flex; align-items: center; gap: 8px; padding: 7px 12px; }
+.chat-page button.chat-quote {
+    display: grid; gap: 2px; justify-content: stretch; width: 100%; min-width: 0; text-align: left;
+    padding: 7px 10px; border-radius: 9px; background: var(--brand-soft); color: var(--text-primary);
+    cursor: pointer; font: inherit; font-size: 13px; border: 0; border-inline-start: 3px solid var(--brand);
+}
+.chat-page .message-row button.chat-quote { max-width: min(52vw,340px); margin: 1px 0 6px; }
+.chat-page .mine button.chat-quote { background: #001a2042; color: white; border-color: #96fcd6; }
+.chat-quote span { white-space: nowrap; text-overflow: ellipsis; overflow: hidden; }
+.chat-page .quote-highlight .message-bubble { outline: 3px solid var(--brand-bright); outline-offset: 2px; }
+.nova-tools {
+    position: fixed; z-index: 4000; width: min(288px,100vw - 16px); max-height: 90dvh;
+    display: grid; gap: 6px; color: var(--text-primary); filter: drop-shadow(0 6px 14px #06181825);
+}
+.nova-tools .nova-reactions, .nova-tool-row {
+    background: var(--bg-panel); display: flex; padding: 4px; border: 1px solid var(--line); border-radius: 30px;
+}
+.nova-tool-row { border-radius: 17px; }
+.nova-tools button {
+    border: 0; padding: 0; flex: 1; background: transparent; color: inherit; border-radius: 50%;
+    min-width: 0; min-height: 44px; cursor: pointer; font-size: 24px;
+}
+.nova-tool-row button { display: grid; justify-items: center; align-content: center; gap: 4px; font-size: 12px;
+    font-weight: 550; min-height: 54px; border-radius: 14px; }
+.nova-tool-row button svg { width: 17px; height: 17px; }
+.nova-tool-row .danger { color: var(--error-ink); }
+.nova-tools button:is(:hover,:focus-visible,[aria-pressed=true]) { background: var(--brand-soft); }
+.story-reactions .nova-reactions { display: flex; }
+@media (prefers-reduced-motion:no-preference) {
+    .nova-reactions button { animation: nova-reaction-pop .19s ease-out; }
+    .nova-reactions button:hover { transform: scale(1.14); }
+    @keyframes nova-reaction-pop { from { transform: scale(.65) translateY(6px); opacity: .2; } }
+}
+@media (max-width: 390px) {
+    .chat-page .nova-compose .message-input-area { gap: 0; padding-inline: 5px; }
+    .record-strip small { max-width: 86px; }
+}

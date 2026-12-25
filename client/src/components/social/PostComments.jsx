@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useId, useRef, useState } from "react";
+import CommentEditor from "./CommentEditor";
 import { Send, X } from "lucide-react";
 import Modal from "../media/Modal";
 import Avatar from "../globalcomp/Avatar";
@@ -119,8 +120,7 @@ export default function PostComments({ post, onClose }) {
         </div>
         {notice && <p className="comment-notice" role="status">{notice}</p>}
         {page && (page.enabled ? <form onSubmit={publish}>
-            <textarea aria-label="Write a comment" placeholder="Add a comment…" aria-describedby={mentionHint}
-                rows={1} maxLength={500} value={draft} disabled={busy} onChange={event => setDraft(event.target.value)}/>
+            <CommentEditor path={path} busy={busy} draft={draft} setDraft={setDraft} hint={mentionHint}/>
             <button type="submit" title="Post comment" aria-label="Post comment" disabled={busy || !draft.trim()}><Send size={18}/></button>
             <small id={mentionHint}>Mention someone with @ and their exact username.</small>
         </form> : <p className="comment-notice">Comments are turned off for this post.</p>)}

@@ -250,3 +250,10 @@ body[data-chatnova-theme] .chat-page .community-feed .story-person button.story-
     min-width: 29px; min-height: 29px; width: 29px; height: 29px;
     inset: 31px -1px auto auto; padding: 0; border-radius: 50%;
 }
+
+.linked-item { background: var(--bg-panel); width: min(100%, 520px); margin: 0 auto;
+    border-radius: 22px; padding: 8px; outline: 2px solid var(--brand-bright); min-width: 0; }
+.linked-item > header { display: flex; justify-content: space-between; align-items: center;
+    padding: 2px 8px 10px; font-size: 13px; color: var(--text-secondary); gap: 8px; }
+.linked-item > header button { background: var(--brand-soft); color: var(--brand); border: none; padding: 10px;
+    font-weight: 650; border-radius: 16px; cursor: pointer; }

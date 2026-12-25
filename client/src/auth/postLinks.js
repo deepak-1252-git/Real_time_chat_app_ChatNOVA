@@ -31,6 +31,9 @@ export function postLoginPath(pathname, expired = false, search = "") {
     else if (pathname === "/chat" && groupPath(group)) query.set("group", group.toLowerCase());
     if (story) query.set("story", story[1]?.toLowerCase() || "all");
     if (id) query.set("post", id.toLowerCase());
+    if (pathname === "/chat" && view === "feed" && postPath(input.get("post"))) {
+        query.set("feedPost", input.get("post").toLowerCase());
+    }
     return query.size ? "/login?" + query : "/login";
 }
 

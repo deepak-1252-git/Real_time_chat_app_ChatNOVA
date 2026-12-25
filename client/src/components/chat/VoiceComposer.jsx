@@ -1,6 +1,7 @@
+import { dragIntent } from "./interactions";
 import { useDialogBack } from "../../hooks/useMobileBack";
 import { useEffect, useRef, useState } from "react";
-import { Mic } from "lucide-react";
+import { Mic, LockKeyhole, SendHorizontal, Trash2 } from "lucide-react";
 import { startVoiceRecording, voiceTime } from "./voiceRecording";
 import { useMediaAccess } from "../../hooks/useMediaAccess";
 import MediaPermission from "../media/MediaPermission";
@@ -94,11 +95,111 @@ function RecorderDialog({ connected, onQueue, onClose }) {
     </dialog>;
 }
 
+// Tap or keyboard opens the existing accessible preview workflow. A hold
+// owns one pointer until sent, cancelled, or explicitly locked.
 export function VoiceComposer(props) {
+    const access = useMediaAccess(false, true);
     const [open, setOpen] = useState(false);
+    const [phase, setPhase] = useState("");
+    const [elapsed, setElapsed] = useState(0);
+    const [problem, setProblem] = useState("");
+    const take = useRef(null);
+    const suppress = useRef(false);
+    const queue = useRef(props.onQueue);
+    useEffect(() => { queue.current = props.onQueue; }, [props.onQueue]);
+    function discard() {
+        const live = take.current;
+        take.current = null;
+        clearTimeout(live?.timer);
+        live?.abort.abort();
+        setPhase("");
+    }
+    useEffect(() => {
+        const hide = () => { if (document.hidden) discard(); };
+        document.addEventListener("visibilitychange", hide);
+        window.addEventListener("pagehide", discard);
+        return () => {
+            document.removeEventListener("visibilitychange", hide);
+            window.removeEventListener("pagehide", discard);
+            discard();
+        };
+    }, []);
+    function send() {
+        const live = take.current;
+        if (!live || document.hidden) return discard();
+        if (!live.blob) {
+            if (!live.stop) return discard();
+            live.sending = true;
+            setPhase("Sending");
+            live.stop();
+            return;
+        }
+        try { queue.current("voice", live.blob); discard(); }
+        catch (err) { setProblem(err.message); setPhase("Ready"); }
+    }
+    async function record(live) {
+        if (take.current !== live) return;
+        suppress.current = true;
+        if (!access.ready) { discard(); setOpen(true); return; }
+        setPhase("Opening microphone");
+        setElapsed(0);
+        const fail = message => {
+            if (take.current === live) { discard(); setProblem(message); }
+        };
+        try {
+            live.stop = await startVoiceRecording({
+                signal: live.abort.signal, onTick: setElapsed, onError: fail,
+                onDone(blob) {
+                    if (take.current !== live) return;
+                    live.blob = blob;
+                    if (live.sending) send();
+                    else { live.locked = true; setElapsed(30); setPhase("Ready"); }
+                }
+            });
+            if (take.current === live && !live.blob) setPhase(live.locked ? "Locked" : "Recording");
+        } catch (err) { fail(err.message || "Microphone unavailable."); }
+    }
+    function start(e) {
+        if (!e.isPrimary || e.button !== 0 || take.current) return;
+        e.currentTarget.setPointerCapture(e.pointerId);
+        suppress.current = false;
+        setProblem("");
+        const live = { id: e.pointerId, x: e.clientX, y: e.clientY, abort: new AbortController() };
+        take.current = live;
+        live.timer = setTimeout(() => record(live), 220);
+    }
+    function move(e) {
+        const live = take.current;
+        if (!live || live.locked || live.sending || live.id !== e.pointerId) return;
+        const intent = dragIntent(e.clientX - live.x, e.clientY - live.y, true);
+        if (intent === "cancel") { suppress.current = true; discard(); }
+        if (intent === "lock" && suppress.current) {
+            live.locked = true;
+            if (live.stop) setPhase("Locked");
+        }
+    }
+    function finish(e) {
+        const live = take.current;
+        if (!live || live.id !== e.pointerId || live.locked || live.sending) return;
+        if (e.type !== "pointerup") { suppress.current = true; discard(); return; }
+        if (!suppress.current || !live.stop) return discard();
+        send();
+    }
+    const locked = phase === "Locked" || phase === "Ready";
     return <>
-        <button type="button" className="input-action" aria-label="Record a voice note" title="Record a voice note"
-            disabled={!props.connected} onClick={() => setOpen(true)}><Mic size={20} /></button>
+        <button type="button" className="send-button hold-mic" aria-label="Record a voice note"
+            title="Hold to record or tap for preview" disabled={!props.connected}
+            onPointerDown={start} onPointerMove={move} onPointerUp={finish} onLostPointerCapture={finish}
+            onPointerCancel={finish} onContextMenu={e => e.preventDefault()}
+            onClick={e => { if ((!e.detail || !suppress.current) && !take.current) setOpen(true); }}>
+            <Mic size={20}/></button>
+        {phase && <div className="record-strip">
+            <button type="button" aria-label="Cancel recording" onClick={discard}><Trash2 size={18}/></button>
+            <span role="status">{phase} · {voiceTime(elapsed)}</span>
+            {locked ? <button type="button" aria-label="Send recording" onClick={send}><SendHorizontal size={19}/></button>
+                : <small>← Cancel · ↑ <LockKeyhole size={13}/> Lock</small>}
+        </div>}
+        {problem && <button type="button" className="record-problem" onClick={() => setProblem("")}>{problem} ×</button>}
         {open && <RecorderDialog {...props} onClose={() => setOpen(false)} />}
     </>;
 }

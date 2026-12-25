@@ -32,7 +32,7 @@ function Conversation({ id, ...props }) {
         return <Unavailable onBack={props.onBack} retry={result?.retry && retry} loading={!result} />;
     }
     const membership = group.seatId || id;
-    return <GroupThread key={membership} thread={{ id, name: group.name, membership }}
+    return <GroupThread key={membership} thread={{ id, name: group.name, icon: group.icon, membership }}
         draft={draft?.membership === membership ? draft.text : ""}
         onDraft={text => setDraft(text ? { membership, text } : null)} {...props} />;
 }

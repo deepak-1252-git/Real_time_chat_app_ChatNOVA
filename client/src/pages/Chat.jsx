@@ -442,23 +442,24 @@ function Chat() {
     const callerUserPicture = callerUserData?.profilePicture || "";
 
 
-    const sendMessage = () => {
+    const sendMessage = ({ stickerId, replyTo }) => {
 
-        if (!message.trim() || !selectedUser) {
+        if ((!stickerId && !message.trim()) || !selectedUser) {
             return;
         }
 
-        const messageText = message.trim();
+        const messageText = stickerId ? "Sticker" : message.trim();
 
         if (emitStopTyping) {
             emitStopTyping(selectedUser);
         }
 
 
-        const error = outbox.enqueue(String(selectedUser), messageText);
+        const error = outbox.enqueue(String(selectedUser), messageText, null, { stickerId, replyTo });
         if (error) { setSendError(error); return; }
         setSendError("");
-        setMessage("");
+        if (!stickerId) setMessage("");
+        return true;
     };
 
     useEffect(() => {

@@ -70,7 +70,7 @@ export function useAttachmentQueue(account) {
         try {
             if (!valid()) return;
             const data = await sendAttachment(kind, peer, key, blob,
-                AbortSignal.any([abort.signal, AbortSignal.timeout(90000)]), thread);
+                AbortSignal.any([abort.signal, AbortSignal.timeout(90000)]), thread, job.replyTo);
             if (!valid()) return;
             if (thread) {
                 if (!data.id) throw new Error("Upload unconfirmed.");
@@ -92,10 +92,10 @@ export function useAttachmentQueue(account) {
             if (generation() === job.epoch) { publish(); void pump(); }
         }
     }
-    function enqueue({ peer, thread, kind, blob }) {
+    function enqueue({ peer, thread, kind, blob, replyTo }) {
         if (!account || jobs.current.size >= 8) throw new Error("Finish or discard a pending upload first.");
         const key = Date.now() + "." + crypto.randomUUID();
-        const job = { key, peer, thread, kind, blob, createdAt: new Date().toISOString(), epoch: generation(),
+        const job = { key, peer, thread, kind, blob, replyTo, createdAt: new Date().toISOString(), epoch: generation(),
             retry: () => { job.error = ""; publish(); void pump(); }, remove: () => drop(job) };
         jobs.current.set(key, job);
         publish();

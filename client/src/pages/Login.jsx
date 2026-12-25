@@ -11,7 +11,8 @@ function Login({ prepareChat }) {
     const navigate = useNavigate();
     const query = new URLSearchParams(useLocation().search);
     const sessionEnded = query.get("reason") === "session-ended";
-    const post = postPath(query.get("post"));
+    const post = postPath(query.get("post")) || (postPath(query.get("feedPost")) ?
+        "/chat?view=feed&post=" + query.get("feedPost") : null);
     const profile = profilePath(query.get("user"));
     const group = groupPath(query.get("group"));
     const story = storyPath(query.get("story"));

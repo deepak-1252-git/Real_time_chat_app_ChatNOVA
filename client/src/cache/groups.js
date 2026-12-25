@@ -1,4 +1,4 @@
-import { cache, discard } from "./client.js";
+import { cache, discard, phoneCache } from "./client.js";
 
 export const groupInboxKey = ["groups", "inbox"];
 
@@ -26,6 +26,9 @@ export function syncGroupInbox() {
 }
 
 export function syncGroupMessages(id) {
+    // A remote removal may have arrived while this group was closed.
+    // Keep the durable copy only after a fresh authorized read.
+    phoneCache?.forgetHistory("group", id);
     sync(["group", id]);
 }
 
@@ -82,6 +85,7 @@ export function watchGroupSummaries(load) {
 }
 
 export function resetGroups(id) {
+    phoneCache?.forgetHistory("group", typeof id === "string" ? id : null);
     if (typeof id !== "string") {
         discard({ queryKey: ["media", "group"] });
         discard({ queryKey: ["group"] });

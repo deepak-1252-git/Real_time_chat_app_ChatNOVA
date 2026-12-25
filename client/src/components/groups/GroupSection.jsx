@@ -1,4 +1,4 @@
-import { UsersRound } from "lucide-react";
+import GroupAvatar from "./GroupAvatar";
 import { useEffect, useRef } from "react";
 import "../../styles/groups.css";
 
@@ -56,7 +56,7 @@ export default function GroupRow({ group, current, select, manage, warm }) {
             if (invited) manage(id, event.currentTarget);
             else select(id);
         }}>
-        <span className="group-avatar" role="img" aria-label="Group"><UsersRound size={21} aria-hidden="true" /></span>
+        <GroupAvatar group={group}/>
         <span className="inbox-copy"><strong dir="auto">{name}</strong><span>
             {invited ? "Invitation from " + ownerName : last ? (last.mine ? "You" : last.author) + " · " + last.text :
                 "Start a group conversation"}

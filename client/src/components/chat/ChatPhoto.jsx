@@ -1,7 +1,7 @@
 import { useMedia } from "../../cache/useMedia";
 import PhotoViewer from "../globalcomp/PhotoViewer";
 import { useCallback, useEffect, useRef, useState } from "react";
-import { Camera, ImagePlus, Image as PhotoIcon, Mic } from "lucide-react";
+import { Camera, Image as PhotoIcon, Mic } from "lucide-react";
 import { authFetch } from "../../auth/webSession";
 import "../../styles/chat-photo.css";
 import { voiceTime } from "./voiceRecording";
@@ -20,7 +20,7 @@ export function PhotoComposer({ connected, onQueue }) {
     const [camera, setCamera] = useState(false);
     const [draft, setDraft] = useState(null);
     const [error, setError] = useState("");
-    const cameraError = useCallback(message => { setCamera(false); setError(message); }, []);
+    const cameraError = useCallback(message => { setError(message); }, []);
     function choose(e) {
         const file = e.target.files?.[0];
         e.target.value = "";
@@ -33,17 +33,17 @@ export function PhotoComposer({ connected, onQueue }) {
     }
     return <>
         <input hidden type="file" accept="image/jpeg,image/png" aria-label="Choose photo file" ref={picker} onChange={choose} />
-        <button type="button" className="input-action" disabled={!connected} aria-label="Attach photo" title="Attach photo"
-            onClick={() => picker.current?.click()}><ImagePlus size={20} /></button>
-        <button type="button" className="input-action" disabled={!connected} onClick={() => setCamera(true)}
+        <button type="button" className="input-action" disabled={!connected} onClick={() => { setError(""); setCamera(true); }}
             aria-label="Take a photo" title="Take a photo"><Camera size={20}/></button>
         {camera && <PhotoDialog className="camera-dialog" title="Camera" label="Camera" closeLabel="Close camera"
-            onDismiss={() => setCamera(false)}>
-            <LiveCamera onPhoto={file => { setCamera(false); setDraft(file); }}
+            onDismiss={() => { setCamera(false); setError(""); }}>
+            {error ? <div className="camera-recovery"><p role="alert">{error}</p>
+                <button type="button" onClick={() => { setCamera(false); setError(""); picker.current.click(); }}>Choose from gallery</button>
+                <button type="button" onClick={() => setError("")}>Retry camera</button></div> : <LiveCamera onPhoto={file => { setCamera(false); setDraft(file); }}
                 onGallery={() => { setCamera(false); picker.current.click(); }}
-                onError={cameraError}/>
+                onError={cameraError}/>}
         </PhotoDialog>}
-        {error && !draft && <span className="photo-input-error" role="alert">{error} <button type="button" onClick={() => setError("")}>Dismiss</button></span>}
+        {!camera && error && !draft && <span className="photo-input-error" role="alert">{error} <button type="button" onClick={() => setError("")}>Dismiss</button></span>}
         {draft && <SendPhotoDialog file={draft} connected={connected}
             onClose={() => setDraft(null)} onQueue={blob => { onQueue("photo", blob); setDraft(null); }}/>}
     </>;

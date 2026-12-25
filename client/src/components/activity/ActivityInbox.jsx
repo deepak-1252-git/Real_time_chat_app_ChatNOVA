@@ -118,7 +118,7 @@ export default function ActivityInbox({ onBack, onProfile, onGroup, onOpen }) {
 
     function onOpenItem(item) {
         if (["connection_request", "connection_accept", "missed_call"].includes(item.type) && item.actor) onProfile(item.actor);
-        else if (["like", "comment", "mention"].includes(item.type) && postPath(item.target)) navigate(postPath(item.target));
+        else if (["like", "comment", "mention"].includes(item.type) && postPath(item.target)) navigate("/chat?view=feed&post=" + item.target, { state: { fromActivity: true } });
         else if (item.type === "group_add" && item.target) onGroup(item.target);
         else if (item.type === "story_reaction" && /^[a-f0-9]{24}$/.test(item.target)) navigate("/stories/" + item.target);
         else if (item.type === "report_update") onOpen("reports");

@@ -33,6 +33,7 @@ export const postLists = new Set(["posts", "feed", "saved"]);
 export const threadKey = id => ["thread", String(id)];
 export function forgetPeer(id) {
     const peer = String(id);
+    phoneCache?.forgetHistory("thread", peer);
     cache.removeQueries({ queryKey: threadKey(peer) });
     cache.removeQueries({ queryKey: ["media", "chat", peer] });
     for (const field of ["unreadCounts", "lastMessages"]) {

@@ -32,7 +32,7 @@ function ChatWindow({
 }) {
 
     const [drawer, setDrawer] = useState(false);
-    const actions = useMessageActions({ rows: messages, viewer: currentUserId, peer: selectedUser, onReact });
+    const actions = useMessageActions({ rows: messages, viewer: currentUserId, peer: selectedUser, onReact, pagination });
     const visible = withUploads(actions.rows, [
         ...uploads.items.filter(job => job.peer === selectedUser),
         ...pendingJobs(outbox, selectedUser)
@@ -78,7 +78,7 @@ function ChatWindow({
             <MessageInput connected={connected} key={`compose-${selectedUser}`}
                 message={message}
                 setMessage={setMessage}
-                onQueue={(kind, blob) => uploads.enqueue({ kind, blob, peer: selectedUser })}
+                actions={actions} onQueue={(kind, blob, replyTo) => uploads.enqueue({ kind, blob, peer: selectedUser, replyTo })}
                 onSend={onSend}
                 recipientId={selectedUser?._id || selectedUser}
                 onTyping={onTyping}

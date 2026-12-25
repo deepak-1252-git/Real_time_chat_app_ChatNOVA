@@ -1,13 +1,13 @@
 import { useEffect, useLayoutEffect, useRef, useState } from "react";
-import { ArrowDown, ArrowLeft, Clock3, Info, Send, UsersRound } from "lucide-react";
+import { ArrowDown, ArrowLeft, Clock3, Info, UsersRound } from "lucide-react";
 import { useInfiniteQuery } from "@tanstack/react-query";
 import { groupRows } from "../../cache/groupHistory";
 import { denied } from "../../cache/client";
 import { syncGroupInbox, syncGroupMessages } from "../../cache/groups";
 import { groupRequest, historyOptions } from "./groupRequest";
 import MessageBubble from "../chat/MessageBubble";
-import { PhotoComposer } from "../chat/ChatPhoto";
-import { VoiceComposer } from "../chat/VoiceComposer";
+import GroupAvatar from "./GroupAvatar";
+import MessageInput from "../chat/MessageInput";
 import { useMessageActions } from "../chat/useMessageActions";
 import { pendingJobs, withUploads } from "../chat/messageActions";
 import { useGroupMembers, useGroupTyping } from "./useGroupMembers";
@@ -58,11 +58,15 @@ export default function GroupThread({ thread, onBack, onManage, covered, connect
     const [sendError, setSendError] = useState("");
     const { members } = useGroupMembers(thread.id, thread.membership);
     const typing = useGroupTyping(thread, members);
-    const actions = useMessageActions({ rows, thread });
+    const actions = useMessageActions({ rows, thread, pagination: {
+        cursor: hasNextPage && data.pages.at(-1).next,
+        state: isFetchingNextPage ? "loading" : error ? "error" : "idle",
+        loadOlder() { setAtEnd(false); return fetchNextPage({ cancelRefetch: false }); }
+    } });
     const jobs = uploads.items.filter(job => job.thread?.id === thread.id && job.thread.membership === thread.membership);
     const visibleRows = withUploads(actions.rows, [...jobs, ...pendingJobs(outbox, null, thread)]);
-    function queue(kind, blob) {
-        uploads.enqueue({ kind, blob, thread });
+    function queue(kind, blob, replyTo) {
+        uploads.enqueue({ kind, blob, thread, replyTo });
         latestPage();
     }
     const list = useRef(null);
@@ -98,16 +102,16 @@ export default function GroupThread({ thread, onBack, onManage, covered, connect
         return () => observer.disconnect();
     }, [showingMessages, atEnd]);
 
-    function send(event) {
-        event.preventDefault();
+    function send({ stickerId, replyTo }) {
         typing.update(false);
-        const text = draft.trim();
+        const text = stickerId ? "Sticker" : draft.trim();
         if (!text || !data || revoked) return;
-        const problem = outbox.enqueue("group:" + thread.id, text, thread);
+        const problem = outbox.enqueue("group:" + thread.id, text, thread, { stickerId, replyTo });
         setSendError(problem);
         if (!problem) {
-            onDraft("");
+            if (!stickerId) onDraft("");
             latestPage();
+            return true;
         }
     }
 
@@ -116,7 +120,7 @@ export default function GroupThread({ thread, onBack, onManage, covered, connect
             <button type="button" ref={back} aria-label="Back to inbox" onClick={onBack}><ArrowLeft size={20}/></button>
             <button type="button" className="open-group-details" aria-haspopup="dialog" disabled={revoked}
                 aria-label={"Group details for " + thread.name} onClick={e => onManage(thread.id, e.currentTarget)}>
-                <span className="group-avatar"><UsersRound size={21} aria-hidden="true"/></span>
+                <GroupAvatar group={thread}/>
                 <span className="group-caption"><strong dir="auto">{thread.name}</strong>
                     <small>{typing.label || (members ?
                         members.length + (members.length === 1 ? " member" : " members") + " · " +
@@ -148,21 +152,9 @@ export default function GroupThread({ thread, onBack, onManage, covered, connect
                 <ArrowDown size={15}/> Jump to latest</button>}
             {retryRead && <p role="alert">Couldn’t update read status. <button onClick={retryRead}>Retry</button></p>}
             {sendError && <p role="alert">{sendError}</p>}
-            <form className="group-text-form" onSubmit={send}>
-                <PhotoComposer connected={!!data} onQueue={queue}/>
-                <VoiceComposer connected={!!data} onQueue={queue}/>
-                <textarea id="group-text" onBlur={() => typing.update(false)} aria-label="Message" placeholder="Message the group" value={draft}
-                    dir="auto" rows={1} maxLength={4000}
-                    onKeyDown={e => {
-                        if (e.key === "Enter" && !e.shiftKey && !e.nativeEvent.isComposing && window.matchMedia("(pointer: fine)").matches) {
-                            e.preventDefault();
-                            e.currentTarget.form.requestSubmit();
-                        }
-                    }}
-                    onChange={e => { typing.update(Boolean(e.target.value.trim())); onDraft(e.target.value); setSendError(""); }} />
-                <button type="submit" aria-label="Send message"
-                    disabled={!draft.trim() || !data}><Send aria-hidden="true" size={20}/></button>
-            </form>
+            <MessageInput group actions={actions} enabled={!!data} onQueue={queue} onSend={send}
+                message={draft} setMessage={text => { onDraft(text); setSendError(""); }} recipientId={thread.id}
+                onTyping={() => typing.update(true)} onStopTyping={() => typing.update(false)}/>
         </>}
     </main>;
 }

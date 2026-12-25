@@ -48,12 +48,12 @@ export async function stage(kind, key, blob, signal, peer, thread) {
     return ticket.assetId;
 }
 
-export async function sendAttachment(kind, peer, key, blob, signal, thread) {
+export async function sendAttachment(kind, peer, key, blob, signal, thread, replyTo) {
     const assetId = await stage(kind, key, blob, signal, peer, thread);
     const path = kind === "photo" ? "photos/" : "voice/";
     const resource = thread ? "/api/groups/" + thread.id + "/messages/attachments/" + kind + "/" + thread.membership + "/" + key
         : "/api/messages/" + path + peer + "/" + key;
-    return checked(await authFetch(api + resource, {
+    return checked(await authFetch(api + resource + (replyTo ? "?replyTo=" + encodeURIComponent(replyTo) : ""), {
         method: "POST", signal, headers: { "Content-Type": assetId ? "application/json" : blob.type },
         body: assetId ? JSON.stringify({ assetId }) : blob
     }));

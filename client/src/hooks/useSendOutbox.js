@@ -46,7 +46,7 @@ export default function useSendOutbox(owner, onSaved, history) {
             void (async () => {
                 try {
                     const result = await groupRequest("/" + group + "/messages", "POST",
-                        { text: item.message, clientMessageId: id, membership },
+                        { text: item.message, clientMessageId: id, membership, stickerId: item.stickerId, replyTo: item.replyTo },
                         AbortSignal.any([control.signal, AbortSignal.timeout(20000)]));
                     if (!current()) return;
                     if (!result?.id) throw Error("Missing confirmation");
@@ -69,7 +69,7 @@ export default function useSendOutbox(owner, onSaved, history) {
         attempts.current.set(id, attemptId);
         update("sending", "");
         const { receiverId, message, clientMessageId } = item;
-        socket.timeout(8000).emit("sendMessageWithAck", { ownerId: owner, receiverId, message, clientMessageId }, (err, reply) => {
+        socket.timeout(8000).emit("sendMessageWithAck", { ownerId: owner, receiverId, message, clientMessageId, stickerId: item.stickerId, replyTo: item.replyTo }, (err, reply) => {
             if (!active.current || marker !== loginMarker() || attempts.current.get(id) !== attemptId) return;
             attempts.current.delete(id);
             if (!err && reply?.ok && reply.message?.clientMessageId === id && reply.message.senderId === owner) {
@@ -136,14 +136,14 @@ export default function useSendOutbox(owner, onSaved, history) {
         return () => clearTimeout(timer);
     }, [items, commit]);
 
-    function enqueue(receiverId, message, thread) {
+    function enqueue(receiverId, message, thread, { replyTo, stickerId } = {}) {
         if (thread && message.length > 4000) return "Use up to 4,000 characters per group message.";
         if (marker !== loginMarker() || !active.current) return "Session changed. Sign in again.";
         if (message.length > 16000) return "Use up to 16,000 characters per message.";
         if (queue.current.length >= 40) return "Resolve pending sends before sending more messages.";
         const created = Date.now();
         const clientMessageId = created + "." + crypto.randomUUID();
-        commit([...queue.current, { receiverId, message, clientMessageId, created,
+        commit([...queue.current, { receiverId, message, clientMessageId, created, replyTo, stickerId,
             ...(thread && { group: thread.id, membership: thread.membership }), state: "waiting", detail: "" }]);
         attempt(clientMessageId);
         return "";

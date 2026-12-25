@@ -3,7 +3,7 @@ import { hasMobileLayer, usePhone } from "./useMobileBack";
 import { swipeTarget, tabDirection } from "./inboxGestures";
 
 function ownsGesture(element, root) {
-    if (element.closest('input,textarea,select,video,audio,[contenteditable="true"],[role="slider"],.nova-rail,.story-strip,.inbox-menu,.activity-views,dialog,[role="dialog"]')) return true;
+    if (element.closest('.message-bubble,.nova-tools,.hold-mic,input,textarea,select,video,audio,[contenteditable="true"],[role="slider"],.nova-rail,.story-strip,.inbox-menu,.activity-views,dialog,[role="dialog"]')) return true;
     for (let node = element; node && node !== root; node = node.parentElement) {
         if (node.scrollWidth > node.clientWidth + 1 && /auto|scroll/.test(getComputedStyle(node).overflowX)) return true;
     }
