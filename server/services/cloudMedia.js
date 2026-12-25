@@ -66,6 +66,9 @@ async function verify(asset) {
         info.bytes !== asset.bytes || info.bytes > maxSize(asset.kind) ||
         !(voice ? info.format === "wav" : ["jpg", "jpeg"].includes(info.format))) throw invalid();
     if (!voice && (!(info.width > 0 && info.height > 0) || info.width * info.height > maxPixels)) throw invalid();
+    if (asset.kind === "icon" && (info.width !== info.height || info.width > 384)) {
+        throw error(422, "Choose a square group icon up to 384 pixels.");
+    }
     if (asset.kind === "story" && info.width * 16 !== info.height * 9) {
         throw error(422, "Crop the story photo to 9:16.");
     }

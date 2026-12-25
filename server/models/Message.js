@@ -15,6 +15,8 @@ const messageSchema = new mongoose.Schema(
         },
 
         clientMessageId: String,
+        replyTo: mongoose.Schema.Types.ObjectId,
+        stickerId: String,
         deleted: Boolean,
         mediaAsset: { type: mongoose.Schema.Types.ObjectId, select: false },
         photo: Boolean,

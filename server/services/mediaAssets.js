@@ -13,7 +13,7 @@ const minute = 60000, day = 86400000;
 const id = v => typeof v === "string" && /^[a-f0-9]{24}$/i.test(v);
 const uuid = /^[a-f0-9]{8}-[a-f0-9]{4}-4[a-f0-9]{3}-[89ab][a-f0-9]{3}-[a-f0-9]{12}$/;
 const chat = kind => kind === "photo" || kind === "voice";
-const parent = (kind, group) => group ? require("../models/GroupText") : kind === "post" ? Post : kind === "story" ? Story : Message;
+const parent = (kind, group) => kind === "icon" ? require("../models/PrivateGroup") : group ? require("../models/GroupText") : kind === "post" ? Post : kind === "story" ? Story : Message;
 const missing = () => cloud.error(404, "Media unavailable.");
 const conflict = () => cloud.error(409, "This upload has changed or expired. Start a new upload.");
 const freshId = () => "chatnova/media/" + randomUUID();
@@ -22,7 +22,7 @@ const link = (a, b) => Connection.findOne({ status: "accepted", pairKey: Connect
 function validRequest(kind, key) {
     if (typeof key !== "string") return false;
     if (chat(kind)) return validKey(key);
-    if (kind === "post") return uuid.test(key);
+    if (kind === "post" || kind === "icon") return uuid.test(key);
     if (kind !== "story" || !/^\d{13}\./.test(key) || !uuid.test(key.slice(14))) return false;
     const age = Date.now() - Number(key.slice(0, 13));
     return age >= 0 && age < 3600000;
@@ -33,12 +33,14 @@ async function reserve(owner, input) {
     if (!validRequest(kind, key) || !Number.isSafeInteger(bytes) || bytes < 1 ||
         typeof digest !== "string" || !/^[a-f0-9]{64}$/.test(digest)) throw cloud.error(400, "Invalid media request.");
     if (bytes > cloud.maxSize(kind)) throw cloud.error(413, "File exceeds the upload limit.");
-    const group = chat(kind) && input.group;
+    const icon = kind === "icon";
+    if (icon && (!id(input.group) || bytes > 65536)) throw cloud.error(400, "Invalid group icon.");
+    const group = (chat(kind) || icon) && input.group;
     let membership;
     if (group) {
         if (!id(group) || input.peer) throw missing();
         const access = await require("./groupAccess").membership(group, owner);
-        if (!access || String(access.seat) !== input.membership) throw missing();
+        if (!access || (icon && String(access.group.owner) !== owner) || String(access.seat) !== input.membership) throw missing();
         membership = access.seat;
     }
     const peer = chat(kind) && id(input.peer) ? input.peer.toLowerCase() : null;
@@ -60,7 +62,7 @@ async function reserve(owner, input) {
     const old = await prior();
     if (old) return respond(old);
     const hour = Math.floor(Date.now() / 3600000);
-    const used = group ? await parent(kind, group).distinct("mediaSlot", { sender: owner, mediaKind: kind, mediaHour: hour }) :
+    const used = icon ? [] : group ? await parent(kind, group).distinct("mediaSlot", { sender: owner, mediaKind: kind, mediaHour: hour }) :
         await parent(kind).distinct(peer ? kind + "Slot" : "slot", peer ?
         { sender: owner, [kind + "Hour"]: hour, [kind]: true } : { author: owner, hour });
     const occupied = new Set([...used, ...await Asset.distinct("slot", { owner, kind, hour })]);
@@ -69,7 +71,7 @@ async function reserve(owner, input) {
         if (occupied.has(slot)) continue;
         try {
             const asset = await Asset.create({ ...match, bytes, digest, peer, ...(group && { group, membership }), connection: connection?._id, hour, slot,
-                publicId: freshId(), refId: new Types.ObjectId(), issuedAt: new Date(), deleteAfter: expires, nextCheck: expires });
+                publicId: freshId(), refId: icon ? group : new Types.ObjectId(), issuedAt: new Date(), deleteAfter: expires, nextCheck: expires });
             return respond(asset);
         } catch (err) {
             if (err.code !== 11000) throw err;
@@ -105,7 +107,7 @@ async function verify(asset) {
 }
 
 function expiry(kind, row) {
-    if (kind === "post") return null;
+    if (kind === "post" || kind === "icon") return null;
     return kind === "story" ? row.expiresAt : new Date(+row.createdAt + day);
 }
 
@@ -122,7 +124,7 @@ async function read(row, kind) {
     if (!row) return null;
     const field = chat(kind) ? kind + "Data" : "photo";
     if (!row.mediaAsset) return row[field] || null;
-    const asset = await Asset.findOne({ _id: row.mediaAsset, kind, refId: row._id, owner: row.author || row.sender,
+    const asset = await Asset.findOne({ _id: row.mediaAsset, kind, refId: row._id, owner: row.author || row.sender || row.owner,
         state: { $ne: "deleting" } }).lean();
     if (!asset || (asset.deleteAfter && +asset.deleteAfter <= Date.now())) return null;
     try {

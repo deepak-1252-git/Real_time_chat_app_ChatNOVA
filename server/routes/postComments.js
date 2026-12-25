@@ -4,7 +4,7 @@ const Post = require("../models/Post");
 const Comment = require("../models/PostComment");
 const Connection = require("../models/Connection");
 const User = require("../models/userModel");
-const { mentionRecipients } = require("../services/commentMentions");
+const { mentionRecipients, suggestions } = require("../services/commentMentions");
 const { isId, readablePost, PUBLIC } = require("../services/postAccess");
 const { encodeCursor, decodeCursor } = require("../services/historyCursor");
 const { submitMessageReport } = require("../services/messageReport");
@@ -20,6 +20,15 @@ router.use(async (req, res, next) => {
     req.post = await readablePost(req.user.userId, req.params.id, "author audience commentsEnabled");
     if (!req.post) return unavailable(res);
     next();
+});
+
+router.get("/mention-suggestions", async (req, res) => {
+    const { q = "" } = req.query;
+    if (typeof q !== "string" || !/^[A-Za-z0-9_]{0,20}$/.test(q)) {
+        return res.status(400).json({ message: "Invalid username prefix." });
+    }
+    if (req.post.commentsEnabled === false) return closed(res);
+    res.set("Cache-Control", "private, no-store").json({ usernames: await suggestions(q, req.user.userId, req.post) });
 });
 
 // An owner may publish a photo later. Old replies were written for a restricted audience.

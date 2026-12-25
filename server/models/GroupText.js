@@ -6,6 +6,8 @@ const schema = new mongoose.Schema({
     sender: { type: oid, required: true },
     senderSeat: { type: oid, required: true },
     deleted: Boolean,
+    replyTo: oid,
+    stickerId: String,
     reactions: [{ _id: false, seat: oid, emoji: String }],
     audience: { type: [oid], required: true },
     clientMessageId: { type: String, required: true },

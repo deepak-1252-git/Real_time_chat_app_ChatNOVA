@@ -14,6 +14,9 @@ const seat = new mongoose.Schema({
 });
 const schema = new mongoose.Schema({
     name: { type: String, required: true },
+    icon: oid,
+    mediaAsset: { type: oid, select: false },
+    iconData: { type: Buffer, select: false },
     owner: { type: oid, required: true },
     slot: { type: Number, required: true },
     ...readPosition, // owner

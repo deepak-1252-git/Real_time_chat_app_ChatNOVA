@@ -209,6 +209,7 @@ router.get("/:userId", protect, async (req, res) => {
         const sync = encodeCursor({ createdAt: started, _id: userId.toLowerCase() }, currentUserId, scope);
 
         const formattedMessages = messages.map((msg) => ({
+            ...(msg.replyTo && { replyTo: msg.replyTo }), ...(msg.stickerId && { stickerId: msg.stickerId }),
             ...(msg.photo && { photo: true }),
             ...(msg.voice && { voiceMs: msg.voiceMs }),
             _id: msg._id,

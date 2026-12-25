@@ -38,8 +38,8 @@ module.exports = function privateMedia({ kind, label, limit, types, outputType, 
         res.type(outputType).end(bytes);
     });
 
-    function replay(res, row, peer, digest) {
-        if (row.deleted || !row[kind] || String(row.receiver) !== peer || row[digestField] !== digest) {
+    function replay(res, row, peer, digest, replyTo) {
+        if (String(row.replyTo || "") !== (replyTo || "") || row.deleted || !row[kind] || String(row.receiver) !== peer || row[digestField] !== digest) {
             return res.status(409).json({ message: "This send ID was used for another message." });
         }
         return res.json({ message: chatPayload(row) });
@@ -49,6 +49,7 @@ module.exports = function privateMedia({ kind, label, limit, types, outputType, 
         const sender = String(req.user.userId), peer = req.params.peer.toLowerCase(), key = req.params.key;
         if (!validKey(key) || !isId(peer) || sender === peer) return res.status(400).json({ message: "Invalid or expired send." });
         if (!await accepted(sender, peer)) return unavailable(res);
+        const replyTo = req.query.replyTo;
         const type = req.get("Content-Type");
         const direct = req.is("application/json");
         if (!direct && !cloud.legacyWrites()) return res.status(415).json({ message: "Upload media using a signed request." });
@@ -65,7 +66,10 @@ module.exports = function privateMedia({ kind, label, limit, types, outputType, 
             const digest = createHash("sha256").update(asset ? String(asset._id) : req.body).digest("hex");
             const prior = () => Message.findOne({ sender, clientMessageId: key }).select("+" + digestField).lean();
             const existing = await prior();
-            if (existing) return replay(res, existing, peer, digest);
+            if (existing) return replay(res, existing, peer, digest, replyTo);
+            if (!await require("../services/messageExtras").directTarget(sender, peer, replyTo)) {
+                return res.status(400).json({ message: "Original message unavailable." });
+            }
             const hour = Math.floor(Date.now() / hourMs);
             const used = new Set(await Message.distinct(slotField, { sender, [kind]: true, [hourField]: hour }));
             let media;
@@ -83,14 +87,14 @@ module.exports = function privateMedia({ kind, label, limit, types, outputType, 
                 let saved;
                 try {
                     saved = await Message.create({
-                        sender, receiver: peer, clientMessageId: key, message: label, isRead,
+                        sender, receiver: peer, replyTo, clientMessageId: key, message: label, isRead,
                         [kind]: true, ...media, [digestField]: digest, [hourField]: hour, [slotField]: slot,
                         isDelivered: Boolean(sockets?.size), deliveredAt: sockets?.size ? new Date() : null
                     });
                 } catch (err) {
                     if (err.code !== 11000) throw err;
                     const raced = await prior();
-                    if (raced) return replay(res, raced, peer, digest);
+                    if (raced) return replay(res, raced, peer, digest, replyTo);
                     if (!err.keyPattern?.[slotField]) throw err;
                     continue;
                 }

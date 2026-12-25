@@ -49,6 +49,76 @@ async function list(req, res, inbox) {
 router.get("/", (req, res) => list(req, res, false));
 router.get("/inbox", (req, res) => list(req, res, true));
 
+const assets = require("../services/mediaAssets");
+const cloud = require("../services/cloudMedia");
+const mongoose = require("mongoose");
+
+router.get("/:id/icon/:icon", async (req, res) => {
+    if (!validId(req.params.icon)) return unavailable(res);
+    const filter = { _id: req.params.id, icon: req.params.icon, ...visibleTo(req.user.userId) };
+    const row = await Group.findOne(filter).select("+mediaAsset +iconData");
+    if (!row || !(await present([row], req.user.userId)).length) return unavailable(res);
+    const bytes = row.mediaAsset ? await assets.read(row, "icon") : row.iconData;
+    if (!bytes || !await Group.exists(filter)) return unavailable(res);
+    res.set("X-Content-Type-Options", "nosniff").type("image/jpeg").end(bytes);
+});
+
+router.patch("/:id", async (req, res) => {
+    const owner = String(req.user.userId);
+    const scope = { _id: req.params.id, owner };
+    const previous = await Group.findOne(scope).select("+mediaAsset").lean();
+    if (!previous) return unavailable(res);
+    const { name, icon } = req.body || {};
+    const set = {}, unset = {};
+    if (name !== undefined) {
+        if (typeof name !== "string" || !name.trim() || name.trim().length > 60 || /\p{Cc}/u.test(name.trim())) {
+            return res.status(400).json({ message: "Enter a group name of 1–60 characters." });
+        }
+        set.name = name.trim();
+    }
+    let asset;
+    if (icon !== undefined) {
+        // Prevent an older upload from silently replacing a newer icon.
+        scope.icon = previous.icon || null;
+        if (icon === null) {
+            unset.icon = unset.mediaAsset = unset.iconData = 1;
+        } else if (cloud.legacyWrites() && typeof icon.jpeg === "string" && icon.jpeg.length <= 88000) {
+            const bytes = Buffer.from(icon.jpeg, "base64");
+            if (!bytes.length || bytes.length > 65536) return res.status(400).json({ message: "Invalid group icon." });
+            try {
+                const image = require("sharp")(bytes, { limitInputPixels: 384 * 384, failOn: "warning" });
+                const meta = await image.metadata();
+                if (meta.format !== "jpeg" || meta.width !== meta.height) throw new Error();
+                set.iconData = await image.resize(256, 256).jpeg({ quality: 80 }).toBuffer();
+            } catch { return res.status(422).json({ message: "Choose a valid square JPEG." }); }
+            set.icon = new mongoose.Types.ObjectId();
+            unset.mediaAsset = 1;
+        } else {
+            if (typeof icon.key !== "string" || !validId(icon.assetId)) return unavailable(res);
+            const id = String(previous._id);
+            asset = await assets.pending(owner, "icon", icon.key, icon.assetId, null, id, id);
+            if (asset.state !== "live") await assets.verify(asset);
+            else if (!same(previous.mediaAsset, asset._id)) return unavailable(res);
+            set.icon = set.mediaAsset = asset._id;
+            unset.iconData = 1;
+        }
+    } else if (name === undefined) return res.status(400).json({ message: "Choose a name or icon." });
+    let row;
+    try {
+        row = await Group.findOneAndUpdate(scope, { $set: set, $unset: unset }, { returnDocument: "after" }).lean();
+    } catch (err) {
+        if (err.code !== 11000) throw err;
+        return res.status(409).json({ message: "You already own a group with this name. Choose another name." });
+    }
+    if (!row) return res.status(409).json({ message: "Group changed. Refresh and try again." });
+    if (asset) await assets.activate(asset, row);
+    if (icon !== undefined && previous.mediaAsset && !same(previous.mediaAsset, asset?._id)) {
+        await assets.enqueue({ _id: previous.mediaAsset });
+    }
+    changed(req, row._id, owner, ...row.seats.map(s => s.user));
+    res.sendStatus(204);
+});
+
 router.get("/:id/members", async (req, res) => {
     const viewer = String(req.user.userId);
     const member = await access.membership(req.params.id, viewer);

@@ -285,6 +285,29 @@ test("authenticated media with disposable MongoDB and an isolated Cloudinary dou
         const indexes = await Asset.collection.indexes();
         assert.ok(indexes.every(index => index.expireAfterSeconds === undefined));
     });
+    await t.test("signed icons require the group owner and are revoked on replacement", async () => {
+        const group = (await (await api(0, "groups", { name: "Owners" })).json()).id;
+        const path = "groups/" + group;
+        const bytes = await sharp(jpeg).resize(120, 120).jpeg().toBuffer();
+        const input = { ...sign("icon", bytes), key: randomUUID(), peer: undefined, group, membership: group };
+        assert.equal((await api(1, "media/sign", input)).status, 404);
+        const ticket = await (await api(0, "media/sign", input)).json();
+        assert.ok(ticket.assetId);
+        Object.assign(store(ticket.fields.public_id, ticket.assetId, bytes), { width: 120, height: 120 });
+        const body = { icon: { assetId: ticket.assetId, key: input.key } };
+        assert.equal((await api(1, path, body, "PATCH")).status, 404);
+        assert.equal((await api(0, path, body, "PATCH")).status, 204);
+        const read = path + "/icon/" + ticket.assetId;
+        assert.equal((await api(1, read)).status, 404);
+        await Asset.updateOne({ _id: ticket.assetId }, { $set: { nextCheck: new Date(0) } });
+        await cleanup();
+        assert.deepEqual(Buffer.from(await (await api(0, read)).arrayBuffer()), bytes);
+        assert.equal((await api(0, path, { icon: null }, "PATCH")).status, 204);
+        assert.equal((await api(0, read)).status, 404);
+        await cleanup();
+        assert.ok(!files.has(ticket.fields.public_id));
+        await api(0, path, undefined, "DELETE");
+    });
     await t.test("signed group photos are tied to the group and survive a live asset sweep", async () => {
         const group = (await (await api(0, "groups", { name: "Photos" })).json()).id;
         const input = { ...sign("photo"), peer: undefined, group, membership: group };

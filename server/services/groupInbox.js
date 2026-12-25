@@ -21,7 +21,7 @@ async function present(groups, viewer) {
     for (const group of groups) {
         if (!names.has(String(group.owner))) continue;
         const people = relevant(group).filter(s => accepted.has(String(s.connection)) && names.has(String(s.user)));
-        const base = { id: group._id, name: group.name, ownerName: names.get(String(group.owner)) };
+        const base = { id: group._id, ...(group.icon && { icon: group.icon }), name: group.name, ownerName: names.get(String(group.owner)) };
         if (same(group.owner, viewer)) {
             result.push({ ...base, role: "owner", seats: people.map(s => ({
                 id: s._id, userId: s.user, username: names.get(String(s.user)), status: s.joinedAt ? "member" : "invited"
@@ -43,11 +43,12 @@ async function hiddenSenders(viewer) {
 async function inboxRows(page, visible, viewer, through = null) {
     const byId = new Map(page.map(g => [String(g._id), g]));
     const scopes = [], markers = [];
-    const result = visible.map(({ id, name, role, ownerName, seatId }) => {
-        const item = { id, name, role, ownerName, unread: 0, last: null };
+    const result = visible.map(({ id, name, role, ownerName, seatId, icon }) => {
+        const item = { id, name, ...(icon && { icon }), role, ownerName, unread: 0, last: null };
         if (role === "invited") return item;
         const group = byId.get(String(id));
         const seat = seatId ? group.seats.find(s => s._id.equals(seatId)) : group;
+        item.membership = seat._id; // Only this member’s own seat.
         scopes.push({ group: id, audience: seat._id });
         if (seat.lastReadAt && seat.lastReadId) {
             markers.push({ case: { $eq: ["$group", id] }, then: { $or: [

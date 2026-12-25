@@ -14,6 +14,7 @@ const unavailable = res => res.status(404).json({ message: "Group conversation u
 
 const { membership, recipients, visibleTexts, announce, alertMembers } = require("../services/groupAccess");
 const { erase, messageIds } = require("../services/eraseMessages");
+const extra = require("../services/messageExtras");
 const media = require("../services/groupMedia");
 const assets = require("../services/mediaAssets");
 router.post("/:messageId/reports", (req, res) => submitMessageReport(req, res, async () => {
@@ -73,14 +74,23 @@ router.get("/", async (req, res) => {
     const scope = await visibleTexts(req.params.id, viewer);
     if (!scope) return unavailable(res);
     const { access, filter } = scope;
+    const parentFilter = { ...filter };
     const context = "group/" + access.group._id + "/" + access.seat;
+    // Keep pagination and sync cursors distinct, bound to this viewer and
+    // the current membership. Never trust the client to grant visibility.
+    const syncScope = context + "/sync";
+    const since = req.query.since === undefined ? null : decodeCursor(req.query.since, viewer, syncScope);
+    if (req.query.since !== undefined && (!since || req.query.before !== undefined)) {
+        return res.status(400).json({ message: "Invalid group sync cursor." });
+    }
     if (req.query.before !== undefined) {
         const boundary = decodeCursor(req.query.before, viewer, context);
         if (!boundary) return res.status(400).json({ message: "Invalid group history page." });
         filter.$or = [{ createdAt: { $lt: boundary.createdAt } }, { createdAt: boundary.createdAt, _id: { $lt: boundary.id } }];
     }
-    const rows = await Text.find(filter).select("sender createdAt text mediaKind voiceMs reactions clientMessageId").sort({ createdAt: -1, _id: -1 }).limit(pageSize + 1).lean();
+    const rows = await Text.find(filter).select("sender createdAt text replyTo stickerId mediaKind voiceMs reactions clientMessageId").sort({ createdAt: -1, _id: -1 }).limit(pageSize + 1).lean();
     const page = rows.slice(0, pageSize);
+    const parents = await extra.visibleParents(page, parentFilter);
     const users = await User.find({ _id: { $in: page.map(r => r.sender) } }).select("username").lean();
     const names = new Map(users.map(u => [String(u._id), u.username]));
     const next = rows.length > pageSize ? encodeCursor(page.at(-1), viewer, context) : null;
@@ -88,13 +98,26 @@ router.get("/", async (req, res) => {
         ? (await recipients(access.group, viewer)).map(p => String(p.seat)) : []);
     const messages = page.reverse().filter(r => names.has(String(r.sender)) && +r.createdAt + day > Date.now())
         .map(r => ({ id: r._id, text: r.text,
+            ...(r.stickerId && { stickerId: r.stickerId }),
+            ...(r.replyTo && { replyTo: parents.has(String(r.replyTo)) ? r.replyTo : null }),
             ...(r.mediaKind === "photo" && { photo: true }), ...(r.voiceMs && { voiceMs: r.voiceMs }),
             ...(String(r.sender) === viewer && { clientMessageId: r.clientMessageId }),
             reactions: (r.reactions || []).filter(item => visibleSeats.has(String(item.seat)))
                 .map(item => ({ emoji: item.emoji, mine: String(item.seat) === String(access.seat) })),
             mine: String(r.sender) === viewer, author: names.get(String(r.sender)),
             createdAt: r.createdAt, expiresAt: new Date(+r.createdAt + day) }));
-    res.json({ messages, next, membership: access.seat, serverTime: Date.now() });
+    const last = messages.at(-1);
+    const sync = last ? encodeCursor({ createdAt: last.createdAt, _id: last.id }, viewer, syncScope) : null;
+    const anchor = since ? messages.findIndex(m => String(m.id) === since.id &&
+        +m.createdAt === +since.createdAt) : -1;
+    const meta = { next, membership: access.seat, sync, serverTime: Date.now() };
+    // Rebuild the authorized window on every read. Retained rows need only
+    // mutable fields. Absent IDs are deleted, blocked, expired or paged out.
+    if (anchor >= 0) {
+        const retained = messages.slice(0, anchor + 1).map(({ id, author, reactions, replyTo }) => ({ id, author, reactions, replyTo }));
+        return res.json({ ...meta, delta: true, retained, messages: messages.slice(anchor + 1) });
+    }
+    res.json({ ...meta, delta: false, messages });
 });
 
 // Acknowledge exactly the visible message, never a client clock or the newest row at write time.
@@ -124,15 +147,17 @@ async function send(req, res) {
     const seat = kind ? req.params.seat : req.body?.membership;
     if (!access || seat !== String(access.seat)) return unavailable(res);
     if (kind && !["photo", "voice"].includes(kind)) return unavailable(res);
-    const draft = typeof req.body?.text === "string" ? req.body.text.trim() : "";
+    const fields = extra.extras(kind ? { replyTo: req.query.replyTo } : req.body || {});
+    if (!fields) return res.status(400).json({ message: "Unknown sticker or reply." });
+    const draft = fields.stickerId ? "Sticker" : typeof req.body?.text === "string" ? req.body.text.trim() : "";
     if (!kind && (!draft || draft.length > 4000)) return res.status(400).json({ message: "Use 1–4,000 characters." });
     if (!validKey(key)) return res.status(400).json({ message: "Send ID expired or invalid. Check history before editing and sending again." });
     const upload = kind && await media.prepare(req, res, sender, access, key, kind);
     const text = upload ? upload.label : draft;
     const group = access.group;
-    const prior = () => Text.findOne({ sender, clientMessageId: key }).select("group senderSeat text mediaKind deleted +mediaDigest").lean();
+    const prior = () => Text.findOne({ sender, clientMessageId: key }).select("group senderSeat text replyTo stickerId mediaKind deleted +mediaDigest").lean();
     function replay(row) {
-        if (row.deleted || row.mediaKind !== kind || row.mediaDigest !== upload?.fields.mediaDigest ||
+        if (!extra.sameExtras(row, fields) || row.deleted || row.mediaKind !== kind || row.mediaDigest !== upload?.fields.mediaDigest ||
             String(row.group) !== String(group._id) || String(row.senderSeat) !== String(access.seat) || row.text !== text) {
             return res.status(409).json({ message: "Send ID already used for another message." });
         }
@@ -141,6 +166,9 @@ async function send(req, res) {
     const existing = await prior();
     if (existing) return replay(existing);
     if (upload?.previous) return unavailable(res);
+    if (!await extra.groupTarget(group._id, sender, seat, fields.replyTo)) {
+        return res.status(400).json({ message: "Original message unavailable." });
+    }
     const live = kind ? await membership(group._id, sender) : access;
     if (!live || String(live.seat) !== seat) return unavailable(res);
     const audience = await recipients(live.group, sender);
@@ -153,7 +181,7 @@ async function send(req, res) {
     let row;
     try {
         row = await Text.create({ group: group._id, owner: group.owner, sender, senderSeat: access.seat,
-            audience: audience.map(s => s.seat), createdAt: now, text, clientMessageId: key, ...upload?.fields });
+            audience: audience.map(s => s.seat), createdAt: now, text, clientMessageId: key, ...fields, ...upload?.fields });
     } catch (err) {
         if (err.code !== 11000) throw err;
         const raced = await prior();

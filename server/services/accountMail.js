@@ -1,3 +1,4 @@
+
 // Messages on this error type are built exclusively from local labels and safe transport metadata.
 class MailDeliveryError extends Error { }
 

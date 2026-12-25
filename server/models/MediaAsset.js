@@ -5,7 +5,7 @@ const id = mongoose.Schema.Types.ObjectId;
 // here. MongoDB may have already expired the parent when a deletion is retried.
 const schema = new mongoose.Schema({
     owner: { type: id, required: true }, peer: id, connection: id, group: id, membership: id,
-    kind: { type: String, enum: ["post", "story", "photo", "voice"], required: true },
+    kind: { type: String, enum: ["post", "story", "photo", "voice", "icon"], required: true },
     refId: { type: id, required: true },
     publicId: { type: String, required: true, unique: true },
     key: { type: String, required: true }, hour: Number, slot: Number,

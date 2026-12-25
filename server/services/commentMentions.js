@@ -12,6 +12,10 @@ async function mentionRecipients(text, sender, post) {
     const owner = post.author;
     const accounts = await User.distinct("_id", { username: { $in: names }, _id: { $ne: sender } });
     if (!accounts.length) return [];
+    return eligible(accounts, sender, post, owner);
+}
+
+async function eligible(accounts, sender, post, owner) {
     const actors = [...new Set([String(sender), String(owner)])];
     const pairKeys = accounts.flatMap(id => actors.map(actor => Connection.makePairKey(id, actor)));
     const [blocks, mutes] = await Promise.all([
@@ -23,4 +27,14 @@ async function mentionRecipients(text, sender, post) {
         actors.every(actor => !blocked.has(Connection.makePairKey(actor, id))));
 }
 
-module.exports = { mentionRecipients };
+async function suggestions(q, sender, post) {
+    // Case-sensitive indexed prefix, bounded before checking blocks and mutes.
+    const filter = { username: { $regex: "^" + q }, _id: { $ne: sender } };
+    if (post.audience !== PUBLIC) filter._id.$in = [post.author];
+    const users = await User.find(filter).select("username").sort({ username: 1 }).limit(32).lean();
+    const ids = await eligible(users.map(u => u._id), sender, post, post.author);
+    const allowed = new Set(ids.map(String));
+    return users.filter(u => allowed.has(String(u._id)) && /^[A-Za-z0-9_]{3,20}$/.test(u.username))
+        .slice(0, 6).map(u => u.username);
+}
+module.exports = { mentionRecipients, suggestions };

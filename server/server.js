@@ -352,7 +352,11 @@ io.on("connection", (socket) => {
             else rejectSocketAction(socket, message);
         };
         const sender = socket.userId;
-        const { receiverId, message, clientMessageId } = data || {};
+        const { receiverId, clientMessageId } = data || {};
+        const { extras, directTarget } = require("./services/messageExtras");
+        const extra = extras(data || {});
+        if (!extra) return fail("invalid", "Unknown sticker or reply.");
+        const message = extra.stickerId ? "Sticker" : data?.message;
         if (!sender || typeof receiverId !== "string" || !/^[a-f\d]{24}$/i.test(receiverId) ||
             typeof message !== "string" || !message.trim()) return fail("invalid", "Invalid message.");
         if (acknowledge && data.ownerId !== String(sender)) return fail("forbidden", "Sign-in changed.");
@@ -362,9 +366,10 @@ io.on("connection", (socket) => {
         const receiver = receiverId.toLowerCase();
         try {
             if (!await hasAcceptedConnection(sender, receiver)) return fail("forbidden", "Connection unavailable.");
+            if (!await directTarget(sender, receiver, extra.replyTo)) return fail("invalid", "Original message unavailable.");
             const targetSockets = onlineUsers.get(receiver) || [];
             const isRead = [...targetSockets].some(id => String(io.sockets.sockets.get(id)?.activeChat) === String(sender));
-            const saved = await saveChatMessage({ sender, receiver, message: message.trim(), isRead,
+            const saved = await saveChatMessage({ sender, receiver, ...extra, message: message.trim(), isRead,
                 ...(acknowledge && { clientMessageId }) });
             if (saved.conflict) return fail("conflict", "This send ID already belongs to a different message.");
             const payload = chatPayload(saved.record);
