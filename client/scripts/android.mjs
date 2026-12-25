@@ -2,7 +2,7 @@ import { readFileSync } from "node:fs";
 import { spawnSync } from "node:child_process";
 import { build } from "vite";
 import { resolve } from "node:path";
-import { verifyRelease } from "./verifyRelease.mjs";
+import { clearGeneratedReports, verifyRelease } from "./verifyRelease.mjs";
 
 const task = process.argv[2] ?? "sync";
 if (!["sync", "debug", "release"].includes(task)) throw new Error("Choose sync, debug or release.");
@@ -21,6 +21,7 @@ function run(command, args, options = {}) {
     if (result.status !== 0) process.exit(result.status ?? 1);
 }
 
+if (task === "release") clearGeneratedReports();
 await build({ mode: "android" });
 run(process.execPath, [resolve("node_modules/@capacitor/cli/bin/capacitor"), "sync", "android"]);
 if (task !== "sync") {

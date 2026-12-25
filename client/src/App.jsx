@@ -1,3 +1,4 @@
+import { useScrollFeedback } from "./hooks/useScrollFeedback";
 import { lazy, Suspense } from "react";
 import { BrowserRouter, Routes, Route, Navigate } from "react-router-dom";
 import Login from "./pages/Login";
@@ -19,6 +20,7 @@ const Stories = lazy(() => import("./pages/Stories"));
 const LinkedPost = lazy(() => import("./pages/LinkedPost"));
 
 function App() {
+    useScrollFeedback();
   return (
     <BrowserRouter>
       <Routes>

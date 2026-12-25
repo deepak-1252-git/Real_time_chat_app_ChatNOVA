@@ -1,0 +1,162 @@
+/* The only image sources are bundled, repeating tiles. The tint never covers messages. */
+[data-wallpaper="light"] { --tile: url("/wallpapers/light.svg"); --paper: #f1f6ee; }
+[data-wallpaper="purple"] { --tile: url("/wallpapers/purple.svg"); --paper: #f4edff; }
+[data-wallpaper="spooky"] { --tile: url("/wallpapers/spooky.svg"); --paper: #fff1df; }
+[data-wallpaper="constellation"] { --tile: url("/wallpapers/constellation.svg"); --paper: #eaf2ff; }
+[data-wallpaper="scribble"] { --tile: url("/wallpapers/scribble.svg"); --paper: #fff6ec; }
+[data-wallpaper="plain"] { --tile: none; --paper: var(--bg-canvas); }
+[data-wallpaper] { --dim: transparent; }
+body[data-chatnova-theme="dark"] [data-wallpaper]:not([data-wallpaper="plain"]) {
+    --dim: #0208145c;
+    --tile-blend: screen;
+}
+body[data-chatnova-theme="dark"] [data-wallpaper="light"] { --paper: #182e27; }
+body[data-chatnova-theme="dark"] [data-wallpaper="purple"] { --paper: #30213d; }
+body[data-chatnova-theme="dark"] [data-wallpaper="spooky"] { --paper: #392426; }
+body[data-chatnova-theme="dark"] [data-wallpaper="constellation"] { --paper: #162746; }
+body[data-chatnova-theme="dark"] [data-wallpaper="scribble"] { --paper: #312931; }
+
+.chat-page main[data-wallpaper] :is(.message-list,.group-messages,.group-empty),
+.wall-preview, .wall-sample {
+    background-color: var(--paper);
+    background-image: linear-gradient(var(--dim), var(--dim)), var(--tile);
+    background-repeat: repeat;
+    background-blend-mode: normal, var(--tile-blend, normal);
+    background-size: auto, 282px 282px;
+}
+.chat-page main[data-wallpaper] .group-empty {
+    margin: 0;
+    padding: 22px;
+    flex: 1;
+    display: grid;
+    align-content: safe center;
+}
+.chat-page .group-bar .wall-icon { padding: 0; flex: none; color: var(--brand); }
+.chat-page .group-bar .open-group-details { min-width: 0; }
+.contact-drawer .wall-entry, .settings-card .wall-entry {
+    display: flex;
+    gap: 12px;
+    align-items: center;
+    text-align: left;
+    width: 100%;
+    padding: 6px 0;
+    border: 0;
+    border-radius: 12px;
+    background: none;
+    color: var(--text-primary);
+    font: inherit;
+}
+.wall-entry small { display: block; margin-top: 4px; font-size: 13px; color: var(--text-secondary); }
+.wall-entry svg { margin-left: auto; flex: none; color: var(--brand); }
+.wall-entry:hover strong { color: var(--brand); }
+.wall-sample {
+    display: block;
+    flex: none;
+    width: 46px;
+    height: 46px;
+    border-radius: 12px;
+    border: 1px solid var(--border-subtle);
+    background-size: auto, 156px 156px;
+}
+.wall-dialog[open] {
+    box-sizing: border-box;
+    width: min(438px, 100vw - 24px - var(--safe-left) - var(--safe-right));
+    max-height: none;
+    padding: 0;
+    overflow: hidden;
+    border: 1px solid var(--border-subtle);
+    border-radius: 24px;
+    background: var(--bg-panel);
+    color: var(--text-primary);
+    box-shadow: var(--shadow-modal);
+    font: 14px/1.45 Inter, sans-serif;
+}
+.wall-dialog::backdrop { background: #041b15a6; }
+.wall-sheet {
+    display: flex;
+    flex-direction: column;
+    max-height: calc(100dvh - 28px - 2 * max(var(--safe-top), var(--safe-bottom)));
+}
+.wall-sheet header, .wall-sheet footer {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 8px;
+    padding: 12px 18px;
+}
+.wall-sheet h2 { margin: 0; font-size: 18px; letter-spacing: -.4px; }
+.wall-sheet button {
+    display: grid;
+    place-items: center;
+    border: none;
+    border-radius: 999px;
+    min-height: 44px;
+    min-width: 44px;
+    color: inherit;
+    background: var(--bg-subtle);
+    font: inherit;
+    font-weight: 600;
+}
+.wall-sheet button:hover { background: var(--bg-hover); }
+.wall-options { overflow: auto; overscroll-behavior: contain; padding: 0 18px 6px; }
+.wall-options p { color: var(--text-secondary); margin: 0 0 12px; font-size: 13px; }
+.wall-preview {
+    padding: 18px 14px;
+    display: grid;
+    gap: 12px;
+    border-radius: 16px;
+    background-size: auto, 218px 218px;
+}
+.wall-preview > span {
+    padding: 8px 12px;
+    background: var(--bubble-in);
+    box-shadow: 0 1px 4px #05131f14;
+    border-radius: 12px 12px 12px 3px;
+    justify-self: start;
+}
+.wall-preview > span + span {
+    border-radius: 12px 12px 3px 12px;
+    justify-self: end;
+    background: var(--bubble-out);
+    color: #fff;
+}
+.wall-grid { display: grid; grid-template-columns: repeat(3,minmax(0,1fr)); gap: 10px; margin: 16px 0 6px; }
+.wall-grid label {
+    position: relative;
+    gap: 6px;
+    font-size: 12px;
+    font-weight: 600;
+    cursor: pointer;
+    display: flex;
+    align-items: center;
+    border-radius: 12px;
+}
+.wall-grid input { position: absolute; inset: 0; width: 100%; height: 100%; margin: 0; opacity: 0; cursor: pointer; }
+.wall-grid label:focus-within { outline: 2px solid var(--brand); outline-offset: 3px; }
+.wall-inherit { grid-column: 1 / -1; padding: 8px; background: var(--bg-subtle); }
+.wall-inherit .wall-sample { width: 30px; height: 30px; border-radius: 8px; }
+.wall-option { flex-direction: column; text-align: center; }
+.wall-option .wall-sample { width: 100%; height: clamp(54px, 10vh, 84px); }
+.wall-grid input:checked + .wall-sample { border: 2px solid var(--brand); }
+.wall-check {
+    position: absolute;
+    top: 6px;
+    right: 6px;
+    border-radius: 50%;
+    background: var(--brand-solid);
+    color: #fff;
+    width: 21px;
+    height: 21px;
+    display: grid;
+    place-items: center;
+    pointer-events: none;
+}
+.wall-inherit .wall-check { position: static; margin-left: auto; }
+.wall-sheet footer { border-top: 1px solid var(--border-subtle); }
+.wall-sheet footer button { padding: 0 14px; }
+.wall-sheet footer button:last-child { flex: 1; background: var(--brand-solid); color: #fff; }
+.wall-sheet footer button:last-child:hover { background: var(--brand-pressed); }
+@media (max-width: 380px) {
+    .wall-grid { grid-template-columns: repeat(2,minmax(0,1fr)); }
+    .wall-options, .wall-sheet header, .wall-sheet footer { padding-inline: 12px; }
+}

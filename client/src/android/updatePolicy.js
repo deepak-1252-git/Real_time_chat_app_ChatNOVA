@@ -44,23 +44,31 @@ export function rememberInstall(code, store) {
 }
 
 // Keep a known minimum version across restarts and temporary network errors.
-export function releaseReader(store, request) {
-    let pending;
+export function releaseReader(store, request, timeoutMs = 8000) {
+    let pending, latest;
     async function readRelease(now) {
-        const saved = read(store, cacheKey);
+        const saved = latest ?? read(store, cacheKey);
         const prior = validRelease(saved?.release) ? saved.release : null;
-        if (saved && now >= saved.checked && now - saved.checked < 6 * hour) return prior;
-        // Avoid repeated calls on every resume, including during an outage.
-        write(store, cacheKey, { checked: now, release: prior });
+        // Older clients wrote "checked" before fetching. Only a confirmed
+        // announcement or an explicit HTTP 204 earns the full six-hour TTL.
+        const ttl = saved?.confirmed && (prior || saved.release === null) ? 6 * hour : 5 * 60000;
+        if (Number.isFinite(saved?.checked) && now >= saved.checked && now - saved.checked < ttl) return prior;
+
+        const controller = new AbortController();
+        const timeout = setTimeout(() => controller.abort(), timeoutMs);
+        latest = { checked: now, release: prior, confirmed: false };
         try {
-            const response = await request();
+            const response = await request(controller.signal);
             if (!response.ok) return prior;
             const release = response.status === 204 ? null : await response.json();
             if (response.status !== 204 && !validRelease(release)) return prior;
-            write(store, cacheKey, { checked: now, release });
+            latest = { checked: now, release, confirmed: true };
             return release;
         } catch {
             return prior;
+        } finally {
+            clearTimeout(timeout);
+            write(store, cacheKey, latest);
         }
     }
     return (now = Date.now()) => {

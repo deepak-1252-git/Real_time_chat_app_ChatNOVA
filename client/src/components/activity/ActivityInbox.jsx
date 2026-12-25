@@ -79,7 +79,7 @@ function NotificationCopy({ item }) {
     }
 }
 
-export default function ActivityInbox({ onBack, onProfile, onGroup, onOpen }) {
+export default function ActivityInbox({ preview = false, onBack, onProfile, onGroup, onOpen }) {
     const navigate = useNavigate();
     const back = useRef(null);
     const seen = useRef(new Map());
@@ -103,7 +103,9 @@ export default function ActivityInbox({ onBack, onProfile, onGroup, onOpen }) {
     const count = pages?.[0]?.unreadCount || 0;
     const items = pages?.flatMap(page => page.items) || [];
     useEffect(() => {
-        back.current?.focus({ preventScroll: true });
+        if (!preview) back.current?.focus({ preventScroll: true });
+    }, [preview]);
+    useEffect(() => {
         const epoch = generation();
         const presented = seen.current;
         return () => {
@@ -111,10 +113,11 @@ export default function ActivityInbox({ onBack, onProfile, onGroup, onOpen }) {
         };
     }, []);
     useEffect(() => {
+        if (preview) return;
         for (const page of pages || []) for (const { _id, read, createdAt } of page.items) {
             if (!read) seen.current.set(_id, { _id, createdAt });
         }
-    }, [pages]);
+    }, [pages, preview]);
 
     function onOpenItem(item) {
         if (["connection_request", "connection_accept", "missed_call"].includes(item.type) && item.actor) onProfile(item.actor);

@@ -3,7 +3,8 @@ import release from "../android/release.json" with { type: "json" };
 
 export function releaseMetadata(bytes, code, name) {
     const { versionCode, versionName, minVersionCode, notes } = release;
-    if (versionCode !== Number(code) || versionName !== name ||
+    if (!Number.isInteger(versionCode) || versionCode < 1 || versionCode > 2100000000 ||
+        typeof versionName !== "string" || versionCode !== Number(code) || versionName !== name ||
         !Number.isInteger(minVersionCode) || minVersionCode < 1 || minVersionCode > versionCode ||
         !/^\d{1,6}\.\d{1,6}(?:\.\d{1,6})?$/.test(versionName) ||
         !Array.isArray(notes) || notes.length > 8 ||

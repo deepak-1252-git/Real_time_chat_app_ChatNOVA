@@ -1,3 +1,4 @@
+import { useWallpaper } from "../../hooks/useWallpaper";
 
 import { useRef, useState } from "react";
 import ContactDrawer from "./ContactDrawer";
@@ -31,6 +32,7 @@ function ChatWindow({
     onReact
 }) {
 
+    const wallpaper = useWallpaper(currentUserId, "dm", selectedUser);
     const [drawer, setDrawer] = useState(false);
     const actions = useMessageActions({ rows: messages, viewer: currentUserId, peer: selectedUser, onReact, pagination });
     const visible = withUploads(actions.rows, [
@@ -51,7 +53,7 @@ function ChatWindow({
     }
 
     return (<>
-        <main className="chat-window">
+        <main className="chat-window" data-wallpaper={wallpaper.design}>
 
             {actions.header || <ChatHeader
                 headerUsername={headerUsername}
@@ -86,7 +88,7 @@ function ChatWindow({
             />
 
         </main>
-        {drawer && <ContactDrawer peer={selectedUser} name={headerUsername} picture={profilePicture} bio={bio}
+        {drawer && <ContactDrawer wallpaper={wallpaper} peer={selectedUser} name={headerUsername} picture={profilePicture} bio={bio}
             online={isOnline} onClose={closeDrawer} onRemove={onRemove}
             onProfile={() => { setDrawer(false); onProfile(); }} onCall={() => { setDrawer(false); onAudioCall(); }}/>}
     </>);

@@ -1,3 +1,4 @@
+import WallpaperPicker from "./WallpaperPicker";
 import { useDialogBack } from "../../hooks/useMobileBack";
 import { useQuery } from "@tanstack/react-query";
 import { authFetch } from "../../auth/webSession";
@@ -9,6 +10,7 @@ import MuteAlerts from "../profilemenu/MuteAlerts";
 import { ChatAttachment } from "./ChatPhoto";
 
 export default function ContactDrawer({
+    wallpaper,
     peer,
     name,
     picture,
@@ -107,6 +109,7 @@ export default function ContactDrawer({
             </section>
             <section>
                 <h3>Conversation settings</h3>
+                <WallpaperPicker preference={wallpaper}/>
                 <MuteAlerts peer={peer}/>
                 <ProfileSafety user={{ userId: peer, username: name }} onClose={onClose}/>
                 <button className="disconnect-action" onClick={onRemove}>

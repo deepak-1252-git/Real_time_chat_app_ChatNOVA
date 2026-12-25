@@ -1,18 +1,24 @@
 import { cache, attachPhoneCache } from "../cache/client";
+import { clearPreviews, purgePending, requirePurge } from "./previewCleanup";
 import { nativeSession } from "./bridge";
 import { day, eligible, historyKey, prune, snapshot } from "./snapshots";
 
 // Android WebView's private origin, excluded from Android backups. Reads are
 // gated by the owner returned from the native vault, never by localStorage.
+const dbName = "chatnova-preview-v1";
 function openDatabase() {
     return new Promise((resolve, reject) => {
-        const request = indexedDB.open("chatnova-preview-v1", 1);
+        let blocked = false;
+        const request = indexedDB.open(dbName, 1);
         request.onupgradeneeded = () => {
             request.result.createObjectStore("views");
             request.result.createObjectStore("photos").createIndex("age", "saved");
         };
-        request.onsuccess = () => resolve(request.result);
-        request.onerror = request.onblocked = () => reject(new Error("Preview storage unavailable"));
+        request.onsuccess = () => blocked ? request.result.close() : resolve(request.result);
+        request.onerror = request.onblocked = () => {
+            blocked = true;
+            reject(new Error("Preview storage unavailable"));
+        };
     });
 }
 
@@ -24,24 +30,65 @@ function read(request) {
 }
 
 export async function restorePhone() {
-    const [db, session] = await Promise.all([openDatabase(), nativeSession.cacheOwner()]);
-    let owner = session.id || null;
+    let db;
+    try {
+        const result = await Promise.all([openDatabase(), nativeSession.cacheOwner().catch(() => null)]);
+        db = result[0];
+        await connect(db, result[1]?.id || null);
+    } catch {
+        db?.close();
+        // If the storage layer never attaches, a subsequent logout cannot
+        // clear it directly. Require a clean start on the next successful open.
+        requirePurge();
+    }
+}
+
+async function connect(db, initialOwner) {
+    let owner = initialOwner;
+    let disabled = false;
+    let unsubscribe;
     let revision = 0;
     const timers = new Map();
     const histories = new Map();
     const store = (table, mode = "readonly") => db.transaction(table, mode).objectStore(table);
     const views = () => store("views", "readwrite");
     const photos = () => store("photos", "readwrite");
-    function clear(signOut = false) {
+    function reset() {
         revision++;
-        if (signOut) owner = null;
         for (const timer of timers.values()) clearTimeout(timer);
         timers.clear();
         histories.clear();
-        const tx = db.transaction(["views", "photos"], "readwrite");
-        tx.objectStore("views").clear();
-        tx.objectStore("photos").clear();
     }
+    function disable() {
+        if (disabled) return;
+        disabled = true;
+        reset();
+        owner = null;
+        unsubscribe?.();
+        attachPhoneCache(undefined);
+        requirePurge();
+        db.close();
+    }
+    function failedClear() {
+        disable();
+        // Best effort if the connection is already closed. Even if deletion
+        // is blocked, the durable marker prevents a stale restore.
+        try { indexedDB.deleteDatabase(dbName); } catch { /* Retry on the next launch. */ }
+    }
+    function clear(signOut = false) {
+        reset();
+        if (signOut) owner = null;
+        clearPreviews(db, failedClear);
+    }
+    function guard(fn) {
+        return (...args) => {
+            if (disabled) return;
+            try { return fn(...args); }
+            catch { disable(); }
+        };
+    }
+    db.onversionchange = disable;
+    db.onclose = disable;
 
     function forget(name) {
         clearTimeout(timers.get(name));
@@ -71,27 +118,41 @@ export async function restorePhone() {
             }
         }
         views().put(row, name);
-        timers.set(name, setTimeout(() => persist(row), deadline - now + 1));
+        timers.set(name, setTimeout(guard(() => persist(row)), deadline - now + 1));
         return true;
     }
 
     // Each write owns one view. GC of an unmounted screen must not wipe
     // the saved first page or extend the lifetime of an unrelated preview.
-    const rows = await read(store("views").getAll());
-    if (!owner || !rows.some(row => row.key[0] === "me" && row.data.id === owner && row.saved > Date.now() - day)
-        || rows.some(row => row.owner !== owner)) {
+    const rows = !owner || purgePending() ? [] : await read(store("views").getAll());
+    if (disabled) return;
+    const now = Date.now();
+    const ready = [];
+    if (!owner || rows.some(row => !row || row.owner !== owner || !Array.isArray(row.key) ||
+        !eligible(row.key) || !Number.isFinite(row.saved) || row.saved > now + 60000) ||
+        !rows.some(row => row.key[0] === "me" && row.data?.id === owner && row.saved > now - day)) {
         clear();
     } else {
-        for (const row of rows) {
-            if (!eligible(row.key) || row.saved <= Date.now() - day) {
-                views().delete(row.key.join("/"));
-                continue;
+        // Validate everything before exposing even one preview. Reapply the
+        // same allowlist and time limits to rows saved by older app versions.
+        try {
+            for (const row of rows) {
+                if (row.saved <= now - day) continue;
+                const data = snapshot(row.key, row.data, now);
+                if (data) ready.push({ ...row, data });
             }
-            if (!persist(row)) continue;
-            cache.setQueryData(row.key, structuredClone(row.data), { updatedAt: 1 });
-            cache.invalidateQueries({ queryKey: row.key, exact: true, refetchType: "none" });
+        } catch {
+            ready.length = 0;
+            clear();
+            if (disabled) return;
+        }
+        const kept = new Set(ready.map(row => row.key.join("/")));
+        for (const row of rows) {
+            const name = row.key.join("/");
+            if (!kept.has(name)) views().delete(name);
         }
     }
+    if (disabled) return;
 
     // A post ID identifies immutable media even when the provider signs a
     // fresh URL. Store only a small preview. Full bytes still require auth.
@@ -138,8 +199,14 @@ export async function restorePhone() {
         }
     }
 
-    attachPhoneCache({ clear, photo, forgetHistory, forgetPost, get owner() { return owner; } });
-    cache.getQueryCache().subscribe(({ query, type, action }) => {
+    const restored = ready.filter(persist);
+    for (const row of restored) {
+        cache.setQueryData(row.key, structuredClone(row.data), { updatedAt: 1 });
+        cache.invalidateQueries({ queryKey: row.key, exact: true, refetchType: "none" });
+    }
+    attachPhoneCache({ clear, photo, forgetHistory: guard(forgetHistory),
+        forgetPost: guard(forgetPost), get owner() { return owner; } });
+    unsubscribe = cache.getQueryCache().subscribe(guard(({ query, type, action }) => {
         const key = query.queryKey;
         if (type !== "updated") return;
         if (action?.type === "error" && historyKey(key) && [401, 403, 404, 410].includes(action.error?.status)) {
@@ -151,12 +218,12 @@ export async function restorePhone() {
         if (!eligible(key)) return;
         if (key[0] === "me" && data?.id !== owner) {
             clear();
+            if (disabled) return;
             owner = data?.id;
         }
         if (!owner || cache.getQueryData(["me"])?.id !== owner) return;
         const copy = snapshot(key, data);
         if (copy) persist({ owner, saved: Date.now(), key, data: copy });
         else forget(key.join("/"));
-    });
-    db.onversionchange = () => db.close();
+    }));
 }

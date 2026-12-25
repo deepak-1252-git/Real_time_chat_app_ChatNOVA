@@ -1,3 +1,5 @@
+import { useWallpaper } from "../../hooks/useWallpaper";
+import WallpaperPicker from "../chat/WallpaperPicker";
 import { savedTheme, applyTheme } from "../../theme";
 import { android } from "../../android/bridge";
 import AndroidAlerts from "../../android/AndroidAlerts";
@@ -33,7 +35,7 @@ const SECTIONS = [
     { id: "account", label: "Account", hint: "Email, password and account deletion", Icon: User },
     { id: "privacy", label: "Privacy", hint: "Online status, last seen, blocked", Icon: Lock },
     { id: "notifications", label: "Notifications", hint: "Sounds, quiet hours, mutes", Icon: Bell },
-    { id: "appearance", label: "Appearance", hint: "Light, Dark or System", Icon: Palette },
+    { id: "appearance", label: "Appearance", hint: "Theme and chat wallpaper", Icon: Palette },
     { id: "devices", label: "Devices", hint: "Signed-in sessions", Icon: Laptop },
     { id: "support", label: "Support", hint: "My reports & safety", Icon: LifeBuoy }
 ];
@@ -119,7 +121,8 @@ function Support({ canReview, initial }) {
     </div>;
 }
 
-export default function SettingsView({ onBack, onOpen, canReview, initial }) {
+export default function SettingsView({ owner, onBack, onOpen, canReview, initial }) {
+    const wallpaper = useWallpaper(owner);
     const [section, setSection] = useState(initial ? "support" : "");
     const [settings, setSettings] = useState(DEFAULT_SETTINGS);
     const [loading, setLoading] = useState(true);
@@ -364,6 +367,9 @@ export default function SettingsView({ onBack, onOpen, canReview, initial }) {
                                                 </button>
                                             ))}
                                         </div>
+                                    </div>
+                                    <div className="settings-card">
+                                        <WallpaperPicker preference={wallpaper}/>
                                     </div>
                                 </div>}
 

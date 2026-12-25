@@ -1,3 +1,4 @@
+import { slots } from "../../hooks/inboxGestures";
 import { usePhone } from "../../hooks/useMobileBack";
 import {
     Bell,
@@ -27,22 +28,20 @@ const main = [
 export default function ProfileMenu({ user, onOpen, active, unread, activityUnread = 0, connected }) {
     const phone = usePhone();
     function action([name, label, Icon]) {
-        const hasDot = name === "activity" && activityUnread > 0;
+        const count = name === "activity" ? activityUnread : name === "inbox" ? unread : 0;
         return (
             <button
                 type="button"
                 key={name}
                 className={"nav-action nav-" + name}
-                aria-label={hasDot ? `${label} (${activityUnread} unread)` : label}
+                aria-label={count > 0 ? label + " (" + count + " unread)" : label}
                 aria-haspopup={name === "camera" ? "dialog" : undefined}
                 aria-current={active === name ? "page" : undefined}
                 title={label}
                 onClick={(e) => onOpen(name, e.currentTarget)}
             >
                 <Icon size={21} />
-                {phone && <span className="nav-label">{label}</span>}
-                {name === "inbox" && unread > 0 && <span className="nav-count">{Math.min(99, unread)}</span>}
-                {hasDot && <span className="nav-count" aria-hidden="true">{activityUnread > 99 ? "99+" : activityUnread}</span>}
+                {count > 0 && <span className="nav-count" aria-hidden="true">{count > 99 ? "99+" : count}</span>}
             </button>
         );
     }
@@ -57,7 +56,8 @@ export default function ProfileMenu({ user, onOpen, active, unread, activityUnre
                 <Avatar src={user.profilePicture} name={user.username} size={40} isOnline={connected} />
                 <span>{user.username}</span>
             </button>
-            <div className="nav-main">
+            <div className="nav-main" style={phone ? { "--nav-slot": slots[active] ?? 0 } : undefined}>
+                {phone && <span className="nav-cursor" aria-hidden="true" />}
                 {(phone ? tabs : main).map(action)}
             </div>
             <div className="nav-tools">

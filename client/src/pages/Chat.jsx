@@ -739,7 +739,35 @@ function Chat() {
     const detail = Boolean(canOpen || groupId || hasSubView);
     const showTabs = !detail || isOwnProfile || isActivityView;
     const currentTab = isOwnProfile ? "profile" : isActivityView ? "activity" : view;
-    const frame = useTabSwipe(showTabs && !panel && !setup && callStatus === "idle" ? currentTab : null, open);
+    const mobileTab = phone && showTabs ? currentTab : null;
+    const { frame, pages } = useTabSwipe(mobileTab, open, !panel && !setup && callStatus === "idle");
+    const ownSurface = Boolean(mobileTab) || isOwnProfile;
+    const surfaces = {
+        inbox: <Sidebar groups={{ inbox: groupInbox, current: groupId, select: selectGroup, manage: manageGroup }}
+                onOpen={open} activeTab={activeTab}
+                setActiveTab={tab => { setActiveTab(tab); setActionError(""); }}
+                users={enrichedConnections} incoming={enrichedIncoming} outgoing={enrichedOutgoing}
+                selectedUser={selectedUser} onSelectUser={selectUser} onProfile={openProfile} profileId={profileId}
+                directory={directory} searchText={discoverQuery} setSearchText={setDiscoverQuery}
+                lastMessages={lastMessages} unreadCounts={unreadCounts} typingUsers={typingUsers}
+                onAction={handleConnectionAction} loading={connectionsLoading}
+                error={actionError || connectionsError || (activeTab !== "requests" ? summaryError : "")}
+                pendingSends={outbox.items} drafts={drafts} onRetry={refreshList} onMarkAll={markAllRead}
+                pendingCount={pendingCount}
+            />,
+        feed: <Suspense fallback={<p role="status">Loading feed…</p>}>
+                <CommunityFeed viewer={user.id} onCamera={() => { setStoryMode(true); setPanel("camera"); }} onFind={findPeople} onProfile={openProfile}/>
+            </Suspense>,
+        profile: <Suspense fallback={<main className="person-view" role="status">Opening profile…</main>}>
+                <UserProfileView preview={Boolean(mobileTab && mobileTab !== "profile")} key={ownSurface ? "me" : profileId} id={ownSurface ? "me" : profileId}
+                    isOwner={ownSurface} connected={connected} onBack={backFromProfile}
+                    onAction={handleConnectionAction} onMessage={selectUser} onOpen={open}
+                    onBlocked={() => { setView("inbox"); revokeDiscover(); }}/>
+            </Suspense>,
+        activity: <Suspense fallback={<main className="activity-view" role="status">Opening activity…</main>}>
+                <ActivityInbox preview={!isActivityView} onBack={backFromProfile} onProfile={openProfile} onGroup={selectGroup} onOpen={open}/>
+            </Suspense>,
+    };
     return (
         <div ref={frame} className={`chat-page ${detail ? "mobile-chat-open" : "mobile-sidebar-open"}`}
             data-tabs={showTabs}>
@@ -766,34 +794,16 @@ function Chat() {
                     onClose={closePanel}/>}
             </Suspense>
             {panel === "logout" && <SignOutDialog onClose={closePanel}/>}
-            {view === "feed" ? <Suspense fallback={<p role="status">Loading feed…</p>}>
-                <CommunityFeed viewer={user.id} onCamera={() => { setStoryMode(true); setPanel("camera"); }} onFind={findPeople} onProfile={openProfile}/>
-            </Suspense> : <>
-            <Sidebar groups={{ inbox: groupInbox, current: groupId, select: selectGroup, manage: manageGroup }}
-                onOpen={open} activeTab={activeTab}
-                setActiveTab={tab => { setActiveTab(tab); setActionError(""); }}
-                users={enrichedConnections} incoming={enrichedIncoming} outgoing={enrichedOutgoing}
-                selectedUser={selectedUser} onSelectUser={selectUser} onProfile={openProfile} profileId={profileId}
-                directory={directory} searchText={discoverQuery} setSearchText={setDiscoverQuery}
-                lastMessages={lastMessages} unreadCounts={unreadCounts} typingUsers={typingUsers}
-                onAction={handleConnectionAction} loading={connectionsLoading}
-                error={actionError || connectionsError || (activeTab !== "requests" ? summaryError : "")}
-                pendingSends={outbox.items} drafts={drafts} onRetry={refreshList} onMarkAll={markAllRead}
-                pendingCount={pendingCount}
-            />
-
-            {showingProfile ? <Suspense fallback={<main className="person-view" role="status">Opening profile…</main>}>
-                <UserProfileView key={isOwnProfile ? "me" : profileId} id={isOwnProfile ? "me" : profileId}
-                    isOwner={isOwnProfile} connected={connected} onBack={backFromProfile}
-                    onAction={handleConnectionAction} onMessage={selectUser} onOpen={open}
-                    onBlocked={() => { setView("inbox"); revokeDiscover(); }}/>
-            </Suspense> : isActivityView ? <Suspense fallback={<main className="activity-view" role="status">Opening activity…</main>}>
-                <ActivityInbox onBack={backFromProfile} onProfile={openProfile} onGroup={selectGroup} onOpen={open}/>
-            </Suspense> : (isSettingsView || isReportsView || isReviewView) ? <Suspense fallback={<main className="settings-view" role="status">Opening settings…</main>}>
-                <SettingsView key={viewParams.get("view")} onBack={backFromProfile} onOpen={open}
+            {mobileTab ? <div className="tab-deck" data-moving={pages.length > 1}>
+                {pages.map(name => <div className="tab-surface" data-page={name} key={name}
+                    inert={name !== mobileTab}>{surfaces[name]}</div>)}
+            </div> : view === "feed" ? surfaces.feed : <>
+            {surfaces.inbox}
+            {showingProfile ? surfaces.profile : isActivityView ? surfaces.activity : (isSettingsView || isReportsView || isReviewView) ? <Suspense fallback={<main className="settings-view" role="status">Opening settings…</main>}>
+                <SettingsView owner={user.id} key={viewParams.get("view")} onBack={backFromProfile} onOpen={open}
                     initial={isReportsView ? "reports" : isReviewView ? "review" : ""} canReview={user.canReviewMessages}/>
             </Suspense> : groupId ? <Suspense fallback={<main className="group-thread" role="status">Opening group…</main>}>
-                <GroupPane outbox={outbox} uploads={uploads} key={groupId} id={groupId} onBack={backFromGroup} onManage={manageGroup} covered={Boolean(panel)}
+                <GroupPane owner={user.id} outbox={outbox} uploads={uploads} key={groupId} id={groupId} onBack={backFromGroup} onManage={manageGroup} covered={Boolean(panel)}
                     connected={connected} />
             </Suspense> : <ChatWindow key={selectedUser || "empty"} onProfile={() => openProfile(selectedUser)}
                 emptyActions={{ contact: enrichedConnections[0], onChat: selectUser, onFind: findPeople, onOpen: open }}
@@ -822,7 +832,6 @@ function Chat() {
                 onStopTyping={emitStopTyping}
                 onReact={emitMessageReaction}
             />}
-
             </>}
 
             {callNotice && <div className="call-result" role="status">{callNotice}

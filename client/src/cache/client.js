@@ -14,7 +14,9 @@ export const cache = new QueryClient({
 let epoch = 0;
 export const generation = () => epoch;
 export function clearSessionCache() {
-    phoneCache?.clear(true);
+    // Optional disk storage must never block auth cleanup or query cancellation.
+    try { phoneCache?.clear(true); }
+    catch { phoneCache = undefined; }
     epoch++;
     cache.clear();
 }

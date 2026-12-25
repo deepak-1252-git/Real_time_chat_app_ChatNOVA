@@ -1,3 +1,5 @@
+import { useWallpaper } from "../../hooks/useWallpaper";
+import WallpaperPicker from "../chat/WallpaperPicker";
 import { useEffect, useLayoutEffect, useRef, useState } from "react";
 import { ArrowDown, ArrowLeft, Clock3, Info, UsersRound } from "lucide-react";
 import { useInfiniteQuery } from "@tanstack/react-query";
@@ -49,7 +51,7 @@ function useGroupRead(thread, messageId, connected) {
     return failed && failed === messageId ? () => { setFailed(null); setRetry(n => n + 1); } : null;
 }
 
-export default function GroupThread({ thread, onBack, onManage, covered, connected, draft, onDraft, uploads, outbox }) {
+export default function GroupThread({ owner, thread, onBack, onManage, covered, connected, draft, onDraft, uploads, outbox }) {
     const { data, error, refetch, hasNextPage, fetchNextPage, isFetchingNextPage } = useInfiniteQuery(historyOptions(thread));
     const revoked = denied(error);
     const [, tick] = useState(0);
@@ -71,7 +73,9 @@ export default function GroupThread({ thread, onBack, onManage, covered, connect
     }
     const list = useRef(null);
     const [atEnd, setAtEnd] = useState(true);
-    const latest = !revoked && !covered && !actions.open && atEnd && rows.at(-1);
+    const wallpaper = useWallpaper(owner, "group", thread.id, thread.membership);
+    const [choosing, setChoosing] = useState(false);
+    const latest = !choosing && !revoked && !covered && !actions.open && atEnd && rows.at(-1);
     const retryRead = useGroupRead(thread, latest?.id, connected);
     const back = useRef(null);
 
@@ -115,7 +119,7 @@ export default function GroupThread({ thread, onBack, onManage, covered, connect
         }
     }
 
-    return <main className="group-thread" aria-label="Group conversation">
+    return <main className="group-thread" data-wallpaper={wallpaper.design} aria-label="Group conversation">
         {actions.header || <header className="group-bar">
             <button type="button" ref={back} aria-label="Back to inbox" onClick={onBack}><ArrowLeft size={20}/></button>
             <button type="button" className="open-group-details" aria-haspopup="dialog" disabled={revoked}
@@ -127,6 +131,7 @@ export default function GroupThread({ thread, onBack, onManage, covered, connect
                         members.filter(m => m.online).length + " online" : "Private group")}</small></span>
                 <Info size={19} aria-hidden="true"/>
             </button>
+            {!revoked && <WallpaperPicker compact preference={wallpaper} onToggle={setChoosing}/>}
         </header>}
         {actions.overlays}
         {revoked ? <p role="status">You no longer have access to this conversation.</p> : <>

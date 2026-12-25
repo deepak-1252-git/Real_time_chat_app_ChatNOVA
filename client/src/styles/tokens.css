@@ -75,3 +75,42 @@ body[data-chatnova-theme="dark"] {
     --warning-text: #fecaca;
     color-scheme: dark;
 }
+
+/* Overlay scrollbars on some devices are drawn by the operating system. */
+@supports not selector(::-webkit-scrollbar) {
+    :root, body[data-chatnova-theme] * {
+        scrollbar-width: thin;
+        scrollbar-color: transparent transparent;
+    }
+    :root[data-scrolling], body[data-chatnova-theme] [data-scrolling] {
+        scrollbar-color: var(--text-muted) transparent;
+    }
+    @media (hover: hover) {
+        :root:hover, body[data-chatnova-theme] *:hover { scrollbar-color: var(--text-muted) transparent; }
+    }
+}
+@supports selector(::-webkit-scrollbar) {
+    :root, body[data-chatnova-theme] * {
+        scrollbar-width: auto;
+        scrollbar-color: auto;
+    }
+    ::-webkit-scrollbar { width: 4px; height: 4px; }
+    ::-webkit-scrollbar-track, ::-webkit-scrollbar-corner { background: transparent; }
+    ::-webkit-scrollbar-thumb { border-radius: 8px; background: transparent; }
+    [data-scrolling]::-webkit-scrollbar-thumb { background: color-mix(in srgb, var(--text-muted) 55%, transparent); }
+    @media (hover: hover) {
+        :hover::-webkit-scrollbar-thumb { background: color-mix(in srgb, var(--text-muted) 55%, transparent); }
+    }
+}
+.chat-page[data-progress]::after {
+    content: "";
+    position: absolute;
+    pointer-events: none;
+    top: var(--safe-top);
+    inset-inline: var(--safe-left) var(--safe-right);
+    z-index: 5;
+    height: 2px;
+    background: linear-gradient(90deg, var(--brand), var(--brand-bright));
+    transform: scaleX(var(--scroll-progress, 0));
+    transform-origin: left;
+}

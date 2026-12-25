@@ -7,17 +7,10 @@ import current from "../../android/release.json";
 import "./androidSetup.css";
 
 const updates = registerPlugin("AppUpdates");
-const readRelease = releaseReader(localStorage, async () => {
-    const controller = new AbortController();
-    const timeout = setTimeout(() => controller.abort(), 8000);
-    try {
-        return await fetch(import.meta.env.VITE_API_URL + "/api/app/version", {
-            cache: "no-store", credentials: "omit", redirect: "error", signal: controller.signal
-        });
-    } finally {
-        clearTimeout(timeout);
-    }
-});
+const readRelease = releaseReader(localStorage, signal =>
+    fetch(import.meta.env.VITE_API_URL + "/api/app/version", {
+        cache: "no-store", credentials: "omit", redirect: "error", signal
+    }));
 
 function Sheet({ title, close, children }) {
     const ref = useRef(null);

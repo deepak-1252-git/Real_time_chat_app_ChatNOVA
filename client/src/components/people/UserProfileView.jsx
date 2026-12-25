@@ -130,7 +130,7 @@ function OwnerStats({ connections = 0, posts = 0 }) {
     </dl>;
 }
 
-export default function UserProfileView({ id, isOwner = false, connected, onBack, onAction, onMessage, onBlocked, onOpen }) {
+export default function UserProfileView({ preview = false, id, isOwner = false, connected, onBack, onAction, onMessage, onBlocked, onOpen }) {
     const owner = isOwner || id === "me";
     const profileKey = owner ? "me" : id;
     const [result, retry] = usePrivateRead(["profile", profileKey], signal => readProfile(profileKey, signal));
@@ -140,7 +140,7 @@ export default function UserProfileView({ id, isOwner = false, connected, onBack
     const person = result?.value;
     const list = useRef(null);
     const pull = usePullToRefresh(list, () => Promise.all([retry(), refresh("posts", profileKey), refresh("saved")]), profileKey);
-    useEffect(() => { back.current?.focus({ preventScroll: true }); }, []);
+    useEffect(() => { if (!preview) back.current?.focus({ preventScroll: true }); }, [preview]);
     async function change(action) {
         if (!person || busy || owner) return;
         setBusy(true);

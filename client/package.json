@@ -10,9 +10,6 @@
     "android:release": "node scripts/android.mjs release",
     "build": "vite build",
     "lint": "oxlint",
-    "test:cache": "node --test test/privateCache.test.mjs",
-    "test:android": "node --test test/androidPush.test.mjs test/notificationRegistration.test.mjs",
-    "test:proxy": "node --test test/webSessionProxy.test.mjs",
     "preview": "vite preview"
   },
   "dependencies": {
