@@ -1,4 +1,3 @@
-.camera-dialog .story-stage-frame video { object-fit: contain; }
 .camera-dialog .story-choice > svg { margin: 0 auto 6px; color: var(--brand); }
 .camera-dialog .story-choice a { color: var(--brand); padding: 12px; font-weight: 600; }
 .camera-image {
@@ -59,38 +58,7 @@
 .camera-dialog .story-shell:has(.story-camera, .camera-preview) > header h2 {
     color: white; font-size: 15px; text-shadow: 0 1px 5px #000; margin: 0 auto 0 0;
 }
-.camera-dialog .story-camera, .camera-dialog .story-camera .story-stage-frame {
-    position: absolute; inset: 0; width: 100%; height: 100%; max-width: none; max-height: none;
-    margin: 0; padding: 0; border-radius: 0; border: none; overflow: hidden; background: #040906;
-}
-.camera-dialog .story-stage-frame video {
-    position: absolute; inset: 0; display: block; width: 100%; height: 100%;
-    object-fit: cover; border-radius: 0; pointer-events: none;
-}
-.camera-dialog .lens-gestures { position: absolute; inset: 0; touch-action: none; }
-.lens-gestures i {
-    position: absolute; width: 58px; height: 58px; transform: translate(-50%, -50%);
-    border-radius: 15px; border: 2px solid #b2ffd8; box-shadow: 0 1px 5px #0004;
-}
-.camera-dialog .story-camera-actions {
-    position: absolute; inset: auto 0 0; gap: 40px; justify-content: center;
-    background: linear-gradient(transparent, #020604bf); padding: 40px 0 calc(18px + var(--safe-bottom));
-}
-.camera-dialog .story-camera-actions button:nth-child(2) { width: 70px; height: 70px; box-shadow: inset 0 0 0 4px #0a1a13; }
-.camera-dialog .story-stage-frame button {
-    position: absolute; padding: 0; width: 44px; height: 44px; border: 0;
-    border-radius: 50%; color: #fff; background: #07110f94;
-}
-.camera-flash { top: calc(9px + var(--safe-top)); right: calc(14px + var(--safe-right)); z-index: 3; }
-.camera-flash[aria-pressed="true"] { color: #ffd471; }
-.camera-zoom { bottom: calc(116px + var(--safe-bottom)); left: calc(50% - 22px); }
-.camera-opening::before {
-    content: ""; display: block; margin: 0 auto 10px; width: 26px; height: 26px;
-    border-radius: 50%; border: 3px solid #ffffff42; border-top-color: white; animation: camera-open 1s linear infinite;
-}
-@keyframes camera-open { to { transform: rotate(360deg); } }
-.camera-dialog .story-stage-frame [role="status"] { color: white; text-shadow: 0 1px 6px black; }
-.camera-dialog .story-stage-frame .camera-tip { top: calc(80px + var(--safe-top)); }
+.camera-dialog .story-shell:has(.viewfinder) > header { display: none; }
 .camera-dialog .camera-preview { display: flex; flex-direction: column; height: 100%; padding-bottom: var(--safe-bottom); }
 .camera-dialog .camera-image { flex: 1; min-height: 0; }
 .camera-dialog .camera-destinations { padding: 13px 10px 0; gap: 6px; }

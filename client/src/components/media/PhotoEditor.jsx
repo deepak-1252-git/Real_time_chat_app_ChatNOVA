@@ -1,5 +1,7 @@
 import { useEffect, useImperativeHandle, useLayoutEffect, useRef, useState } from "react";
 import { checkDimensions } from "./photoLimits";
+import { drawFiltered, thumbnail } from "./photoFilters";
+import FilterStrip from "./FilterStrip";
 import { Crop } from "lucide-react";
 import "../../styles/photo-editor.css";
 
@@ -7,9 +9,10 @@ const ratios = [["Original", 0], ["Square", 1], ["Portrait", 4 / 5], ["Wide", 16
 const problem = message => Object.assign(new Error(message), { status: 422 });
 
 // Decode once, honor EXIF orientation, then export only the pixels in the preview.
-export default function PhotoEditor({ file, ref, disabled, onEdit }) {
+export default function PhotoEditor({ file, ref, disabled, onEdit, initialFilter = "Normal" }) {
     const canvas = useRef(null);
     const [source, setSource] = useState(null);
+    const [filter, setFilter] = useState(initialFilter);
     const [ratio, setRatio] = useState(0);
     const [position, setPosition] = useState(50);
     const [error, setError] = useState("");
@@ -28,7 +31,7 @@ export default function PhotoEditor({ file, ref, disabled, onEdit }) {
             if (!image.width || !image.height || image.width * image.height > 25_000_000) {
                 throw problem("Choose a photo up to 25 megapixels.");
             }
-            setSource({ file, image });
+            setSource({ file, image, sample: thumbnail(image) });
         }).catch(err => { if (!stopped) setError(err.status ? err.message : "Choose a valid JPEG or PNG."); });
         return () => { stopped = true; bitmap?.close(); };
     }, [file]);
@@ -46,9 +49,9 @@ export default function PhotoEditor({ file, ref, disabled, onEdit }) {
         ctx.fillStyle = "#fff";
         ctx.fillRect(0, 0, target.width, target.height);
         ctx.imageSmoothingQuality = "high";
-        ctx.drawImage(image, (image.width - width) * position / 100, (image.height - height) * position / 100,
+        drawFiltered(ctx, filter, image, (image.width - width) * position / 100, (image.height - height) * position / 100,
             width, height, 0, 0, target.width, target.height);
-    }, [source, ready, ratio, position]);
+    }, [source, ready, ratio, position, filter]);
 
     useImperativeHandle(ref, () => ({
         async exportPhoto() {
@@ -61,6 +64,8 @@ export default function PhotoEditor({ file, ref, disabled, onEdit }) {
     return <div className="media-editor">
         {error ? <p role="alert">{error}</p> : !ready ? <p role="status">Preparing preview…</p> : <>
             <canvas ref={canvas} role="img" aria-label="Cropped photo preview"/>
+            <FilterStrip sample={source.sample} selected={filter} disabled={disabled}
+                onSelect={value => { setFilter(value); onEdit?.(); }}/>
             <div role="group" aria-label="Crop photo">
                 <Crop aria-hidden="true" size={16}/>
                 {ratios.map(([label, value]) => <button key={label} type="button" disabled={disabled}

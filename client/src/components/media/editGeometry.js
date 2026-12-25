@@ -1,4 +1,4 @@
-import { cropRect } from "./cropGeometry.js";
+import { boundedZoom, cropRect } from "./cropGeometry.js";
 
 export const clamp = (value, min, max) => Math.min(max, Math.max(min, value));
 
@@ -16,8 +16,9 @@ function factor(start, end) {
 // x and y are fractions of the canvas width, even on a tall portrait.
 export function transformCrop(image, ratio, view, start, end) {
     const old = cropRect(image, ratio, view);
-    const zoom = clamp(view.zoom * factor(start, end), 1, 6);
-    const width = old.width * view.zoom / zoom;
+    const previous = boundedZoom(image, ratio, view.zoom);
+    const zoom = boundedZoom(image, ratio, previous * factor(start, end));
+    const width = old.width * previous / zoom;
     const height = width * ratio[1] / ratio[0];
     const next = cropRect(image, ratio, { zoom,
         cx: old.x + old.width * start.x - width * end.x + width / 2,

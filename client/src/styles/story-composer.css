@@ -50,7 +50,7 @@
     border-radius: 14px;
 }
 .story-composer button svg { width: 19px; height: 19px; }
-.story-composer button:hover:not(:disabled) { background: var(--bg-hover); }
+.story-composer button:hover:not(:disabled):not(:where(.viewfinder button)) { background: var(--bg-hover); }
 .story-composer button:disabled { opacity: .52; cursor: default; }
 .story-composer .story-icon { width: 44px; min-height: 44px; padding: 0; border: 0; border-radius: 50%; }
 .story-composer .story-primary { background: var(--bubble-out); color: #fff; border-color: transparent; }

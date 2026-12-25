@@ -1,6 +1,6 @@
 import { useMedia } from "../../cache/useMedia";
 import PhotoViewer from "../globalcomp/PhotoViewer";
-import { useCallback, useEffect, useRef, useState } from "react";
+import { lazy, Suspense, useCallback, useEffect, useRef, useState } from "react";
 import { Camera, Image as PhotoIcon, Mic } from "lucide-react";
 import { authFetch } from "../../auth/webSession";
 import "../../styles/chat-photo.css";
@@ -9,14 +9,17 @@ import PhotoEditor from "../media/PhotoEditor";
 import Modal from "../media/Modal";
 import { generation } from "../../cache/client";
 import { validPhoto } from "../media/transfer";
-import LiveCamera from "../media/LiveCamera";
 import { PhotoDialog } from "../media/PhotoDialog";
 import "../../styles/camera.css";
 import VoicePlayer from "./VoicePlayer";
 
+const LiveCamera = lazy(() => import("../media/LiveCamera"));
+const ChatStudio = lazy(() => import("../media/PhotoStudio"));
+
 const endpoint = import.meta.env.VITE_API_URL + "/api/messages/photos/";
 export function PhotoComposer({ connected, onQueue }) {
     const picker = useRef(null);
+    const galleryFilter = useRef("Normal");
     const [camera, setCamera] = useState(false);
     const [draft, setDraft] = useState(null);
     const [error, setError] = useState("");
@@ -29,7 +32,15 @@ export function PhotoComposer({ connected, onQueue }) {
         if (!validPhoto(file)) {
             setError("Choose a JPEG or PNG up to 10 MB."); return;
         }
-        setDraft(file);
+        setDraft({ file, filter: galleryFilter.current });
+    }
+    function openGallery(filter = "Normal") {
+        galleryFilter.current = filter;
+        setCamera(false); setError("");
+        picker.current.click();
+    }
+    function capture(file, { filter, tool }) {
+        setCamera(false); setDraft({ file, filter, tool });
     }
     return <>
         <input hidden type="file" accept="image/jpeg,image/png" aria-label="Choose photo file" ref={picker} onChange={choose} />
@@ -38,18 +49,23 @@ export function PhotoComposer({ connected, onQueue }) {
         {camera && <PhotoDialog className="camera-dialog" title="Camera" label="Camera" closeLabel="Close camera"
             onDismiss={() => { setCamera(false); setError(""); }}>
             {error ? <div className="camera-recovery"><p role="alert">{error}</p>
-                <button type="button" onClick={() => { setCamera(false); setError(""); picker.current.click(); }}>Choose from gallery</button>
-                <button type="button" onClick={() => setError("")}>Retry camera</button></div> : <LiveCamera onPhoto={file => { setCamera(false); setDraft(file); }}
-                onGallery={() => { setCamera(false); picker.current.click(); }}
-                onError={cameraError}/>}
+                <button type="button" onClick={() => openGallery()}>Choose from gallery</button>
+                <button type="button" onClick={() => setError("")}>Retry camera</button></div> : <Suspense fallback={<p role="status">Opening camera…</p>}>
+                <LiveCamera onPhoto={capture} onGallery={openGallery} onClose={() => setCamera(false)} onError={cameraError}/>
+            </Suspense>}
         </PhotoDialog>}
         {!camera && error && !draft && <span className="photo-input-error" role="alert">{error} <button type="button" onClick={() => setError("")}>Dismiss</button></span>}
-        {draft && <SendPhotoDialog file={draft} connected={connected}
-            onClose={() => setDraft(null)} onQueue={blob => { onQueue("photo", blob); setDraft(null); }}/>}
+        {draft && (draft.tool === "text" || draft.tool === "draw" ?
+            <Suspense fallback={<span role="status">Opening editor…</span>}>
+                <ChatStudio kind="chat" initialPhoto={draft.file} initialFilter={draft.filter} initialTool={draft.tool}
+                    onEdited={file => setDraft({ file })} onClose={() => setDraft({ ...draft, tool: "crop" })}/>
+            </Suspense> :
+            <SendPhotoDialog file={draft.file} initialFilter={draft.filter} connected={connected}
+                onClose={() => setDraft(null)} onQueue={blob => { onQueue("photo", blob); setDraft(null); }}/>)}
     </>;
 }
 
-export function SendPhotoDialog({ file, recipient, connected, onQueue, onClose }) {
+export function SendPhotoDialog({ file, initialFilter, recipient, connected, onQueue, onClose }) {
     const editor = useRef(null);
     const draft = useRef({});
     const request = useRef(null);
@@ -81,7 +97,7 @@ export function SendPhotoDialog({ file, recipient, connected, onQueue, onClose }
     const title = recipient ? "Send photo to " + recipient : "Send photo";
     return <Modal className="photo-compose" label={title} onDismiss={() => !busy && onClose()}>
         <h2>{title}</h2>
-        <PhotoEditor file={file} disabled={busy} ref={editor} onEdit={() => { draft.current = {}; setError(""); }}/>
+        <PhotoEditor file={file} initialFilter={initialFilter} disabled={busy} ref={editor} onEdit={() => { draft.current = {}; setError(""); }}/>
         <p>This photo expires with the chat message after 24 hours.</p>
         {!connected && <p role="status">Reconnect to send this photo.</p>}
         {error && <p role="alert">{error}</p>}

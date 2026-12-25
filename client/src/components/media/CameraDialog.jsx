@@ -6,6 +6,8 @@ import Avatar from "../globalcomp/Avatar";
 import PostComposer from "../social/PostComposer";
 import StoryComposer from "../social/StoryComposer";
 import LiveCamera from "./LiveCamera";
+import PhotoStudio from "./PhotoStudio";
+import { filterCSS, thumbnail } from "./photoFilters";
 import { PhotoDialog } from "./PhotoDialog";
 import { checkDimensions } from "./photoLimits";
 import { validPhoto } from "./transfer";
@@ -31,17 +33,19 @@ function Recipients({ contacts, loading, error, onRetry, onSelect, group }) {
     </div>;
 }
 
-function Preview({ photo, onError, onChoose, onRetake, onGallery, storyMode }) {
-    const [target, setTarget] = useState(storyMode ? "story" : "post");
-    const [url, setUrl] = useState("");
-    const [ready, setReady] = useState(false);
+function Preview({ photo, onError, onChoose, onRetake, onGallery, mode, filter, galleryPhoto, onThumbnail }) {
+    const [target, setTarget] = useState(mode);
+    const [image, setImage] = useState(null);
+    const [loaded, setLoaded] = useState(null);
+    const url = image?.photo === photo ? image.url : "";
+    const ready = !!url && loaded === url;
     useEffect(() => {
         let active = true, source;
         async function prepare() {
             checkDimensions(await photo.arrayBuffer());
             if (!active) return;
             source = URL.createObjectURL(photo);
-            setUrl(source);
+            setImage({ photo, url: source });
         }
         prepare().catch(err => { if (active) onError(err.status ? err.message : "Choose another photo."); });
         return () => { active = false; if (source) URL.revokeObjectURL(source); };
@@ -49,7 +53,11 @@ function Preview({ photo, onError, onChoose, onRetake, onGallery, storyMode }) {
 
     return <div className="camera-preview">
         <div className="camera-image">
-            {url && <img src={url} alt="Photo preview" onLoad={() => setReady(true)}
+            {url && <img src={url} alt="Photo preview" style={{ filter: filterCSS(filter) }}
+                onLoad={event => {
+                    if (galleryPhoto) onThumbnail(thumbnail(event.currentTarget));
+                    setLoaded(url);
+                }}
                 onError={() => onError("Could not open this photo. Try another JPEG or PNG.")}/>}
             {!ready && <span role="status">Preparing photo…</span>}
         </div>
@@ -71,6 +79,11 @@ export default function CameraDialog({ groups, onGroup, storyMode, contacts, loa
     const live = Boolean(navigator.mediaDevices?.getUserMedia);
     const [step, setStep] = useState(live ? "camera" : "choose");
     const [photo, setPhoto] = useState(null);
+    const [mode, setMode] = useState(storyMode ? "story" : "post");
+    const [filter, setFilter] = useState("Normal");
+    const [tool, setTool] = useState("crop");
+    const [galleryThumb, setGalleryThumb] = useState("");
+    const [galleryPhoto, setGalleryPhoto] = useState(false);
     const [problem, setProblem] = useState("");
     const [peer, setPeer] = useState("");
     const [thread, setThread] = useState(null);
@@ -100,18 +113,23 @@ export default function CameraDialog({ groups, onGroup, storyMode, contacts, loa
         setPhoto(null);
         setStep("choose");
     }, []);
-    function select(file) {
+    function select(file, options = {}) {
         if (!file) return;
         if (!validPhoto(file)) return failed("Choose a JPEG or PNG up to 10 MB.");
         setProblem("");
         setPhoto(file);
-        setStep("preview");
+        const initial = options.tool || "crop";
+        setTool(initial);
+        setFilter(options.filter || "Normal");
+        setGalleryPhoto(!!options.gallery);
+        setStep(initial === "crop" ? "preview" : mode === "chat" ? "editChat" : mode);
     }
     function pick(event) {
-        select(event.target.files?.[0]);
+        select(event.target.files?.[0], { filter, gallery: event.target === gallery.current });
         event.target.value = "";
     }
-    function chooseGallery() {
+    function chooseGallery(preset) {
+        if (typeof preset === "string") setFilter(preset);
         if (step === "camera") setStep("choose");
         gallery.current.click();
     }
@@ -124,21 +142,24 @@ export default function CameraDialog({ groups, onGroup, storyMode, contacts, loa
     }
     function preview() {
         groupLookup.current?.abort();
-        setChecking(false); setProblem(""); setPeer(""); setThread(null); setStep("preview");
+        setTool("crop"); setChecking(false); setProblem(""); setPeer(""); setThread(null); setStep("preview");
     }
 
-    if (step === "group" && thread) return <SendPhotoDialog recipient={thread.name} file={photo}
+    if (step === "editChat") return <PhotoStudio initialPhoto={photo} kind="chat" initialTool={tool}
+        initialFilter={filter} onClose={preview} onEdited={file => select(file)}/>;
+    if (step === "group" && thread) return <SendPhotoDialog recipient={thread.name} file={photo} initialFilter={filter}
         connected={connected} onClose={() => setThread(null)} onQueue={blob => onGroup(thread, blob)}/>;
-    if (step === "story") return <StoryComposer initialPhoto={photo} onClose={preview} onQueued={onClose}/>;
-    if (step === "post") return <PostComposer initialPhoto={photo} onClose={preview} onQueued={onClose}/>;
+    if (step === "story") return <StoryComposer initialPhoto={photo} initialTool={tool} initialFilter={filter} onClose={preview} onQueued={onClose}/>;
+    if (step === "post") return <PostComposer initialPhoto={photo} initialTool={tool} initialFilter={filter} onClose={preview} onQueued={onClose}/>;
     if (step === "chat" && recipient) return <SendPhotoDialog key={peer} peer={peer} recipient={recipient.username}
-        file={photo} connected={connected} onClose={() => setPeer("")} onQueue={blob => onQueue(peer, blob)}/>;
+        file={photo} initialFilter={filter} connected={connected} onClose={() => setPeer("")} onQueue={blob => onQueue(peer, blob)}/>;
 
     return <PhotoDialog className="camera-dialog" label="Camera" title={step === "camera" && storyMode ? "Story" : titles[step]} closeLabel="Close camera"
         onBack={["chat", "group"].includes(step) ? preview : null} onDismiss={onClose}>
         <input ref={gallery} hidden type="file" accept="image/jpeg,image/png" aria-label="Gallery photo" onChange={pick}/>
         <input ref={camera} hidden type="file" capture="environment" accept="image/*" aria-label="Camera photo" onChange={pick}/>
-        {step === "camera" && <LiveCamera onPhoto={select} onError={failed} onGallery={chooseGallery}/>}
+        {step === "camera" && <LiveCamera mode={mode} onMode={setMode} initialFilter={filter}
+            onPhoto={select} onError={failed} onGallery={chooseGallery} galleryThumb={galleryThumb} onClose={onClose}/>}
         {step === "choose" && <div className="story-choice">
             <Camera size={44} aria-hidden="true"/>
             <h3>Choose a photo</h3>
@@ -148,7 +169,8 @@ export default function CameraDialog({ groups, onGroup, storyMode, contacts, loa
             <small>JPEG or PNG · Up to 10 MB</small>
         </div>}
         {step === "preview" && <Preview photo={photo} onError={failed} onRetake={retake}
-            onGallery={chooseGallery} onChoose={setStep} storyMode={storyMode}/>}
+            onGallery={chooseGallery} onChoose={setStep} mode={mode} filter={filter}
+            galleryPhoto={galleryPhoto} onThumbnail={setGalleryThumb}/>}
         {step === "chat" && <Recipients contacts={contacts} loading={loading} error={error} onRetry={onRetry} onSelect={setPeer}/>}
         {step === "group" && <>
             {problem && <p role="alert">{problem}</p>}

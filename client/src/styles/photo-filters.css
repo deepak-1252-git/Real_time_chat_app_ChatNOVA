@@ -1,0 +1,24 @@
+.filter-strip {
+    position: relative; display: flex; gap: 3px; max-width: 100%; min-width: 0;
+    overflow-x: auto; overscroll-behavior-x: contain; padding: 6px 4px;
+    scrollbar-width: thin; pointer-events: auto; color: #fff; background: #101115de;
+    border-radius: 22px; touch-action: pan-x;
+}
+body .filter-strip > button {
+    display: flex; gap: 6px; flex-direction: column; align-items: center; justify-content: center;
+    background: transparent; color: #efeff3; border: 0; border-radius: 14px; cursor: pointer;
+    font: 500 11px/1.2 system-ui; padding: 5px 2px; min-width: 58px; flex: none;
+}
+body .filter-strip > button[aria-pressed="true"] { color: #96ffce; background: #ffffff0c; }
+.filter-strip button > span {
+    width: 42px; height: 42px; border-radius: 50%; display: block;
+    background: linear-gradient(150deg, #8ddae8 40%, #f2bf8c 42% 63%, #387766 65%);
+}
+body .filter-strip button > span img { width: 100%; height: 100%; display: block; border-radius: 50%; object-fit: cover; }
+.filter-strip button[aria-pressed="true"] > span { outline: 2px solid #8af6c7; outline-offset: 2px; }
+@media (max-width: 530px) {
+    .filter-strip { width: 100%; gap: 0; }
+    body .filter-strip > button { flex: 1 0 44px; min-width: 44px; font-size: 10px; }
+    .filter-strip button > span { width: 34px; height: 34px; }
+}
+.filter-strip button:focus-visible { outline: 2px solid white; outline-offset: -2px; }

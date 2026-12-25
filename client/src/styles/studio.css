@@ -92,3 +92,16 @@
         min-width: 0; min-height: 0; height: min(9vw, 37px); width: min(9vw, 37px);
     }
 }
+
+.studio-shell footer { grid-template-columns: minmax(0, 1fr); }
+.studio-shell .crop-quality {
+    background: #051512c9; color: #d7fff1; border-radius: 16px;
+    padding: 5px 10px; text-align: center; font-variant-numeric: tabular-nums;
+}
+.studio-shell .crop-quality[data-low="true"] { color: #ffdc99; }
+.studio-shell .filter-strip { width: min(100%, 510px); }
+.studio-shell .filter-strip button { padding: 6px 3px; }
+@media (max-width: 440px), (max-height: 550px) {
+    .studio-shell nav { gap: 3px; }
+    body[data-chatnova-theme] .studio-shell nav button { min-width: 62px; width: auto; padding: 6px 9px; font-size: 11px; gap: 4px; flex-direction: column; }
+}

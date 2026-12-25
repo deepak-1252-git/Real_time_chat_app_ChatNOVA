@@ -1,3 +1,4 @@
+import { loadCamera, preloadCamera } from "../components/media/cameraPreload";
 import { android } from "../android/bridge";
 import { getPushState } from "../android/pushState";
 import { hasMobileLayer, usePhone } from "../hooks/useMobileBack";
@@ -45,13 +46,14 @@ const GroupPane = lazy(() => import("../components/groups/GroupPane"));
 const GroupManager = lazy(() => import("../components/groups/GroupManager"));
 
 const UserProfileView = lazy(() => import("../components/people/UserProfileView"));
-const CameraDialog = lazy(() => import("../components/media/CameraDialog"));
+const CameraDialog = lazy(loadCamera);
 const CommunityFeed = lazy(() => import("../components/social/CommunityFeed"));
 const ActivityInbox = lazy(() => import("../components/activity/ActivityInbox"));
 const SettingsView = lazy(() => import("../components/profilemenu/SettingsView"));
 
 function Chat() {
     useVisualViewport();
+    useEffect(() => preloadCamera(), []);
     const phone = usePhone();
     const [selectedUser, setSelectedUser] = useState(null);
     const [viewParams, setViewParams] = useSearchParams();

@@ -1,51 +1,86 @@
-import { useEffect, useRef, useState } from "react";
-import { Images, SwitchCamera, Zap, ZapOff } from "lucide-react";
+import { useEffect, useEffectEvent, useLayoutEffect, useRef, useState } from "react";
+import { Blend, Grid2X2, Images, Pencil, Settings, SwitchCamera, Type, Undo2, X, Zap, ZapOff } from "lucide-react";
 import { clamp, fingers } from "./editGeometry";
 import { useMediaAccess } from "../../hooks/useMediaAccess";
 import MediaPermission from "./MediaPermission";
+import { aspectFor, captureCell, combineFrames, frameRect, modes } from "./cameraFrames";
+import { filterCSS, thumbnail } from "./photoFilters";
+import FilterStrip from "./FilterStrip";
+import useViewfinder from "./useViewfinder";
+import "../../styles/viewfinder.css";
 
 export default function LiveCamera(props) {
     const access = useMediaAccess(true, false);
+    if (access.state === "checking") return <div className="story-camera viewfinder" role="status">
+        <span className="lens-wait">Opening camera…</span>
+        <button type="button" className="lens-cancel" aria-label="Close camera" onClick={props.onClose}><X/></button>
+    </div>;
     if (!access.ready) return <div className="story-choice">
         <MediaPermission access={access} purpose="take a photo"/>
-        <button type="button" onClick={props.onGallery}>Choose from gallery</button>
+        <button type="button" onClick={() => props.onGallery()}>Choose from gallery</button>
     </div>;
-    return <Camera {...props} />;
+    return <Camera {...props}/>;
 }
 
-function Camera({ onPhoto, onError, onGallery }) {
-    const video = useRef(null);
+function Cell({ frame }) {
+    const node = useRef(null);
+    useLayoutEffect(() => { node.current.getContext("2d").drawImage(frame, 0, 0); }, [frame]);
+    return <canvas ref={node} width={frame.width} height={frame.height} aria-hidden="true"/>;
+}
+
+function Countdown({ seconds, onFinish }) {
+    const [value, setValue] = useState(seconds);
+    const finish = useEffectEvent(onFinish);
+    useEffect(() => {
+        const timer = setTimeout(() => value === 1 ? finish() : setValue(value - 1), 1000);
+        return () => clearTimeout(timer);
+    }, [value]);
+    return <span className="lens-count" role="status">{value}</span>;
+}
+
+function Camera({ onPhoto, onError, onGallery, onClose, mode = "chat", onMode,
+    initialFilter = "Normal", galleryThumb }) {
     const [facing, setFacing] = useState("environment");
-    const [ready, setReady] = useState(false);
-    const [capturing, setCapturing] = useState(false);
-    const mounted = useRef(false);
-    const points = useRef(new Map()), pinch = useRef(null);
-    const [zoom, setZoom] = useState(1);
+    const { video, size } = useViewfinder(facing, onError);
+    const [filter, setFilter] = useState(initialFilter);
+    const [sample, setSample] = useState("");
     const [torch, setTorch] = useState(false);
-    const [canLight, setCanLight] = useState(false);
+    const [grid, setGrid] = useState(false);
+    const [delay, setDelay] = useState(0);
+    const [counting, setCounting] = useState(false);
+    const [panel, setPanel] = useState("");
+    const [layout, setLayout] = useState(1);
+    const [frames, setFrames] = useState([]);
+    const [saving, setSaving] = useState(false);
     const [focus, setFocus] = useState(null);
     const [notice, setNotice] = useState("");
     const timer = useRef(null);
+    const points = useRef(new Map()), pinch = useRef(null);
+    const [magnification, setZoom] = useState(1);
+    const aspect = aspectFor(mode), cellAspect = layout === 2 ? aspect * 2 : aspect;
+    const available = size ? frameRect(size.width, size.height, cellAspect).w : 0;
+    const limit = clamp(Math.floor(available / 36) / 10, 1, 4);
+    const zoom = Math.min(limit, magnification);
+    const busy = saving || counting;
     const track = () => video.current?.srcObject?.getVideoTracks()[0];
+    const finalCell = frames.length + 1 === layout;
+    useEffect(() => () => clearTimeout(timer.current), []);
+
     function notify(text) {
         clearTimeout(timer.current);
         setNotice(text);
-        timer.current = setTimeout(() => { setFocus(null); setNotice(""); }, 1700);
+        timer.current = setTimeout(() => { setFocus(null); setNotice(""); }, 1800);
     }
-
-    // Use the same cover crop for the live preview, focus coordinates and JPEG.
-    function viewport(player) {
-        const area = player.parentElement.getBoundingClientRect();
-        const factor = Math.max(area.width / player.videoWidth, area.height / player.videoHeight) * zoom;
-        const w = area.width / factor, h = area.height / factor;
-        return { area, w, h, x: (player.videoWidth - w) / 2, y: (player.videoHeight - h) / 2 };
+    function togglePanel(name) {
+        if (name === "filters" && panel !== name) setSample(thumbnail(video.current));
+        setPanel(panel === name ? "" : name);
     }
     function down(e) {
-        if (!ready || e.button !== 0 || points.current.size >= 2) return;
+        if (panel) { setPanel(""); return; }
+        if (!size || busy || e.button !== 0 || points.current.size >= 2) return;
         e.currentTarget.setPointerCapture(e.pointerId);
         points.current.set(e.pointerId, { x: e.clientX, y: e.clientY });
-        const start = fingers(points.current.values());
-        pinch.current = { ...start, zoom, tapped: points.current.size === 1 };
+        pinch.current = { ...fingers(points.current.values()), zoom, tapped: points.current.size === 1 };
     }
     function move(e) {
         if (!points.current.has(e.pointerId)) return;
@@ -53,127 +88,136 @@ function Camera({ onPhoto, onError, onGallery }) {
         const start = pinch.current;
         if (points.current.size === 2 && start.distance) {
             const end = fingers(points.current.values());
-            setZoom(clamp(start.zoom * end.distance / start.distance, 1, 5));
+            setZoom(clamp(start.zoom * end.distance / start.distance, 1, limit));
         } else if (Math.hypot(start.x - e.clientX, start.y - e.clientY) > 9) start.tapped = false;
     }
     async function up(e) {
         if (!points.current.delete(e.pointerId) || !pinch.current.tapped || e.type !== "pointerup") return;
-        const player = video.current;
-        const { area, w, h, x, y } = viewport(player);
-        const px = (e.clientX - area.left) / area.width, py = (e.clientY - area.top) / area.height;
-        const lens = track();
+        const player = video.current, lens = track();
         if (!lens) return;
+        const area = e.currentTarget.getBoundingClientRect();
+        const { w, h, x, y } = frameRect(player.videoWidth, player.videoHeight, cellAspect, zoom);
+        const px = clamp((e.clientX - area.left) / area.width, 0, 1);
+        const py = clamp((e.clientY - area.top) / area.height, 0, 1);
         const caps = lens.getCapabilities?.() || {};
         setFocus({ left: px * 100 + "%", top: py * 100 + "%" });
         if (!("pointsOfInterest" in caps || navigator.mediaDevices.getSupportedConstraints?.().pointsOfInterest)) {
-            notify("Tap focus unavailable on this camera");
-            return;
+            notify("Using automatic focus"); return;
         }
         const point = { x: (x + px * w) / player.videoWidth, y: (y + py * h) / player.videoHeight };
         try {
             await lens.applyConstraints({ advanced: [{ pointsOfInterest: [point],
                 ...(caps.focusMode?.includes("single-shot") && { focusMode: "single-shot" }) }] });
-            notify("");
-        } catch { notify("Using automatic focus"); }
+            if (lens === track()) notify("");
+        } catch { if (lens === track()) notify("Using automatic focus"); }
     }
     async function toggleLight() {
-        if (!canLight) { notify("Flash unavailable on this camera"); return; }
         const lens = track();
+        if (!lens?.getCapabilities?.().torch) { notify("Flash unavailable on this camera"); return; }
         try {
             await lens.applyConstraints({ advanced: [{ torch: !torch }] });
             if (lens === track()) setTorch(!torch);
-        } catch { notify("Couldn’t switch the flash"); }
+        } catch { if (lens === track()) notify("Couldn’t switch flash"); }
     }
-    const failure = useRef(onError);
-    useEffect(() => { failure.current = onError; }, [onError]);
 
-    useEffect(() => {
-        let stopped = false, stream;
-        mounted.current = true;
-        const player = video.current;
-        const stop = () => {
-            stopped = true;
-            stream?.getTracks().forEach(track => track.stop());
-            if (player.srcObject === stream) player.srcObject = null;
-        };
-        function interrupted() {
-            if (stopped) return;
-            stop();
-            failure.current("Camera paused. Open it again or choose a photo from your gallery.");
-        }
-        const hide = () => { if (document.hidden) interrupted(); };
-        document.addEventListener("visibilitychange", hide);
-        window.addEventListener("pagehide", interrupted);
-        async function connect() {
-            stream = await navigator.mediaDevices.getUserMedia({ audio: false,
-                video: { facingMode: { ideal: facing }, width: { ideal: 1920 }, height: { ideal: 1080 } } });
-            if (stopped) return stop();
-            stream.getVideoTracks()[0].onended = interrupted;
-            player.srcObject = stream;
-            await player.play();
-            if (!stopped) {
-                setCanLight(Boolean(stream.getVideoTracks()[0].getCapabilities?.().torch));
-                setReady(true);
-            }
-        }
-        connect().catch(err => {
-            if (stopped) return;
-            stop();
-            failure.current(err.name === "NotAllowedError" ? "Camera access is off. Allow it in your browser or choose from gallery."
-                : "Camera unavailable. Try again or choose from gallery.");
-        });
-        return () => {
-            mounted.current = false;
-            clearTimeout(timer.current);
-            document.removeEventListener("visibilitychange", hide);
-            window.removeEventListener("pagehide", interrupted);
-            stop();
-        };
-    }, [facing]);
-
-    async function capture() {
-        if (capturing || !ready) return;
-        setCapturing(true);
+    async function capture(tool = "crop") {
+        if (!size || saving || !track()) return;
+        setPanel("");
+        setCounting(false);
+        setSaving(true);
         try {
-            const player = video.current;
-            const frame = document.createElement("canvas");
-            const { x, y, w, h } = viewport(player);
-            const scale = Math.min(1, 2560 / Math.max(w, h));
-            frame.width = Math.max(1, Math.round(w * scale));
-            frame.height = Math.max(1, Math.round(h * scale));
-            frame.getContext("2d").drawImage(player, x, y, w, h, 0, 0, frame.width, frame.height);
-            const photo = await new Promise(resolve => frame.toBlob(resolve, "image/jpeg", 0.94));
-            if (!photo) throw new Error();
-            if (mounted.current) onPhoto(photo);
+            const next = [...frames, captureCell(video.current, cellAspect, zoom)];
+            if (!finalCell) { setFrames(next); setSaving(false); return; }
+            const photo = await combineFrames(next, mode);
+            if (video.current) onPhoto(photo, { filter, tool });
         } catch {
-            if (mounted.current) onError("Could not take a photo. Try again or use your gallery.");
+            if (video.current) onError("Could not take a photo. Try again or use your gallery.");
         }
     }
-    return <div className="story-camera">
-        <div className="story-stage-frame">
-            <video ref={video} autoPlay playsInline muted aria-label="Camera preview"
-                style={{ transform: "scale(" + zoom + ")" }}/>
-            <div className="lens-gestures" onPointerDown={down} onPointerMove={move} onPointerUp={up}
-                onPointerCancel={up} onLostPointerCapture={up}>
-                {focus && <i style={focus}/>}
+    function shutter() {
+        setPanel("");
+        if (counting) setCounting(false);
+        else if (delay) setCounting(true);
+        else capture();
+    }
+    function changeLayout(count) {
+        setLayout(count); setZoom(1); setPanel("");
+    }
+    function flip() {
+        points.current.clear();
+        setTorch(false); setFocus(null); setNotice(""); setZoom(1); setPanel("");
+        setFacing(facing === "user" ? "environment" : "user");
+    }
+    return <div className="story-camera viewfinder" data-mode={mode} data-panel={panel}>
+        <div className="lens-space">
+            <div className="lens-frame" data-layout={layout} style={{ "--frame": aspect }}>
+                {frames.map((frame, i) => <div className="lens-cell" key={i} style={{ filter: filterCSS(filter) }}>
+                    <Cell frame={frame}/>
+                </div>)}
+                <div className="lens-cell lens-live" key="live">
+                    <video ref={video} autoPlay playsInline muted aria-label="Camera preview"
+                        style={{ transform: "scale(" + zoom + ")", filter: filterCSS(filter) }}/>
+                    <div className="lens-gestures" data-grid={grid}
+                        onPointerDown={down} onPointerMove={move} onPointerUp={up} onPointerCancel={up} onLostPointerCapture={up}>
+                        {focus && <i style={focus}/>}
+                    </div>
+                    {counting && <Countdown seconds={delay} onFinish={() => capture()}/>}
+                </div>
+                {Array.from({ length: layout - 1 - frames.length }, (_, index) =>
+                    <div className="lens-cell lens-empty" key={"empty" + index}>{index + frames.length + 2}</div>)}
             </div>
-            {!ready && <span className="camera-opening" role="status">Starting camera…</span>}
-            {notice && <span className="camera-tip" role="status">{notice}</span>}
-            <button type="button" disabled={!ready} className="camera-flash" aria-label="Flash"
-                aria-pressed={torch} onClick={toggleLight}>{torch ? <Zap/> : <ZapOff/>}</button>
-            <button type="button" className="camera-zoom" aria-label="Change zoom" onClick={() => setZoom(zoom > 1 ? 1 : 2)}>
-                {Number(zoom.toFixed(1))}×
-            </button>
         </div>
-        <div className="story-camera-actions">
-            <button type="button" aria-label="Choose from gallery" onClick={onGallery} disabled={capturing}><Images /></button>
-            <button type="button" aria-label="Take photo" onClick={capture} disabled={!ready || capturing} />
-            <button type="button" aria-label="Switch camera" disabled={!ready || capturing} onClick={() => {
-                setReady(false);
-                points.current.clear();
-                setZoom(1); setTorch(false); setCanLight(false); setFocus(null); setNotice("");
-                setFacing(facing === "user" ? "environment" : "user");
-            }}><SwitchCamera /></button>
+        <div className="lens-top">
+            <button type="button" aria-label="Camera settings" aria-expanded={panel === "settings"}
+                disabled={busy} onClick={() => togglePanel("settings")}><Settings/></button>
+            <button type="button" aria-label="Flash" aria-pressed={torch} onClick={toggleLight} disabled={!size || busy}>
+                {torch ? <Zap/> : <ZapOff/>}</button>
+            <button type="button" aria-label="Close camera" onClick={onClose}><X/></button>
+        </div>
+        {panel === "settings" && <div className="lens-settings" role="group" aria-label="Camera settings">
+            <button type="button" aria-pressed={grid} onClick={() => setGrid(!grid)}>Grid<span>{grid ? "On" : "Off"}</span></button>
+            <div>Timer{[0, 3, 10].map(n => <button key={n} type="button" aria-pressed={delay === n}
+                onClick={() => setDelay(n)}>{n ? n + "s" : "Off"}</button>)}</div>
+        </div>}
+        {!size && <span className="lens-wait" role="status">Starting camera…</span>}
+        {notice && <span className="lens-note" role="status">{notice}</span>}
+        <div className="lens-tools" role="group" aria-label="Camera tools">
+            {[[Type, "Text", "text"], [Pencil, "Draw", "draw"]].map(([Icon, label, key]) =>
+                <button key={key} type="button" aria-label={label} title={"Take photo and " + (key === "text" ? "add text" : "draw")}
+                    disabled={!size || busy || !finalCell} onClick={() => capture(key)}><Icon/><span>{label}</span></button>)}
+            <button type="button" aria-label="Layout" aria-expanded={panel === "layout"} disabled={busy || !!frames.length}
+                onClick={() => togglePanel("layout")}><Grid2X2/><span>Layout</span></button>
+            <button type="button" aria-label="Filters" aria-expanded={panel === "filters"} disabled={!size || busy}
+                onClick={() => togglePanel("filters")}><Blend/><span>Filters</span></button>
+        </div>
+        <div className="lens-bottom">
+            {panel === "filters" ? <FilterStrip selected={filter} sample={sample} onSelect={setFilter}/> :
+                panel === "layout" ? <div className="lens-options" role="group" aria-label="Photo layout">
+                    {[1, 2, 4].map(n => <button type="button" key={n} aria-pressed={layout === n}
+                        disabled={!!frames.length} onClick={() => changeLayout(n)}>{n === 1 ? "Single" : n === 2 ? "Split" : "Grid"}</button>)}
+                </div> : <div className="lens-options">
+                    {filter !== "Normal" && <button type="button" disabled={busy} onClick={() => togglePanel("filters")}>{filter}</button>}
+                    <button type="button" aria-label="Change zoom" disabled={!size || busy} onClick={() => {
+                        if (limit === 1) notify("Zoom limited by camera resolution");
+                        setZoom(zoom > 1 ? 1 : Math.min(limit, 2));
+                    }}>{Number(zoom.toFixed(1))}×</button>
+                    {delay > 0 && <button type="button" disabled={busy} onClick={() => togglePanel("settings")}>{delay}s</button>}
+                    {layout > 1 && <span role="status">{frames.length + 1} / {layout}</span>}
+                </div>}
+            <div className="lens-actions">
+                {frames.length ? <button type="button" aria-label="Undo last shot" disabled={busy}
+                    onClick={() => { setFrames(frames.slice(0, -1)); setPanel(""); }}><Undo2/></button> :
+                    <button type="button" className="lens-gallery" aria-label="Choose from gallery" disabled={busy}
+                        onClick={() => onGallery(filter)}>{galleryThumb ? <img alt="" src={galleryThumb}/> : <Images/>}</button>}
+                <button type="button" className="lens-shutter" onClick={shutter} disabled={!size || saving}
+                    aria-label={counting ? "Cancel timer" : "Take photo"}>{counting && <X/>}</button>
+                <button type="button" aria-label="Switch camera" onClick={flip} disabled={!size || busy}><SwitchCamera/></button>
+            </div>
+            <div className="lens-modes" role="group" aria-label="Camera mode">
+                {onMode ? modes.map(name => <button key={name} type="button" aria-label={name[0].toUpperCase() + name.slice(1)} aria-pressed={mode === name}
+                    disabled={busy || !!frames.length} onClick={() => { onMode(name); setZoom(1); setPanel(""); }}>{name}</button>) :
+                    <span>Chat</span>}
+            </div>
         </div>
     </div>;
 }
