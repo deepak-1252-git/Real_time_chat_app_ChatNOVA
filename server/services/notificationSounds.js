@@ -51,4 +51,15 @@ async function emitAlertTone(io, kind, actor, recipient, connectionId) {
     }
 }
 
-module.exports = { validQuietHours, quietNow, emitAlertTone };
+// A browser may ring without a Firebase token. Apply the same caller and
+// schedule restrictions before allowing a sound on this user's web sockets.
+async function canRingWeb(recipient, actor) {
+    const [user, muted] = await Promise.all([
+        User.findById(recipient).select("preferences.notificationSound preferences.quietHours").lean(),
+        Mute.exists({ recipient, actor })
+    ]);
+    return Boolean(user && !muted && user.preferences?.notificationSound !== false &&
+        !quietNow(user.preferences?.quietHours, new Date()));
+}
+
+module.exports = { validQuietHours, quietNow, emitAlertTone, canRingWeb };

@@ -1,3 +1,4 @@
+const { canRingWeb } = require("./notificationSounds");
 const { sendCallPush } = require("./mobilePush");
 const { randomUUID } = require("node:crypto");
 
@@ -25,12 +26,19 @@ module.exports = function callSessions(io, connectedPeers) {
     }
     function alertPhones(call) {
         if (call.winner || call.closed || call.expiresAt <= Date.now()) return;
-        const visible = new Set();
+        // Visibility can be stale after Android suspends the WebView.
+        // It can enable a fast path but must never veto a push.
+        const foreground = new Map();
         for (const id of call.devices) {
             const data = io.sockets.sockets.get(id)?.data;
-            if (data?.callForeground && data.identity?.sessionId) visible.add(String(data.identity.sessionId));
+            if (data?.nativeRing && data.callForeground && data.identity?.sessionId) {
+                foreground.set(String(data.identity.sessionId), id);
+            }
         }
-        void sendCallPush(call, false, visible);
+        void sendCallPush(call, false, (sessionId, payload) => {
+            const id = foreground.get(sessionId);
+            if (id && call.devices.has(id)) send(id, "call:ring", payload);
+        });
     }
     function silence(call) {
         call.offer = null;
@@ -41,6 +49,14 @@ module.exports = function callSessions(io, connectedPeers) {
         call.devices.add(id);
         send(id, "call:incoming", { callId: call.id, callerId: call.caller, callType: call.callType,
             offer: call.offer, expiresAt: call.expiresAt });
+        const device = io.sockets.sockets.get(id);
+        if (!device || device.data.identity?.mobile || device.data.nativeRing) return;
+        call.webSound ??= canRingWeb(call.peer, call.caller).catch(() => false);
+        void call.webSound.then(allowed => {
+            if (allowed && !call.closed && !call.winner && call.devices.has(id) && call.expiresAt > Date.now()) {
+                send(id, "call:web-ring", { callId: call.id });
+            }
+        });
     }
     function close(call, reason) {
         if (byUser.get(call.caller) !== call) return;
@@ -89,9 +105,10 @@ module.exports = function callSessions(io, connectedPeers) {
                 }).catch(() => respond(unavailable)).finally(() => { pending--; });
             });
         }
-        listen("call:ready", async ({ visible }, ack) => {
+        listen("call:ready", async ({ visible, nativeRing }, ack) => {
             socket.data.callsReady = true;
             socket.data.callForeground = visible !== false;
+            socket.data.nativeRing = nativeRing === true;
             const call = byUser.get(user);
             if (call && call.peer === user && !call.winner && !call.devices.has(socket.id)) {
                 if (!await connectedPeers(call.caller, user)) {

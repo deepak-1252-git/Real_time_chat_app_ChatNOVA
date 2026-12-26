@@ -5,7 +5,9 @@ const User = require("../models/userModel");
 const { checkConfig, errorCode } = require("./pushConfig");
 const configuration = checkConfig(process.env);
 const pushEnabled = () => configuration === "READY" || configuration === "ADC";
-if (!pushEnabled() && (process.env.FCM_PROJECT_ID || process.env.RENDER === "true")) {
+if (pushEnabled()) {
+    console.info("Android push configuration:", configuration);
+} else if (process.env.FCM_PROJECT_ID || process.env.RENDER === "true") {
     console.warn("Android push configuration:", configuration);
 }
 let auth;
@@ -50,16 +52,47 @@ function callPayload(token, account, call, ended, now = Date.now()) {
             event: ended ? "ring_end_v1" : "ring_v1", account: String(account),
             callId: call.id, media: call.callType, expiresAt: String(call.expiresAt)
         },
-        android: { priority: ended ? "normal" : "high", ttl: ended ? "45s" : remaining + "s" }
+        android: { priority: "high", ttl: ended ? "45s" : remaining + "s" }
     } };
 }
 
-async function sendCallPush(call, ended = false, visible = new Set()) {
-    return sendPush(call.peer, null, null, { call, ended, visible });
+// Keep ordinary delivery logs bounded and independent of user IDs, tokens and content.
+const lastReport = new Map();
+function report(kind, status) {
+    const label = alerts.has(kind) || ["ring", "ring_end"].includes(kind) ? kind : "activity";
+    const key = label + "/" + status;
+    const now = Date.now();
+    if (now - (lastReport.get(key) ?? -Infinity) < 30000) return;
+    lastReport.set(key, now);
+    console.info("Android push:", label, status);
+}
+
+async function deliver({ _id, pushToken }, data, kind) {
+    try {
+        auth ??= new GoogleAuth({ scopes: ["https://www.googleapis.com/auth/firebase.messaging"] });
+        const client = await auth.getClient();
+        const url = "https://fcm.googleapis.com/v1/projects/" + process.env.FCM_PROJECT_ID + "/messages:send";
+        await client.request({ method: "POST", url, data, timeout: 8000 });
+        report(kind, "ACCEPTED");
+        return "ACCEPTED";
+    } catch (error) {
+        // Provider errors can contain credentials and device tokens. Never log them.
+        const code = errorCode(error);
+        console.warn("Android FCM:", code);
+        if (code === "UNREGISTERED") {
+            await DeviceSession.updateOne({ _id, pushToken }, { $unset: { pushToken: 1, activityV2: 1, callAlerts: 1 } });
+        }
+        return code;
+    }
+}
+
+async function sendCallPush(call, ended = false, notifyForeground) {
+    return sendPush(call.peer, null, null, { call, ended, notifyForeground });
 }
 
 async function sendPush(recipient, kind, target, ring) {
     if (!pushEnabled()) return;
+    const label = ring ? (ring.ended ? "ring_end" : "ring") : kind;
     try {
         const user = await User.findById(recipient).select("authVersion preferences.quietHours").lean();
         if (!user) return;
@@ -71,30 +104,24 @@ async function sendPush(recipient, kind, target, ring) {
         const sessions = await DeviceSession.find({ ...(ring && { callAlerts: true }), userId: recipient, authVersion: user.authVersion ?? 0,
             mobile: true, revokedAt: null, expiresAt: { $gt: new Date() }, pushToken: { $type: "string" }
         }).select("_id +pushToken activityV2").lean();
-        if (!sessions.length) return;
-        auth ??= new GoogleAuth({ scopes: ["https://www.googleapis.com/auth/firebase.messaging"] });
-        const client = await auth.getClient();
-        const url = "https://fcm.googleapis.com/v1/projects/" + process.env.FCM_PROJECT_ID + "/messages:send";
-        await Promise.all(sessions.map(async ({ _id, pushToken, activityV2 }) => {
-            try {
-                if (ring && !ring.ended && (ring.call.closed || ring.call.winner ||
-                    ring.visible.has(String(_id)) || ring.call.notified.has(String(_id)))) return;
-                if (ring?.ended && !ring.call.notified.has(String(_id))) return;
-                const data = ring ? callPayload(pushToken, recipient, ring.call, ring.ended) :
-                    payload(pushToken, kind, recipient, target, activityV2 === true);
-                if (!data) return;
-                if (ring && !ring.ended) ring.call.notified.add(String(_id));
-                await client.request({ method: "POST", url, data, timeout: 8000 });
-            } catch (error) {
-                const code = errorCode(error);
-                console.warn("Android FCM:", code);
-                if (code === "UNREGISTERED") {
-                    await DeviceSession.updateOne({ _id, pushToken }, { $unset: { pushToken: 1, activityV2: 1, callAlerts: 1 } });
-                }
+        if (!sessions.length) return report(label, "NO_DEVICE");
+        await Promise.all(sessions.map(async session => {
+            const id = String(session._id);
+            if (ring && !ring.ended && (ring.call.closed || ring.call.winner || ring.call.notified.has(id))) return;
+            if (ring?.ended && !ring.call.notified.has(id)) return;
+            const data = ring ? callPayload(session.pushToken, recipient, ring.call, ring.ended) :
+                payload(session.pushToken, kind, recipient, target, session.activityV2 === true);
+            if (!data) return;
+            if (ring && !ring.ended) {
+                ring.call.notified.add(id);
+                // Only this opted-in session gets the local signal. Never send a token to a socket.
+                // Android de-duplicates both transports by account and call ID.
+                try { ring.notifyForeground?.(id, data.message.data); }
+                catch { report("ring", "SOCKET_UNAVAILABLE"); }
             }
+            await deliver(session, data, label);
         }));
     } catch (error) {
-        // Provider errors can contain credentials and device tokens. Never log them.
         console.warn("Android FCM:", errorCode(error));
     }
 }
