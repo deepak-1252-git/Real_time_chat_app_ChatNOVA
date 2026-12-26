@@ -281,3 +281,40 @@ body[data-call-pip] .call-peer {
     .video-call-controls { gap: 8px; padding: 8px; }
     .video-call-controls button { width: 46px; height: 46px; }
 }
+
+.voice-signals {
+    display: flex;
+    justify-content: center;
+    gap: 18px;
+    margin: 14px auto 0;
+    font-size: 12px;
+    color: #d9efe9;
+}
+.voice-signals span { display: inline-flex; gap: 6px; align-items: center; }
+.voice-signals span::before {
+    content: "";
+    width: 7px;
+    height: 7px;
+    border-radius: 50%;
+    background: #91a09d;
+}
+.voice-signals [data-active="true"]::before {
+    background: #52f0ae;
+    box-shadow: 0 0 0 3px #52f0ae24;
+}
+.video-audio-status { display: block; font-size: 12px; font-weight: 400; }
+
+.call-test-box button.refresh-call-audio {
+    display: inline-flex;
+    gap: 6px;
+    align-items: center;
+    margin: 12px 0 -12px;
+    min-height: 44px;
+    color: #a7f3d0;
+    background: transparent;
+    font-size: 13px;
+    padding: 8px 12px;
+}
+.call-test-box button.refresh-call-audio:hover { background: #ffffff12; }
+.call-test-overlay { overflow-y: auto; }
+.call-test-overlay .call-test-box { max-width: calc(100vw - 24px); margin-block: auto; }

@@ -34,6 +34,10 @@ import CallDeviceCheck from "../components/calls/CallDeviceCheck";
 import CallingOverlay from "../components/calls/CallingOverlay";
 import IncomingCallOverlay from "../components/calls/IncomingCallOverlay";
 import ConnectedCallOverlay from "../components/calls/ConnectedCallOverlay";
+import { retryMicrophone } from "../components/calls/retryMicrophone";
+import CallTone from "../components/calls/CallTone";
+import useCallHealth from "../hooks/useCallHealth";
+import { networkReady } from "../hooks/callHealth";
 import CallAudio from "../components/calls/CallAudio";
 import VideoCall from "../components/calls/VideoCall";
 
@@ -204,6 +208,7 @@ function Chat() {
         setupRef.current = null;
         setSetup(null);
     }, []);
+    const [playbackKey, setPlaybackKey] = useState(0);
     const [remoteStreams, setRemoteStreams] = useState(null);
 
     // ---------------------------------------------------------
@@ -294,12 +299,14 @@ function Chat() {
     const {prepare, confirm, cancelAttempt, sendIceCandidate, sendIceRestartOffer, sendIceRestartAnswer,
         endCall: sendSocketEndCall, setCallHandlers} = useCallChannel(user?.id);
         
+    const [audibleInvite, setAudibleInvite] = useState(null);
     const [incomingId, setIncomingId] = useState(null);
     const [callNotice, setCallNotice] = useState("");
 
     const handleMediaCleanup = useCallback(() => {
         sendSocketEndCall();
         setIncomingId(null);
+        setAudibleInvite(null);
         dismissSetup();
         setRemoteStreams(null);
     }, [dismissSetup, sendSocketEndCall]);
@@ -325,6 +332,7 @@ function Chat() {
         setIsCameraOff,
 
         createPeerConnection,
+        initiateIceRestart,
         createOffer,
         createAnswer,
 
@@ -398,6 +406,7 @@ function Chat() {
                 setCallStatus("incoming");
             },
 
+            onWebRing: ({ callId }) => { if (!android) setAudibleInvite(callId); },
             onCallAnswered: handleCallAnswered,
             onIceCandidate: handleRemoteIceCandidate,
             onCallEnded: ({reason}) => {
@@ -478,18 +487,23 @@ function Chat() {
         };
     }, [cleanupCall]);
 
+    const answered = callStatus === "answered";
+    const health = useCallHealth(answered, peerConnectionRef);
     useEffect(() => {
-        if (callStatus !== "connected") return;
+        if (!answered) return;
         const pc = peerConnectionRef.current;
+        if (!pc) return;
+        const waiting = () => peerConnectionRef.current === pc && !networkReady(pc);
+        const retry = setTimeout(() => {
+            if (waiting()) void initiateIceRestart();
+        }, 10000);
         const timer = setTimeout(() => {
-            if (pc && peerConnectionRef.current === pc &&
-                !["connected", "completed"].includes(pc.iceConnectionState)) {
-                cleanupCall();
-                setCallNotice("Could not establish a media connection. Check your network or call relay and try again.");
-            }
+            if (!waiting()) return;
+            cleanupCall();
+            setCallNotice("Audio connection failed. Try another network or check the TURN relay.");
         }, 30000);
-        return () => clearTimeout(timer);
-    }, [callStatus, cleanupCall, peerConnectionRef]);
+        return () => { clearTimeout(retry); clearTimeout(timer); };
+    }, [answered, cleanupCall, peerConnectionRef, initiateIceRestart]);
 
     function openDeviceCheck(type, incoming = false) {
         const peer = incoming ? caller : selectedUser;
@@ -538,7 +552,7 @@ function Chat() {
             transferred = true;
             signal.removeEventListener("abort", discard);
             setCallType(check.type);
-            setCallStatus(check.incoming ? "connected" : "calling");
+            setCallStatus(check.incoming ? "answered" : "calling");
             dismissSetup();
         } finally {
             signal.removeEventListener("abort", discard);
@@ -601,6 +615,19 @@ function Chat() {
                 : "Microphone muted"
         );
     };
+
+    async function retryAudio() {
+        const pc = peerConnectionRef.current;
+        const stream = localStreamRef.current;
+        if (!pc || !stream) return;
+        setPlaybackKey(key => key + 1);
+        if (!networkReady(pc)) {
+            void initiateIceRestart();
+            return;
+        }
+        await retryMicrophone(pc, stream, () => peerConnectionRef.current === pc &&
+            localStreamRef.current === stream, options => navigator.mediaDevices.getUserMedia(options));
+    }
 
     const endCall = cleanupCall;
 
@@ -838,6 +865,9 @@ function Chat() {
                 <button type="button" aria-label="Dismiss call notice" onClick={() => setCallNotice("")}>×</button></div>}
             {setup && <CallDeviceCheck setup={setup} onJoin={joinPreparedCall}
                 onCancel={() => setup.incoming ? endCall(setup.peer) : dismissSetup()} />}
+            {callStatus === "calling" && <CallTone />}
+            {callStatus === "incoming" && !setup && incomingId && audibleInvite === incomingId &&
+                <CallTone incoming volume={user?.preferences?.notificationVolume} />}
             {callStatus === "calling" && (
                 <CallingOverlay
                     selectedUser={selectedUser}
@@ -859,9 +889,11 @@ function Chat() {
                 />
             )}
 
-            {callStatus === "connected" &&
+            {answered &&
                 callType === "audio" && (
                     <ConnectedCallOverlay
+                        health={health}
+                        onRetry={retryAudio}
                         caller={caller}
                         selectedUser={selectedUser}
                         displayName={caller ? callerUsername : selectedUsername}
@@ -872,10 +904,11 @@ function Chat() {
                         onEndCall={() => endCall(callPeer.current || caller)}
                     />
                 )}
-            {callStatus === "connected" &&
+            {answered &&
                 callType === "video" &&
                 (
                     <VideoCall
+                        audioStatus={health.status}
                         localStream={localStreamRef.current}
                         remoteStream={remoteStreams?.video}
                         picture={caller ? callerUserPicture : selectedUserPicture}
@@ -888,7 +921,7 @@ function Chat() {
                     />
                 )
             }
-            {callStatus === "connected" && <CallAudio stream={remoteStreams?.audio}/>}
+            {answered && <CallAudio key={playbackKey} stream={remoteStreams?.audio}/>}
         </div >
     );
 }

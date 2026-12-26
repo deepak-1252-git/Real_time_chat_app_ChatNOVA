@@ -7,7 +7,7 @@ const descriptions = {
     unavailable: "This build does not include Firebase configuration.",
     registering: "Connecting this device…",
     blocked: "Allow notifications in Android settings, then try again.",
-    enabled: "Alerts are on for calls, messages, groups, requests and activity. Names and message text stay hidden.",
+    enabled: "This phone is registered. Names and message text stay hidden.",
     disabled: "Get alerts on this phone, even when ChatNOVA is open.",
     removing: "Turning off alerts…",
     server: "The server hasn’t enabled push yet. Try again after setup.",
@@ -15,16 +15,34 @@ const descriptions = {
     "remove-failed": "Could not turn off alerts. Try again."
 };
 
+function ChannelSettings({ channels }) {
+    const [error, setError] = useState(false);
+    const warning = id => channels?.[id] === "blocked" ? " · Off" : channels?.[id] === "silent" ? " · Silent" : "";
+    return <>
+        {hasCallMedia && <div className="settings-row">
+            <div><strong>Android sound settings</strong>
+                <span>{channels?.enabled === false ? "Notifications are blocked in Android settings." :
+                    error ? "Open Android settings, then Apps, ChatNOVA, Notifications." :
+                    "Choose a ringtone or change how alerts appear."}</span>
+            </div>
+            {["calls", "messages"].map(id => <button key={id} type="button"
+                onClick={() => callMedia.channelSettings({ channel: id }).catch(() => setError(true))}>
+                {id === "calls" ? "Calls" : "Messages"}{warning(id)}
+            </button>)}
+        </div>}
+    </>;
+}
+
 export default function AndroidAlerts() {
     const state = useSyncExternalStore(subscribePush, getPushState);
     const enabled = state === "enabled" || state === "remove-failed";
-    const [fullScreen, setFullScreen] = useState(null);
+    const [channels, setChannels] = useState(null);
     const [error, setError] = useState(false);
     useEffect(() => {
         if (!enabled || !hasCallMedia) return;
         let active = true;
         function refresh() {
-            callMedia.callSettings().then(info => { if (active) setFullScreen(info.allowed); }).catch(() => {});
+            callMedia.callSettings().then(info => { if (active) setChannels(info); }).catch(() => {});
         }
         refresh();
         window.addEventListener("chatnova-resume", refresh);
@@ -43,7 +61,8 @@ export default function AndroidAlerts() {
                 disabled={["checking", "unavailable", "registering", "removing"].includes(state)}
                 onClick={() => enabled ? disablePush() : enablePush()}><span /></button>}
         </div>
-        {enabled && fullScreen === false && <div className="settings-row">
+        {enabled && <ChannelSettings channels={channels} />}
+        {enabled && channels?.allowed === false && <div className="settings-row">
             <div><strong>Full-screen calls</strong>
                 <span>{error ? "Open special app access in Android settings." :
                     "Allow incoming calls on your lock screen. You can still use notification buttons."}</span>

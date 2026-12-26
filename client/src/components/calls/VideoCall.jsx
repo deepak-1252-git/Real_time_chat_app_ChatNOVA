@@ -50,7 +50,7 @@ function useFloatingTile() {
         onPointerCancel: finish, onLostPointerCapture: finish, onClick: swap } };
 }
 
-export default function VideoCall({ localStream, remoteStream, remoteUserName, picture, isMuted,
+export default function VideoCall({ audioStatus, localStream, remoteStream, remoteUserName, picture, isMuted,
     isCameraOff, onMute, onCamera, onEndCall }) {
     const local = useCallPlayback(localStream, "video");
     const remote = useCallPlayback(remoteStream, "video");
@@ -77,7 +77,7 @@ export default function VideoCall({ localStream, remoteStream, remoteUserName, p
                 aria-label="Swap video views" aria-pressed={swapped} title="Drag to move or tap to swap"/>
         </div>
         <div className="call-heading">
-            <span className="remote-user-name">{name}</span>
+            <span className="remote-user-name">{name}{audioStatus && audioStatus !== "Connected" && <small className="video-audio-status">{audioStatus}</small>}</span>
             {pip.supported && <button type="button" aria-label="Minimize video call" onClick={pip.minimize}>
                 <PictureInPicture2 size={22}/>
             </button>}

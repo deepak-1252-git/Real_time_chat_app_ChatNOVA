@@ -34,7 +34,7 @@ async function credentials() {
         finally { silent = false; process.stdout.write("\n"); }
     }
     try {
-        const store = pathOnly(await terminal.question("Original keystore path (.jks or .keystore): "));
+        const store = pathOnly(await terminal.question("Original keystore path (.p12, .jks or .keystore): "));
         if (!store || !existsSync(store)) throw new Error("Keystore file not found.");
         const alias = (await terminal.question("Original key alias: ")).trim();
         const storePass = await password("Keystore password (hidden): ");

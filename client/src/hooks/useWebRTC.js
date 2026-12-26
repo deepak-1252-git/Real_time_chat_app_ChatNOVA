@@ -67,7 +67,7 @@ function useWebRTC({
             const remote = {};
             peerConnection.ontrack = ({ track }) => {
                 if (peerConnectionRef.current !== peerConnection) return;
-                if (remote[track.kind]?.getTrackById(track.id)) return;
+                if (remote[track.kind]?.getTrackById(track.id) === track) return;
                 remote[track.kind] = new MediaStream([track]);
                 onRemoteStream?.({ ...remote });
             };
@@ -80,6 +80,7 @@ function useWebRTC({
             };
 
             peerConnection.oniceconnectionstatechange = () => {
+                if (peerConnectionRef.current !== peerConnection) return;
                 const iceState = peerConnection.iceConnectionState;
 
                 console.log("ICE connection state:", iceState);
@@ -218,7 +219,7 @@ function useWebRTC({
     initiateIceRestartHandlerRef.current = initiateIceRestart;
 
     useEffect(() => {
-        if (callStatus !== "connected" || !canInitiateRestartRef.current || !Number.isFinite(renewAfter.current)) return;
+        if (callStatus !== "answered" || !canInitiateRestartRef.current || !Number.isFinite(renewAfter.current)) return;
         function refreshIfDue() {
             if (Date.now() < renewAfter.current) return;
             renewAfter.current = Date.now() + 30000;
@@ -314,7 +315,7 @@ function useWebRTC({
             console.log("Remote answer set successfully");
             await processPendingIceCandidates(peerConnection);
 
-            if (peerConnectionRef.current === peerConnection) setCallStatus("connected");
+            if (peerConnectionRef.current === peerConnection) setCallStatus("answered");
         } catch (error) {
             console.error(
                 "Failed to set remote answer:",
@@ -455,7 +456,6 @@ function useWebRTC({
         restartAttemptsRef.current = 0;
         restartTargetUserIdRef.current = null;
         canInitiateRestartRef.current = false;
-        initiateIceRestartHandlerRef.current = null;
 
         if (localStreamRef.current) {
             localStreamRef.current.getTracks().forEach((track) => {
@@ -511,6 +511,7 @@ function useWebRTC({
         setIsCameraOff,
 
         createPeerConnection,
+        initiateIceRestart,
         createOffer,
         createAnswer,
 

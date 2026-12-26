@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useRef } from "react";
 import socket from "../socket";
+import { getPushState } from "../android/pushState";
 import { hasCallMedia, callMedia } from "../android/callMedia";
 
 export function finishIncoming(id) {
@@ -7,8 +8,8 @@ export function finishIncoming(id) {
 }
 
 function endRemote(id) {
+    if (id) finishIncoming(id);
     if (id && socket.connected) {
-        finishIncoming(id);
         socket.emit("call:end", { callId:id });
     }
 }
@@ -24,7 +25,7 @@ export default function useCallChannel(userId) {
     useEffect(() => {
         if (!userId) return;
         const visibility = visible => {
-            if (socket.connected) socket.emit("call:ready", { visible });
+            if (socket.connected) socket.emit("call:ready", { visible, nativeRing: hasCallMedia });
         };
         const ready = () => visibility(!document.hidden);
         const pause = () => visibility(false);
@@ -38,6 +39,14 @@ export default function useCallChannel(userId) {
             current.current = { id:data.callId, peer:data.callerId, ready:false, ice:[] };
             handlers.current.onIncomingCall?.(data);
         };
+        const ring = data => {
+            if (!hasCallMedia || document.hidden || data?.account !== String(userId) ||
+                !data?.callId || current.current?.id !== data.callId || getPushState() !== "enabled") return;
+            // The server has already checked the session, quiet hours and muted callers.
+            // FCM can arrive before or after this event. Both use the same native call ID.
+            callMedia.ringIncoming({ callId: data.callId, account: data.account,
+                media: data.media, expiresAt: data.expiresAt }).catch(() => {});
+        };
         const active = callback => data => {
             if (data?.callId && current.current?.id === data.callId) handlers.current[callback]?.(data);
         };
@@ -48,7 +57,8 @@ export default function useCallChannel(userId) {
             handlers.current.onCallEnded?.(data);
         };
         const events = {
-            connect:ready, disconnect:reset, "call:incoming":incoming, "call:ended":ended,
+            connect:ready, disconnect:reset, "call:incoming":incoming, "call:ring":ring, "call:ended":ended,
+            "call:web-ring":active("onWebRing"),
             "call:answered":active("onCallAnswered"), "call:ice":active("onIceCandidate"),
             "call:restart:offer":active("onIceRestartOffer"), "call:restart:answer":active("onIceRestartAnswer")
         };

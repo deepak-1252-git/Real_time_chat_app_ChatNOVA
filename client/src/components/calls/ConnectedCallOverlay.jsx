@@ -1,9 +1,11 @@
 import { useEffect, useState } from "react";
-import { Mic, MicOff, PhoneOff } from "lucide-react";
+import { Mic, MicOff, PhoneOff, RefreshCw } from "lucide-react";
 import SpeakerButton from "./SpeakerButton";
 import Avatar from "../globalcomp/Avatar";
 
 export default function ConnectedCallOverlay({
+    health,
+    onRetry,
     caller,
     selectedUser,
     displayName,
@@ -13,9 +15,19 @@ export default function ConnectedCallOverlay({
     onMute,
     onEndCall
 }) {
-    const [started] = useState(() => Date.now());
+    const { started, status } = health;
+    const [retry, setRetry] = useState("");
+    async function refresh() {
+        if (retry === "pending") return;
+        setRetry("pending");
+        try {
+            await onRetry();
+            setRetry("");
+        } catch { setRetry("failed"); }
+    }
     const [seconds, setSeconds] = useState(0);
     useEffect(() => {
+        if (!started) return;
         const timer = setInterval(() => setSeconds(Math.floor((Date.now() - started) / 1000)), 1000);
         return () => clearInterval(timer);
     }, [started]);
@@ -30,8 +42,13 @@ export default function ConnectedCallOverlay({
                 <Avatar src={profilePicture} name={name} className="call-avatar" size={88} />
                 <h2>{name}</h2>
                 <p>
-                    <time>{duration}</time> · Connected
+                    {started && <><time>{duration}</time> · </>}{status}
                 </p>
+                {started && (health.mic !== null || health.remote !== null) &&
+                    <div className="voice-signals" aria-label="Audio activity">
+                        {health.mic !== null && <span data-active={!isMuted && health.mic}>{isMuted ? "Muted" : "Mic"}</span>}
+                        {health.remote !== null && <span data-active={health.remote}>Incoming</span>}
+                    </div>}
                 <div className="incoming-call-actions">
                     <SpeakerButton />
                     <button
@@ -46,6 +63,11 @@ export default function ConnectedCallOverlay({
                         <PhoneOff />
                     </button>
                 </div>
+                {(started || status === "No incoming audio" || status === "No outgoing audio" || status === "Microphone unavailable") &&
+                    <button type="button" className="refresh-call-audio" disabled={retry === "pending"}
+                    onClick={refresh}><RefreshCw size={14} aria-hidden="true" />
+                    {retry === "pending" ? "Retrying…" : "Retry audio"}</button>}
+                {retry === "failed" && <p role="status">Check microphone access and try again.</p>}
             </section>
         </div>
     );
