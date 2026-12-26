@@ -1,6 +1,16 @@
 export const designs = Object.freeze({
-    light: "Doodle light", purple: "Doodle purple", spooky: "Spooky",
-    constellation: "Constellation", scribble: "Scribble", plain: "Plain"
+    light: "Doodle light",
+    purple: "Doodle purple",
+    spooky: "Spooky",
+    constellation: "Constellation",
+    scribble: "Scribble",
+    plain: "Plain",
+    "ocean-sunset": "Ocean Sunset",
+    "doodle-days": "Doodle Days",
+    "moon-club": "Moon Club",
+    "road-trip": "Road Trip",
+    "star-dust": "Star Dust",
+
 });
 export const defaultDesign = "light";
 

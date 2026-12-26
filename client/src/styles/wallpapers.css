@@ -1,29 +1,108 @@
-/* The only image sources are bundled, repeating tiles. The tint never covers messages. */
-[data-wallpaper="light"] { --tile: url("/wallpapers/light.svg"); --paper: #f1f6ee; }
-[data-wallpaper="purple"] { --tile: url("/wallpapers/purple.svg"); --paper: #f4edff; }
-[data-wallpaper="spooky"] { --tile: url("/wallpapers/spooky.svg"); --paper: #fff1df; }
-[data-wallpaper="constellation"] { --tile: url("/wallpapers/constellation.svg"); --paper: #eaf2ff; }
-[data-wallpaper="scribble"] { --tile: url("/wallpapers/scribble.svg"); --paper: #fff6ec; }
-[data-wallpaper="plain"] { --tile: none; --paper: var(--bg-canvas); }
-[data-wallpaper] { --dim: transparent; }
-body[data-chatnova-theme="dark"] [data-wallpaper]:not([data-wallpaper="plain"]) {
+[data-wallpaper="light"] {
+    --tile: url("/wallpapers/light.svg");
+    --paper: #f1f6ee;
+}
+
+[data-wallpaper="purple"] {
+    --tile: url("/wallpapers/purple.svg");
+    --paper: #f4edff;
+}
+
+[data-wallpaper="spooky"] {
+    --tile: url("/wallpapers/spooky.svg");
+    --paper: #fff1df;
+}
+
+[data-wallpaper="constellation"] {
+    --tile: url("/wallpapers/constellation.svg");
+    --paper: #eaf2ff;
+}
+
+[data-wallpaper="scribble"] {
+    --tile: url("/wallpapers/scribble.svg");
+    --paper: #fff6ec;
+}
+
+[data-wallpaper="doodle-days"] {
+    --tile: url("/wallpapers/doodle-days.svg");
+    --paper: #e6f6f1;
+}
+
+[data-wallpaper="moon-club"] {
+    --tile: url("/wallpapers/moon-club.svg");
+    --paper: #f4edff;
+}
+
+[data-wallpaper="road-trip"] {
+    --tile: url("/wallpapers/road-trip.svg");
+    --paper: #fff3e3;
+}
+
+[data-wallpaper="star-dust"] {
+    --tile: url("/wallpapers/star-dust.svg");
+    --paper: #eaf2ff;
+}
+
+[data-wallpaper="plain"] {
+    --tile: none;
+    --paper: var(--bg-canvas);
+}
+
+[data-wallpaper] {
+    --dim: transparent;
+}
+
+body[data-chatnova-theme="dark"] [data-wallpaper]:not([data-wallpaper="plain"], [data-wallpaper="ocean-sunset"]) {
     --dim: #0208145c;
     --tile-blend: screen;
 }
-body[data-chatnova-theme="dark"] [data-wallpaper="light"] { --paper: #182e27; }
-body[data-chatnova-theme="dark"] [data-wallpaper="purple"] { --paper: #30213d; }
-body[data-chatnova-theme="dark"] [data-wallpaper="spooky"] { --paper: #392426; }
-body[data-chatnova-theme="dark"] [data-wallpaper="constellation"] { --paper: #162746; }
-body[data-chatnova-theme="dark"] [data-wallpaper="scribble"] { --paper: #312931; }
 
-.chat-page main[data-wallpaper] :is(.message-list,.group-messages,.group-empty),
-.wall-preview, .wall-sample {
+body[data-chatnova-theme="dark"] [data-wallpaper="light"] {
+    --paper: #182e27;
+}
+
+body[data-chatnova-theme="dark"] [data-wallpaper="purple"] {
+    --paper: #30213d;
+}
+
+body[data-chatnova-theme="dark"] [data-wallpaper="spooky"] {
+    --paper: #392426;
+}
+
+body[data-chatnova-theme="dark"] [data-wallpaper="constellation"] {
+    --paper: #162746;
+}
+
+body[data-chatnova-theme="dark"] [data-wallpaper="scribble"] {
+    --paper: #312931;
+}
+
+body[data-chatnova-theme="dark"] [data-wallpaper="doodle-days"] {
+    --paper: #11312f;
+}
+
+body[data-chatnova-theme="dark"] [data-wallpaper="moon-club"] {
+    --paper: #2c1e40;
+}
+
+body[data-chatnova-theme="dark"] [data-wallpaper="road-trip"] {
+    --paper: #392825;
+}
+
+body[data-chatnova-theme="dark"] [data-wallpaper="star-dust"] {
+    --paper: #111f3e;
+}
+
+.chat-page main[data-wallpaper] :is(.message-list, .group-messages, .group-empty),
+.wall-preview,
+.wall-sample {
     background-color: var(--paper);
     background-image: linear-gradient(var(--dim), var(--dim)), var(--tile);
     background-repeat: repeat;
     background-blend-mode: normal, var(--tile-blend, normal);
     background-size: auto, 282px 282px;
 }
+
 .chat-page main[data-wallpaper] .group-empty {
     margin: 0;
     padding: 22px;
@@ -31,9 +110,19 @@ body[data-chatnova-theme="dark"] [data-wallpaper="scribble"] { --paper: #312931;
     display: grid;
     align-content: safe center;
 }
-.chat-page .group-bar .wall-icon { padding: 0; flex: none; color: var(--brand); }
-.chat-page .group-bar .open-group-details { min-width: 0; }
-.contact-drawer .wall-entry, .settings-card .wall-entry {
+
+.chat-page .group-bar .wall-icon {
+    padding: 0;
+    flex: none;
+    color: var(--brand);
+}
+
+.chat-page .group-bar .open-group-details {
+    min-width: 0;
+}
+
+.contact-drawer .wall-entry,
+.settings-card .wall-entry {
     display: flex;
     gap: 12px;
     align-items: center;
@@ -46,9 +135,24 @@ body[data-chatnova-theme="dark"] [data-wallpaper="scribble"] { --paper: #312931;
     color: var(--text-primary);
     font: inherit;
 }
-.wall-entry small { display: block; margin-top: 4px; font-size: 13px; color: var(--text-secondary); }
-.wall-entry svg { margin-left: auto; flex: none; color: var(--brand); }
-.wall-entry:hover strong { color: var(--brand); }
+
+.wall-entry small {
+    display: block;
+    margin-top: 4px;
+    font-size: 13px;
+    color: var(--text-secondary);
+}
+
+.wall-entry svg {
+    margin-left: auto;
+    flex: none;
+    color: var(--brand);
+}
+
+.wall-entry:hover strong {
+    color: var(--brand);
+}
+
 .wall-sample {
     display: block;
     flex: none;
@@ -58,6 +162,7 @@ body[data-chatnova-theme="dark"] [data-wallpaper="scribble"] { --paper: #312931;
     border: 1px solid var(--border-subtle);
     background-size: auto, 156px 156px;
 }
+
 .wall-dialog[open] {
     box-sizing: border-box;
     width: min(438px, 100vw - 24px - var(--safe-left) - var(--safe-right));
@@ -71,20 +176,32 @@ body[data-chatnova-theme="dark"] [data-wallpaper="scribble"] { --paper: #312931;
     box-shadow: var(--shadow-modal);
     font: 14px/1.45 Inter, sans-serif;
 }
-.wall-dialog::backdrop { background: #041b15a6; }
+
+.wall-dialog::backdrop {
+    background: #041b15a6;
+}
+
 .wall-sheet {
     display: flex;
     flex-direction: column;
     max-height: calc(100dvh - 28px - 2 * max(var(--safe-top), var(--safe-bottom)));
 }
-.wall-sheet header, .wall-sheet footer {
+
+.wall-sheet header,
+.wall-sheet footer {
     display: flex;
     align-items: center;
     justify-content: space-between;
     gap: 8px;
     padding: 12px 18px;
 }
-.wall-sheet h2 { margin: 0; font-size: 18px; letter-spacing: -.4px; }
+
+.wall-sheet h2 {
+    margin: 0;
+    font-size: 18px;
+    letter-spacing: -.4px;
+}
+
 .wall-sheet button {
     display: grid;
     place-items: center;
@@ -97,9 +214,23 @@ body[data-chatnova-theme="dark"] [data-wallpaper="scribble"] { --paper: #312931;
     font: inherit;
     font-weight: 600;
 }
-.wall-sheet button:hover { background: var(--bg-hover); }
-.wall-options { overflow: auto; overscroll-behavior: contain; padding: 0 18px 6px; }
-.wall-options p { color: var(--text-secondary); margin: 0 0 12px; font-size: 13px; }
+
+.wall-sheet button:hover {
+    background: var(--bg-hover);
+}
+
+.wall-options {
+    overflow: auto;
+    overscroll-behavior: contain;
+    padding: 0 18px 6px;
+}
+
+.wall-options p {
+    color: var(--text-secondary);
+    margin: 0 0 12px;
+    font-size: 13px;
+}
+
 .wall-preview {
     padding: 18px 14px;
     display: grid;
@@ -107,20 +238,29 @@ body[data-chatnova-theme="dark"] [data-wallpaper="scribble"] { --paper: #312931;
     border-radius: 16px;
     background-size: auto, 218px 218px;
 }
-.wall-preview > span {
+
+.wall-preview>span {
     padding: 8px 12px;
     background: var(--bubble-in);
     box-shadow: 0 1px 4px #05131f14;
     border-radius: 12px 12px 12px 3px;
     justify-self: start;
 }
-.wall-preview > span + span {
+
+.wall-preview>span+span {
     border-radius: 12px 12px 3px 12px;
     justify-self: end;
     background: var(--bubble-out);
     color: #fff;
 }
-.wall-grid { display: grid; grid-template-columns: repeat(3,minmax(0,1fr)); gap: 10px; margin: 16px 0 6px; }
+
+.wall-grid {
+    display: grid;
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+    gap: 10px;
+    margin: 16px 0 6px;
+}
+
 .wall-grid label {
     position: relative;
     gap: 6px;
@@ -131,13 +271,48 @@ body[data-chatnova-theme="dark"] [data-wallpaper="scribble"] { --paper: #312931;
     align-items: center;
     border-radius: 12px;
 }
-.wall-grid input { position: absolute; inset: 0; width: 100%; height: 100%; margin: 0; opacity: 0; cursor: pointer; }
-.wall-grid label:focus-within { outline: 2px solid var(--brand); outline-offset: 3px; }
-.wall-inherit { grid-column: 1 / -1; padding: 8px; background: var(--bg-subtle); }
-.wall-inherit .wall-sample { width: 30px; height: 30px; border-radius: 8px; }
-.wall-option { flex-direction: column; text-align: center; }
-.wall-option .wall-sample { width: 100%; height: clamp(54px, 10vh, 84px); }
-.wall-grid input:checked + .wall-sample { border: 2px solid var(--brand); }
+
+.wall-grid input {
+    position: absolute;
+    inset: 0;
+    width: 100%;
+    height: 100%;
+    margin: 0;
+    opacity: 0;
+    cursor: pointer;
+}
+
+.wall-grid label:focus-within {
+    outline: 2px solid var(--brand);
+    outline-offset: 3px;
+}
+
+.wall-inherit {
+    grid-column: 1 / -1;
+    padding: 8px;
+    background: var(--bg-subtle);
+}
+
+.wall-inherit .wall-sample {
+    width: 30px;
+    height: 30px;
+    border-radius: 8px;
+}
+
+.wall-option {
+    flex-direction: column;
+    text-align: center;
+}
+
+.wall-option .wall-sample {
+    width: 100%;
+    height: clamp(54px, 10vh, 84px);
+}
+
+.wall-grid input:checked+.wall-sample {
+    border: 2px solid var(--brand);
+}
+
 .wall-check {
     position: absolute;
     top: 6px;
@@ -151,12 +326,96 @@ body[data-chatnova-theme="dark"] [data-wallpaper="scribble"] { --paper: #312931;
     place-items: center;
     pointer-events: none;
 }
-.wall-inherit .wall-check { position: static; margin-left: auto; }
-.wall-sheet footer { border-top: 1px solid var(--border-subtle); }
-.wall-sheet footer button { padding: 0 14px; }
-.wall-sheet footer button:last-child { flex: 1; background: var(--brand-solid); color: #fff; }
-.wall-sheet footer button:last-child:hover { background: var(--brand-pressed); }
+
+.wall-inherit .wall-check {
+    position: static;
+    margin-left: auto;
+}
+
+.wall-sheet footer {
+    border-top: 1px solid var(--border-subtle);
+}
+
+.wall-sheet footer button {
+    padding: 0 14px;
+}
+
+.wall-sheet footer button:last-child {
+    flex: 1;
+    background: var(--brand-solid);
+    color: #fff;
+}
+
+.wall-sheet footer button:last-child:hover {
+    background: var(--brand-pressed);
+}
+
+
+[data-wallpaper="ocean-sunset"] {
+    --paper: #d89873;
+    --tile: url("/wallpapers/ocean-sunset.webp");
+    --dim: rgb(12 34 49 / 7%);
+    --tile-blend: normal;
+}
+
+body[data-chatnova-theme="dark"] [data-wallpaper="ocean-sunset"] {
+    --paper: #233746;
+    --dim: rgb(4 15 31 / 44%);
+}
+
+.chat-page main[data-wallpaper="ocean-sunset"] {
+    container: sunset-chat / size;
+}
+
+.chat-page main[data-wallpaper="ocean-sunset"] :is(.message-list, .group-messages, .group-empty),
+.wall-sample[data-wallpaper="ocean-sunset"],
+.wall-preview[data-wallpaper="ocean-sunset"] {
+    background-size: cover;
+    background-repeat: no-repeat;
+    background-position: 50% 39%;
+}
+
+.wall-preview[data-wallpaper="ocean-sunset"] {
+    --tile: url("/wallpapers/ocean-sunset-wide.webp");
+}
+
+@container sunset-chat (min-aspect-ratio: 4/5) {
+    .chat-page main[data-wallpaper="ocean-sunset"] :is(.message-list, .group-messages, .group-empty) {
+        --tile: url("/wallpapers/ocean-sunset-wide.webp");
+    }
+}
+
+@supports not (container-type: size) {
+    @media (orientation: landscape) {
+        .chat-page main[data-wallpaper="ocean-sunset"] {
+            --tile: url("/wallpapers/ocean-sunset-wide.webp");
+        }
+    }
+}
+
+/* Small notices can be bare text on the patterned backgrounds. Give those
+   notices their own solid surface over the sunset and water. */
+.chat-page main[data-wallpaper="ocean-sunset"] :is(.no-messages, .thread-status, .history-pager [role="alert"], .group-empty h3, .group-empty p) {
+    justify-self: center;
+    padding: 8px 13px;
+    background: var(--bg-panel);
+    color: var(--text-primary);
+    border-radius: 14px;
+    box-shadow: 0 1px 5px #0415271f;
+}
+
+.chat-page main[data-wallpaper="ocean-sunset"] .message-bubble {
+    box-shadow: 0 1px 5px #04152726;
+}
+
 @media (max-width: 380px) {
-    .wall-grid { grid-template-columns: repeat(2,minmax(0,1fr)); }
-    .wall-options, .wall-sheet header, .wall-sheet footer { padding-inline: 12px; }
+    .wall-grid {
+        grid-template-columns: repeat(2, minmax(0, 1fr));
+    }
+
+    .wall-options,
+    .wall-sheet header,
+    .wall-sheet footer {
+        padding-inline: 12px;
+    }
 }
