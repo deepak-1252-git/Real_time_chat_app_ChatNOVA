@@ -1,7 +1,7 @@
 {
   "appId": "com.chatnova.app",
   "appName": "ChatNOVA",
-  "webDir": "dist",
+  "webDir": "dist-android",
   "server": { "hostname": "localhost", "androidScheme": "https", "cleartext": false },
   "android": { "allowMixedContent": false, "loggingBehavior": "none" },
   "plugins": {

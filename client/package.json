@@ -8,6 +8,10 @@
     "android:sync": "node scripts/android.mjs sync",
     "android:debug": "node scripts/android.mjs debug",
     "android:release": "node scripts/android.mjs release",
+    "android:verify": "node scripts/checkDownload.mjs",
+    "android:unsigned": "node scripts/android.mjs unsigned",
+    "release:kit": "npm run android:unsigned && node scripts/packageKit.mjs",
+    "test:kit": "node --test test/releaseKit.test.mjs",
     "build": "vite build",
     "lint": "oxlint",
     "preview": "vite preview"

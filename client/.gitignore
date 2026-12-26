@@ -25,3 +25,7 @@ dist-ssr
 .env
 .env.*
 !.env.example
+
+# Keep native assets and local release kits out of the web deployment.
+dist-android/
+release-kits/

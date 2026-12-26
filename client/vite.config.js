@@ -14,6 +14,8 @@ export default defineConfig(({ mode }) => {
         throw new Error("Set NativeSession.origin to the canonical HTTPS backend origin.");
     }
     return {
+        // Capacitor must never replace the web host's dist/index.html.
+        build: { outDir: android ? "dist-android" : "dist" },
         plugins: [react(), android && {
             name: "android-startup",
             transformIndexHtml: { order: "pre", handler: html => html.replace("/src/main.jsx", "/src/android/bootstrap.js") }
@@ -25,6 +27,8 @@ export default defineConfig(({ mode }) => {
             "import.meta.env.VITE_WEB_SESSION_PROXY": JSON.stringify("false")
         } : {
             "import.meta.env.VITE_WEB_SESSION_PROXY": JSON.stringify(String(sessionProxyEnabled(env))),
+            "import.meta.env.VITE_SOCKET_URL": JSON.stringify(env.VITE_SOCKET_URL ||
+                (sessionProxyEnabled(env) ? env.VITE_API_URL : undefined)) ?? "undefined",
             "import.meta.env.VITE_GOOGLE_SIGN_IN": JSON.stringify(google),
             "import.meta.env.VITE_API_URL": JSON.stringify((env.VITE_API_URL || "").replace(/\/$/, "")) },
         server: { proxy: { "/api": target, "/socket.io": { target, ws: true } } }
