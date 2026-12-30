@@ -1,3 +1,4 @@
+import { chatLifetime } from "../cache/chatRetention.js";
 import { cache, attachPhoneCache } from "../cache/client";
 import { clearPreviews, purgePending, requirePurge } from "./previewCleanup";
 import { nativeSession } from "./bridge";
@@ -5,6 +6,11 @@ import { day, eligible, historyKey, prune, snapshot } from "./snapshots";
 
 // Android WebView's private origin, excluded from Android backups. Reads are
 // gated by the owner returned from the native vault, never by localStorage.
+// Keep the identity and inbox needed to restore a chat with the same
+// upper bound as its history. Feed, activity and post previews keep their own limit.
+function previewLimit(key) {
+    return historyKey(key) || ["me", "connections", "inbox", "groups"].includes(key[0]) ? chatLifetime : day;
+}
 const dbName = "chatnova-preview-v1";
 function openDatabase() {
     return new Promise((resolve, reject) => {
@@ -107,7 +113,7 @@ async function connect(db, initialOwner) {
         clearTimeout(timers.get(name));
         if (row.owner !== owner) return;
         const now = Date.now();
-        const deadline = Math.min(row.saved + day, prune(row.key[0], row.data, now));
+        const deadline = Math.min(row.saved + previewLimit(row.key), prune(row.key[0], row.data, now));
         if (deadline <= now) { forget(name); return false; }
         if (historyKey(row.key)) {
             histories.set(name, row.saved);
@@ -130,14 +136,14 @@ async function connect(db, initialOwner) {
     const ready = [];
     if (!owner || rows.some(row => !row || row.owner !== owner || !Array.isArray(row.key) ||
         !eligible(row.key) || !Number.isFinite(row.saved) || row.saved > now + 60000) ||
-        !rows.some(row => row.key[0] === "me" && row.data?.id === owner && row.saved > now - day)) {
+        !rows.some(row => row.key[0] === "me" && row.data?.id === owner && row.saved > now - chatLifetime)) {
         clear();
     } else {
         // Validate everything before exposing even one preview. Reapply the
         // same allowlist and time limits to rows saved by older app versions.
         try {
             for (const row of rows) {
-                if (row.saved <= now - day) continue;
+                if (row.saved <= now - previewLimit(row.key)) continue;
                 const data = snapshot(row.key, row.data, now);
                 if (data) ready.push({ ...row, data });
             }

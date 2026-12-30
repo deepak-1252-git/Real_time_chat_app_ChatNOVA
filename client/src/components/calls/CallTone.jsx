@@ -35,6 +35,7 @@ export default function CallTone({ incoming = false, volume = "medium" }) {
             const state = () => { if (audio.current === ctx) setBlocked(ctx.state !== "running"); };
             ctx.onstatechange = state;
             source.start();
+            if (incoming) source.stop(ctx.currentTime + 30);
             state();
             ctx.resume().catch(state);
         } catch {

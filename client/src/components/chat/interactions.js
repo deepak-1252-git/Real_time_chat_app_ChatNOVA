@@ -10,7 +10,7 @@ export function dragIntent(dx, dy, mic = false) {
 export function quoteText(row) {
     if (!row) return "View original message";
     if (row.stickerId) return "Sticker · " + row.stickerId;
-    if (row.photo) return "Photo";
+    if (row.photo) return (row.message ?? row.text) === "Sticker" ? "Sticker" : "Photo";
     if (row.voiceMs) return "Voice note";
     return (row.message ?? row.text ?? "").replace(/\s+/g, " ").slice(0, 96);
 }

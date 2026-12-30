@@ -5,29 +5,51 @@ import { postsApi } from "./postsApi";
 export default function CommentEditor({ path, busy, draft, setDraft, hint }) {
     const input = useRef(null);
     const [part, setPart] = useState(null);
-    const [results, setResults] = useState(null);
+    const [suggestions, setSuggestions] = useState(new Map());
     const [active, setActive] = useState(0);
     const query = part?.query;
-    const names = !busy && part && results?.query === query ? results.usernames : [];
+    const known = suggestions.get(query);
+    const names = busy || query === undefined ? [] : known || [...new Set(
+        Array.from(suggestions.values()).flat().filter(name => name.startsWith(query))
+    )].slice(0, 6);
+    // Warm the empty prefix on open. Preview previous allowed results while
+    // the server checks a new prefix against the current block and mute lists.
     useEffect(() => {
-        if (query === undefined || busy) return;
+        if (!draft) setPart(null);
+    }, [draft]);
+    useEffect(() => {
+        if (busy) return;
+        const prefix = query ?? "";
+        if (suggestions.has(prefix)) return;
         const controller = new AbortController();
-        const timer = setTimeout(async () => {
+        async function load() {
             try {
-                const url = path + "/mention-suggestions?" + new URLSearchParams({ q: query });
+                const url = path + "/mention-suggestions?" + new URLSearchParams({ q: prefix });
                 const response = await postsApi(url, { signal: controller.signal });
                 const { usernames } = await response.json();
-                if (!controller.signal.aborted) setResults({ query, usernames });
-            } catch { if (!controller.signal.aborted) setResults(null); }
-        }, 150);
-        return () => { clearTimeout(timer); controller.abort(); };
-    }, [query, path, busy]);
+                if (controller.signal.aborted) return;
+                setSuggestions(old => {
+                    const next = new Map(old);
+                    if (next.size >= 32) next.delete(Array.from(next.keys()).find(key => key !== ""));
+                    next.set(prefix, usernames);
+                    return next;
+                });
+                setActive(0);
+            } catch { /* Keep typing available when offline. */ }
+        }
+        void load();
+        return () => controller.abort();
+    }, [query, path, busy, suggestions]);
+    useEffect(() => {
+        const clear = () => setSuggestions(new Map());
+        window.addEventListener("focus", clear);
+        return () => window.removeEventListener("focus", clear);
+    }, []);
     function scan(event) {
         const el = event.currentTarget;
         const token = el.selectionStart === el.selectionEnd ? mentionAt(el.value, el.selectionStart) : null;
         setPart(token);
         setActive(0);
-        setResults(old => old?.query === token?.query ? old : null);
     }
     function pick(username) {
         const next = insertMention(draft, part, username);
@@ -41,7 +63,7 @@ export default function CommentEditor({ path, busy, draft, setDraft, hint }) {
     }
     function keys(e) {
         if (!names.length || e.nativeEvent.isComposing) return;
-        if (e.key === "Enter" && !e.shiftKey) pick(names[active]);
+        if (e.key === "Enter" && !e.shiftKey) pick(names[active] || names[0]);
         else if (e.key === "ArrowDown" || e.key === "ArrowUp")
             setActive(i => (i + (e.key === "ArrowDown" ? 1 : -1) + names.length) % names.length);
         else if (e.key === "Escape") setPart(null);

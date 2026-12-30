@@ -1,7 +1,9 @@
+import { flipCamera } from "../components/calls/flipCamera";
+import { Mic, MicOff, PhoneOff, Maximize2 } from "lucide-react";
 import { loadCamera, preloadCamera } from "../components/media/cameraPreload";
 import { android } from "../android/bridge";
 import { getPushState } from "../android/pushState";
-import { hasMobileLayer, usePhone } from "../hooks/useMobileBack";
+import { hasMobileLayer, useMobileBack, usePhone } from "../hooks/useMobileBack";
 import { useTabSwipe } from "../hooks/useTabSwipe";
 import { normalize } from "../components/sidebar/inboxModel";
 import { useVisualViewport } from "../hooks/useVisualViewport";
@@ -29,6 +31,7 @@ import useDiscoverUsers from "../hooks/useDiscoverUsers";
 
 import ProfileMenu from "../components/profilemenu/ProfileMenu";
 import Sidebar from "../components/sidebar/Sidebar";
+import { SharedSticker } from "../components/chat/StickerPreview";
 import ChatWindow from "../components/chat/ChatWindow";
 import CallDeviceCheck from "../components/calls/CallDeviceCheck";
 import CallingOverlay from "../components/calls/CallingOverlay";
@@ -51,7 +54,8 @@ const GroupManager = lazy(() => import("../components/groups/GroupManager"));
 
 const UserProfileView = lazy(() => import("../components/people/UserProfileView"));
 const CameraDialog = lazy(loadCamera);
-const CommunityFeed = lazy(() => import("../components/social/CommunityFeed"));
+const loadFeed = () => import("../components/social/CommunityFeed");
+const CommunityFeed = lazy(loadFeed);
 const ActivityInbox = lazy(() => import("../components/activity/ActivityInbox"));
 const SettingsView = lazy(() => import("../components/profilemenu/SettingsView"));
 
@@ -74,6 +78,17 @@ function Chat() {
     const hasSubView = showingProfile || isActivityView || isSettingsView || isReportsView || isReviewView;
     const groupId = !hasSubView && viewParams.has("group") ? viewParams.get("group").toLowerCase() || "invalid" : null;
     const groupInbox = useGroupInbox();
+    useEffect(() => {
+        if (!user?.id || hasSubView || groupId || selectedUser || viewParams.get("view") === "feed" ||
+            navigator.connection?.saveData || /2g/.test(navigator.connection?.effectiveType || "")) return;
+        let live = true;
+        const timer = setTimeout(() => {
+            if (document.hidden || !navigator.onLine) return;
+            void loadFeed().catch(() => {});
+            void import("../components/social/usePostPages").then(mod => live && mod.warmFeed()).catch(() => {});
+        }, 1300);
+        return () => { live = false; clearTimeout(timer); };
+    }, [user?.id, hasSubView, groupId, selectedUser, viewParams]);
     const [manageId, setManageId] = useState(null);
     const view = !groupId && !hasSubView && viewParams.get("view") === "feed" ? "feed" : "inbox";
     const [activityUnreadRead] = usePrivateRead(["activity", "unread"], async signal => {
@@ -208,6 +223,7 @@ function Chat() {
         setupRef.current = null;
         setSetup(null);
     }, []);
+    const [inCallChat, setInCallChat] = useState(false);
     const [playbackKey, setPlaybackKey] = useState(0);
     const [remoteStreams, setRemoteStreams] = useState(null);
 
@@ -305,6 +321,7 @@ function Chat() {
 
     const handleMediaCleanup = useCallback(() => {
         sendSocketEndCall();
+        setInCallChat(false);
         setIncomingId(null);
         setAudibleInvite(null);
         dismissSetup();
@@ -406,7 +423,7 @@ function Chat() {
                 setCallStatus("incoming");
             },
 
-            onWebRing: ({ callId }) => { if (!android) setAudibleInvite(callId); },
+            onWebRing: ({ callId }) => { if (!android || getPushState() !== "enabled") setAudibleInvite(callId); },
             onCallAnswered: handleCallAnswered,
             onIceCandidate: handleRemoteIceCandidate,
             onCallEnded: ({reason}) => {
@@ -630,6 +647,21 @@ function Chat() {
     }
 
     const endCall = cleanupCall;
+    // The selected conversation can change while this connection stays live.
+    const callId = callPeer.current || caller;
+    const person = connections.find(item => String(item.userId) === String(callId)) ||
+        onlineUsers.find(item => String(item.userId) === String(callId));
+    const callName = person?.username || callId || "Call";
+    function chatDuringCall() {
+        setPanel(null);
+        setInCallChat(true);
+        if (callId && selectedUser !== callId) selectUser(callId);
+    }
+    useMobileBack(answered && !inCallChat, chatDuringCall);
+    function switchLens() {
+        const pc = peerConnectionRef.current, stream = localStreamRef.current;
+        return flipCamera(pc, stream, () => pc === peerConnectionRef.current && stream === localStreamRef.current);
+    }
 
     const onlineIds = new Set(onlineUsers.map((item) => String(item.userId)));
 
@@ -797,7 +829,7 @@ function Chat() {
     };
     return (
         <div ref={frame} className={`chat-page ${detail ? "mobile-chat-open" : "mobile-sidebar-open"}`}
-            data-tabs={showTabs}>
+            data-tabs={showTabs} data-in-call={answered && inCallChat}>
             <ProfileMenu user={user} onOpen={open} active={panel || (isOwnProfile ? "profile" : isActivityView ? "activity" : (isSettingsView || isReportsView || isReviewView) ? "settings" : view)} connected={connected}
                 unread={groupInbox.total + Object.values(unreadCounts).reduce((total, count) => total + count, 0)}
                 activityUnread={activityUnread} />
@@ -820,6 +852,12 @@ function Chat() {
                     onRemoved={() => { closePanel(); if (groupId === manageId) setView("inbox"); }}
                     onClose={closePanel}/>}
             </Suspense>
+            {android && <SharedSticker contacts={enrichedConnections} groups={groupInbox} onSend={job => {
+                uploads.enqueue(job);
+                setPanel(null);
+                if (job.thread) selectGroup(job.thread.id);
+                else selectUser(job.peer);
+            }}/>}
             {panel === "logout" && <SignOutDialog onClose={closePanel}/>}
             {mobileTab ? <div className="tab-deck" data-moving={pages.length > 1}>
                 {pages.map(name => <div className="tab-surface" data-page={name} key={name}
@@ -896,8 +934,8 @@ function Chat() {
                         onRetry={retryAudio}
                         caller={caller}
                         selectedUser={selectedUser}
-                        displayName={caller ? callerUsername : selectedUsername}
-                        profilePicture={caller ? callerUserPicture : selectedUserPicture}
+                        displayName={callName} minimized={inCallChat} onChat={chatDuringCall}
+                        profilePicture={person?.profilePicture}
                         callType={callType}
                         isMuted={isMuted}
                         onMute={toggleMute}
@@ -911,8 +949,8 @@ function Chat() {
                         audioStatus={health.status}
                         localStream={localStreamRef.current}
                         remoteStream={remoteStreams?.video}
-                        picture={caller ? callerUserPicture : selectedUserPicture}
-                        remoteUserName={caller ? callerUsername : selectedUsername}
+                        picture={person?.profilePicture}
+                        remoteUserName={callName} minimized={inCallChat} onChat={chatDuringCall} onFlip={switchLens}
                         isMuted={isMuted}
                         isCameraOff={isCameraOff}
                         onMute={toggleMute}
@@ -921,6 +959,15 @@ function Chat() {
                     />
                 )
             }
+            {answered && inCallChat && <div className="call-strip" role="group" aria-label="Ongoing call">
+                <button type="button" onClick={() => setInCallChat(false)} aria-label="Return to call">
+                    <Maximize2 size={17}/><span>{callName} · {callType === "video" ? "Video" : "Voice"} call</span>
+                </button>
+                <button type="button" onClick={toggleMute} aria-label={isMuted ? "Unmute" : "Mute"}>
+                    {isMuted ? <MicOff size={19}/> : <Mic size={19}/>}
+                </button>
+                <button type="button" onClick={endCall} aria-label="End call"><PhoneOff size={19}/></button>
+            </div>}
             {answered && <CallAudio key={playbackKey} stream={remoteStreams?.audio}/>}
         </div >
     );

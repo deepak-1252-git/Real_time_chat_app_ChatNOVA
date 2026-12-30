@@ -136,7 +136,7 @@ export default function GroupThread({ owner, thread, onBack, onManage, covered, 
         {actions.overlays}
         {revoked ? <p role="status">You no longer have access to this conversation.</p> : <>
             <div className="group-info">
-                <p><Clock3 size={14} aria-hidden="true"/> Messages expire after 24 hours</p>
+                <p><Clock3 size={14} aria-hidden="true"/> Messages expire after 72 hours</p>
                 {hasNextPage && <button type="button" disabled={isFetchingNextPage} onClick={() => {
                     setAtEnd(false);
                     void fetchNextPage({ cancelRefetch: false });

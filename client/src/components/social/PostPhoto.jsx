@@ -3,13 +3,13 @@ import PhotoViewer from "../globalcomp/PhotoViewer";
 import { useMedia } from "../../cache/useMedia";
 import { postsApi, storiesApi } from "./postsApi";
 
-export default function PostPhoto({ post, story = false, overlay = false, onLike }) {
+export default function PostPhoto({ post, story = false, overlay = false, priority = false, onLike }) {
     const box = useRef(null);
-    const [near, setNear] = useState(!window.IntersectionObserver);
+    const [near, setNear] = useState(priority || !window.IntersectionObserver);
     useEffect(() => {
         if (!window.IntersectionObserver) return;
         const observer = new IntersectionObserver(([entry]) => setNear(entry.isIntersecting),
-            { rootMargin: "1500px 0px" });
+            { rootMargin: "740px 0px" });
         observer.observe(box.current);
         return () => observer.disconnect();
     }, []);

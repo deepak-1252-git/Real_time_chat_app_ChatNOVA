@@ -1,7 +1,7 @@
-import { cache, threadKey, discard } from "./client.js";
+import { chatLifetime } from "./chatRetention.js";
+import { cache, threadKey, discard, phoneCache } from "./client.js";
 
-const lifetime = 86400000;
-export const live = (message, now = Date.now()) => Date.parse(message.createdAt) > now - lifetime;
+export const live = (message, now = Date.now()) => Date.parse(message.createdAt) > now - chatLifetime;
 const compare = (a, b) => Date.parse(a.createdAt) - Date.parse(b.createdAt) || String(a._id).localeCompare(String(b._id));
 
 export function mergeMessages(existing, incoming) {
@@ -95,6 +95,7 @@ export function expireChats(now = Date.now()) {
 }
 
 export function eraseMessages({ peer, ids }) {
+    phoneCache?.forgetHistory("thread", peer);
     const removed = new Set(ids);
     const key = threadKey(peer);
     cache.cancelQueries({ queryKey: key }, { revert: false });

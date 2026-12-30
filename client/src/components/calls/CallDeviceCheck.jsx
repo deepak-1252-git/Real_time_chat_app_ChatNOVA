@@ -80,7 +80,7 @@ export default function CallDeviceCheck({ setup, onCancel, onJoin }) {
             if (!active || signal.aborted) return;
             if (!granted || !navigator.mediaDevices?.getUserMedia) { setFallback(""); return; }
             try {
-                const stream = await navigator.mediaDevices.getUserMedia({ audio: true, video });
+                const stream = await navigator.mediaDevices.getUserMedia({ audio: true, video: video ? { facingMode: { ideal: "user" } } : false });
                 if (!active || signal.aborted) { stop(stream); return; }
                 owned = stream;
                 await join(setup, stream, () => {
@@ -152,7 +152,7 @@ function ManualCheck({ setup, onCancel, onJoin, errorText }) {
         }
         setError(""); setPhase("opening");
         try {
-            const next = await navigator.mediaDevices.getUserMedia({ audio: true, video });
+            const next = await navigator.mediaDevices.getUserMedia({ audio: true, video: video ? { facingMode: { ideal: "user" } } : false });
             if (signal.aborted || !dialog.current?.open) { stop(next); return; }
             owned.current = next;
             function lost() {

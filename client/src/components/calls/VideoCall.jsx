@@ -1,5 +1,6 @@
-import { useRef, useState } from "react";
-import { Mic, MicOff, PhoneOff, PictureInPicture2, Video, VideoOff } from "lucide-react";
+import { useEffect, useRef, useState } from "react";
+import { callMedia, hasCallMedia } from "../../android/callMedia";
+import { SwitchCamera, MessageCircle, Mic, MicOff, PhoneOff, PictureInPicture2, Video, VideoOff } from "lucide-react";
 import SpeakerButton from "./SpeakerButton";
 import Avatar from "../globalcomp/Avatar";
 import useCallPlayback from "../../hooks/useCallPlayback";
@@ -51,13 +52,53 @@ function useFloatingTile() {
 }
 
 export default function VideoCall({ audioStatus, localStream, remoteStream, remoteUserName, picture, isMuted,
-    isCameraOff, onMute, onCamera, onEndCall }) {
-    const local = useCallPlayback(localStream, "video");
+    isCameraOff, onMute, onCamera, onEndCall, onChat, onFlip, minimized }) {
+    const [hidden, setHidden] = useState(false);
+    const [revision, setRevision] = useState(0);
+    const [flipping, setFlipping] = useState(false);
+    const [lensError, setLensError] = useState(false);
+    const [rear, setRear] = useState(() => localStream?.getVideoTracks()[0]?.getSettings().facingMode === "environment");
+    const timer = useRef(null);
+    function reveal() {
+        clearTimeout(timer.current);
+        setHidden(false);
+        timer.current = setTimeout(() => setHidden(true), 3500);
+    }
+    useEffect(() => {
+        if (!minimized) reveal();
+        return () => clearTimeout(timer.current);
+    }, [minimized]);
+    useEffect(() => {
+        if (!hasCallMedia) return;
+        callMedia.navigation({ hidden: hidden && !minimized }).catch(() => {});
+    }, [hidden, minimized]);
+    useEffect(() => () => {
+        if (hasCallMedia) callMedia.navigation({ hidden: false }).catch(() => {});
+    }, []);
+    async function flip() {
+        if (flipping || isCameraOff) return;
+        setFlipping(true);
+        setLensError(false);
+        try { setRear(await onFlip() === "environment"); }
+        catch { setLensError(true); }
+        finally {
+            // addTrack on an existing local stream need not fire an addtrack event.
+            setRevision(value => value + 1);
+            setFlipping(false);
+        }
+    }
+    const local = useCallPlayback(localStream, "video", revision);
     const remote = useCallPlayback(remoteStream, "video");
     const { swapped, position, handlers } = useFloatingTile();
     const pip = useVideoPip(onEndCall);
     const name = remoteUserName || "Video call";
     return <div className="video-call" role="dialog" aria-label={"Video call with " + name}
+        data-minimized={minimized} data-hidden={hidden} data-rear={rear}
+        onClick={event => {
+            if (event.target.closest("button") || hidden) reveal();
+            else { clearTimeout(timer.current); setHidden(true); }
+        }}
+        onFocus={reveal} onKeyDown={reveal}
         data-dragging={position.dragging} style={{ "--tile-x": position.x, "--tile-y": position.y }}>
         <div className="call-stage">
             <div className={"call-view call-peer " + (swapped ? "call-tile" : "call-main")}>
@@ -78,10 +119,13 @@ export default function VideoCall({ audioStatus, localStream, remoteStream, remo
         </div>
         <div className="call-heading">
             <span className="remote-user-name">{name}{audioStatus && audioStatus !== "Connected" && <small className="video-audio-status">{audioStatus}</small>}</span>
+            <button type="button" aria-label="Chat during call" onClick={onChat}><MessageCircle size={22}/></button>
             {pip.supported && <button type="button" aria-label="Minimize video call" onClick={pip.minimize}>
                 <PictureInPicture2 size={22}/>
             </button>}
         </div>
+        {lensError && <button className="call-pip-error" type="button" onClick={() => setLensError(false)}>
+            Couldn’t switch cameras. Tap to dismiss.</button>}
         {pip.error && <p role="status" className="call-pip-error">Allow picture-in-picture in Android settings.</p>}
         {(remote.blocked || local.blocked) && <button className="call-play" type="button"
             onClick={() => { remote.retry(); local.retry(); }}>Tap to play video</button>}
@@ -89,10 +133,12 @@ export default function VideoCall({ audioStatus, localStream, remoteStream, remo
             <SpeakerButton video />
             <button type="button" className="call-control-button" aria-pressed={isMuted}
                 aria-label={isMuted ? "Unmute" : "Mute"} onClick={onMute}>{isMuted ? <MicOff/> : <Mic/>}</button>
-            <button type="button" className="call-control-button" aria-pressed={isCameraOff}
+            <button type="button" className="call-control-button" disabled={flipping} aria-pressed={isCameraOff}
                 aria-label={isCameraOff ? "Turn camera on" : "Turn camera off"} onClick={onCamera}>
                 {isCameraOff ? <VideoOff/> : <Video/>}
             </button>
+            <button type="button" className="call-control-button" aria-label="Flip camera"
+                disabled={flipping || isCameraOff} onClick={flip}><SwitchCamera/></button>
             <button type="button" className="end-call-button" aria-label="End call" onClick={onEndCall}>
                 <PhoneOff/>
             </button>

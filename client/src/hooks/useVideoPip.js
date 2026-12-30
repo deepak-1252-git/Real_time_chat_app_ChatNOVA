@@ -1,6 +1,6 @@
 import { useEffect, useLayoutEffect, useRef, useState } from "react";
 import { callMedia, hasCallMedia } from "../android/callMedia";
-import { useMobileBack } from "./useMobileBack";
+
 
 // Also cover the inbox between a remote hang-up and Android dismissing PiP.
 if (hasCallMedia) {
@@ -32,6 +32,5 @@ export default function useVideoPip(onEnd) {
         setError(false);
         callMedia.minimize().catch(() => setError(true));
     }
-    useMobileBack(hasCallMedia, minimize);
     return { supported, minimize, error };
 }

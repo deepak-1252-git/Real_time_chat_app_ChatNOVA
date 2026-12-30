@@ -1,11 +1,12 @@
 
 import { useInfiniteQuery } from "@tanstack/react-query";
-import { cache, denied } from "../../cache/client";
-import { communityFeed, profilePostPage } from "./postsApi";
+import { cache, denied, generation } from "../../cache/client";
+import { warmMedia } from "../../cache/useMedia";
+import { communityFeed, postsApi, profilePostPage } from "./postsApi";
 
-export function usePostPages(owner, enabled = true) {
+function pageOptions(owner, enabled = true) {
     const key = owner ? ["posts", owner, "scroll"] : ["feed", "scroll"];
-    const query = useInfiniteQuery({
+    return {
         queryKey: key, enabled, initialPageParam: null,
         queryFn: ({ pageParam, signal }) => {
             const timeout = AbortSignal.any([signal, AbortSignal.timeout(15000)]);
@@ -17,7 +18,23 @@ export function usePostPages(owner, enabled = true) {
             return communityFeed(params, timeout);
         },
         getNextPageParam: page => page.next ? { before: page.next, anchor: page.anchor } : undefined
-    });
+    };
+}
+
+export async function warmFeed() {
+    const key = ["feed", "scroll"];
+    const session = generation();
+    if (cache.getQueryData(key) || !navigator.onLine || document.hidden || navigator.connection?.saveData) return;
+    await cache.prefetchInfiniteQuery(pageOptions(null));
+    if (session !== generation() || document.hidden) return;
+    const posts = cache.getQueryData(key)?.pages[0]?.items || [];
+    await Promise.all(posts.slice(0, 2).map(post => warmMedia(["media", "post", post._id],
+        signal => postsApi(post._id + "/photo", { signal }), true)));
+}
+
+export function usePostPages(owner, enabled = true) {
+    const options = pageOptions(owner, enabled);
+    const query = useInfiniteQuery(options);
     const seen = new Set(), entries = [];
     const pages = denied(query.error) ? [] : query.data?.pages || [];
     for (const page of pages) for (const post of page.items) {
@@ -31,6 +48,6 @@ export function usePostPages(owner, enabled = true) {
         busy: query.isFetching, error: query.isError, offline: query.isPaused,
         next: () => query.fetchNextPage({ cancelRefetch: false }),
         refresh: () => query.refetch(),
-        restart: () => cache.resetQueries({ queryKey: key, exact: true })
+        restart: () => cache.resetQueries({ queryKey: options.queryKey, exact: true })
     };
 }

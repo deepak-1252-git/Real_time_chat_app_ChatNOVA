@@ -105,8 +105,8 @@ export default function CommunityFeed({ viewer, onFind, onProfile, onCamera }) {
             {!featured && !visible.length && !posts.busy && !posts.error && !posts.more && <div className="feed-empty">
                 {query ? "No matching posts." : mine ? "Share your first post from Camera." : "No posts yet."}
             </div>}
-            <div className="feed-grid">{visible.map(({ post, readAt }) =>
-                <PostCard key={post._id} post={post} readAt={readAt} owner={mine || post.author === viewer}
+            <div className="feed-grid">{visible.map(({ post, readAt }, index) =>
+                <PostCard key={post._id} priority={index < 2} post={post} readAt={readAt} owner={mine || post.author === viewer}
                     refresh={posts.refresh} onProfile={onProfile}/>)}</div>
             <MorePosts posts={posts}/>
         </div>

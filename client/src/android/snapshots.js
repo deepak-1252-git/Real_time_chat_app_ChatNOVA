@@ -1,3 +1,4 @@
+import { chatLifetime } from "../cache/chatRetention.js";
 // Only these read models can be persisted. Never serialize the query client,
 // a session response, upload ticket, attachment, mutation or pending send.
 const allowed = new Set(["me", "profile/me", "connections", "inbox", "groups/inbox",
@@ -17,7 +18,7 @@ function historySnapshot(key, data, now) {
     for (const m of source.messages.slice(-30).reverse()) {
         if (m.upload || m.pending || !oid(group ? m.id : m._id)) continue;
         const created = Date.parse(m.createdAt);
-        if (!(created <= now + 60000 && created + day > now)) continue;
+        if (!(created <= now + 60000 && created + chatLifetime > now)) continue;
         const text = group ? m.text : m.message;
         if (typeof text !== "string") continue;
         if ((remaining -= text.length) < 0) break;
@@ -66,7 +67,7 @@ export function prune(area, data, now) {
     if (area === "thread" || area === "group") {
         const page = area === "group" ? data.pages[0] : data;
         page.messages = page.messages.filter(m => {
-            const expires = Math.min(Date.parse(m.createdAt) + day,
+            const expires = Math.min(Date.parse(m.createdAt) + chatLifetime,
                 area === "group" ? Date.parse(m.expiresAt) : Infinity);
             if (!(expires > now)) return false;
             if (area === "group") m.until = performance.now() + expires - now;
@@ -77,7 +78,7 @@ export function prune(area, data, now) {
     }
     if (area === "inbox") {
         for (const [peer, row] of Object.entries(data.lastMessages)) {
-            const expires = Date.parse(row.createdAt) + day;
+            const expires = Date.parse(row.createdAt) + chatLifetime;
             if (expires > now) deadline = Math.min(deadline, expires);
             else {
                 delete data.lastMessages[peer];
@@ -86,7 +87,7 @@ export function prune(area, data, now) {
         }
     }
     if (area === "groups") for (const row of data.pages[0].groups) {
-        const expires = Math.min(Date.parse(row.last?.createdAt) + day, Date.parse(row.last?.expiresAt));
+        const expires = Math.min(Date.parse(row.last?.createdAt) + chatLifetime, Date.parse(row.last?.expiresAt));
         if (!(expires > now)) row.last = null;
         if (!row.last || !(row.unreadUntil > now)) row.unread = 0;
         if (row.last) deadline = Math.min(deadline, expires);

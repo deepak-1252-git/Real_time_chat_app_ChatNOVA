@@ -5,7 +5,7 @@ import { likeQueue } from "./likeQueue";
 import { postActionState } from "./postsApi";
 import "../../styles/post-like.css";
 
-export default function PostLikeButton({ post, readAt, refresh, likeRef }) {
+export default function PostLikeButton({ post, readAt, refresh, likeRef, compact = false }) {
     const [local, setLocal] = useState(null);
     const [message, setMessage] = useState("");
     const change = useRef(null);
@@ -49,7 +49,7 @@ export default function PostLikeButton({ post, readAt, refresh, likeRef }) {
             aria-label="Like post" aria-pressed={state.liked} onClick={() => change.current()}>
             <Heart size={23} aria-hidden="true" fill={state.liked ? "currentColor" : "none"} />
         </button>
-        <span aria-live="polite" aria-atomic="true">{state.count} {state.count === 1 ? "like" : "likes"}</span>
+        <span aria-live="polite" aria-atomic="true">{state.count}{!compact && (state.count === 1 ? " like" : " likes")}</span>
         {message && <p role="status">{message}</p>}
     </div>;
 }

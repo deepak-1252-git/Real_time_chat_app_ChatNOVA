@@ -11,6 +11,7 @@ import { generation } from "../../cache/client";
 import { validPhoto } from "../media/transfer";
 import { PhotoDialog } from "../media/PhotoDialog";
 import "../../styles/camera.css";
+import SaveMedia from "../media/SaveMedia";
 import VoicePlayer from "./VoicePlayer";
 
 const LiveCamera = lazy(() => import("../media/LiveCamera"));
@@ -98,7 +99,7 @@ export function SendPhotoDialog({ file, initialFilter, recipient, connected, onQ
     return <Modal className="photo-compose" label={title} onDismiss={() => !busy && onClose()}>
         <h2>{title}</h2>
         <PhotoEditor file={file} initialFilter={initialFilter} disabled={busy} ref={editor} onEdit={() => { draft.current = {}; setError(""); }}/>
-        <p>This photo expires with the chat message after 24 hours.</p>
+        <p>This photo expires with the chat message after 72 hours.</p>
         {!connected && <p role="status">Reconnect to send this photo.</p>}
         {error && <p role="alert">{error}</p>}
         <footer>
@@ -108,7 +109,7 @@ export function SendPhotoDialog({ file, initialFilter, recipient, connected, onQ
     </Modal>;
 }
 
-function VisibleAttachment({ peer, id, voiceMs, thread }) {
+function VisibleAttachment({ peer, id, voiceMs, thread, sticker }) {
     const resource = voiceMs ? import.meta.env.VITE_API_URL + "/api/messages/voice/" : endpoint;
     const path = thread ? (import.meta.env.VITE_API_URL || "") + "/api/groups/" + thread.id + "/messages/" + id + "/attachment" : resource + id;
     const key = thread ? ["media", "group", thread.id, thread.membership, id] : ["media", "chat", String(peer), id];
@@ -116,8 +117,8 @@ function VisibleAttachment({ peer, id, voiceMs, thread }) {
         signal => authFetch(path, { signal, cache: "no-store" }));
     if (error && !busy) return <button type="button" onClick={open}>Unavailable · Retry</button>;
     if (!url) return <AttachmentPlaceholder voiceMs={voiceMs}/>;
-    return voiceMs ? <VoicePlayer blob={blob} url={url} duration={voiceMs / 1000}/>
-        : <PhotoViewer src={url} alt="Shared chat photo" />;
+    return voiceMs ? <><VoicePlayer blob={blob} url={url} duration={voiceMs / 1000}/><SaveMedia blob={blob} url={url}/></>
+        : <PhotoViewer src={url} saveBlob={blob} alt={sticker ? "Shared sticker" : "Shared chat photo"} />;
 }
 
 function AttachmentPlaceholder({ voiceMs }) {
@@ -140,7 +141,7 @@ export function ChatAttachment(props) {
         observer.observe(node);
         return () => observer.disconnect();
     }, []);
-    return <div ref={box} className={"chat-photo " + (props.voiceMs ? "inline-voice" : "inline-photo")}>
+    return <div ref={box} data-sticker={props.sticker} className={"chat-photo " + (props.voiceMs ? "inline-voice" : "inline-photo")}>
         {visible ? <VisibleAttachment {...props}/> : <AttachmentPlaceholder voiceMs={props.voiceMs}/>}
     </div>;
 }

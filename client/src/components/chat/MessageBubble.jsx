@@ -84,7 +84,7 @@ export default function MessageBubble({ message, isMine, currentUserId, actions,
             {message.replyTo !== undefined && <Quote unavailable={!message.replyTo} row={actions.byId.get(message.replyTo)}
                 onJump={() => actions.jump(message.replyTo)}/>}
             {message.stickerId ? <Sticker id={message.stickerId}/> : (message.photo || message.voiceMs) ?
-                <ChatAttachment peer={isMine ? message.receiverId : message.senderId} thread={thread} id={id} voiceMs={message.voiceMs}/> :
+                <ChatAttachment peer={isMine ? message.receiverId : message.senderId} thread={thread} id={id} sticker={message.photo && body === "Sticker"} voiceMs={message.voiceMs}/> :
                 <div className="message-text" dir="auto">{shared ?
                     <Link className="shared-post-link" to={"/chat?view=feed&post=" + shared.slice(7)} state={{ fromChat: true }}>
                         <Image size={20}/> View shared post <ArrowUpRight size={16}/>

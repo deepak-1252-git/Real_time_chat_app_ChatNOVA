@@ -1,5 +1,5 @@
-import { useState, useEffect, useRef } from "react";
-import { Ellipsis, Globe2, LockKeyhole, MessageCircle, Send, Trash2, X } from "lucide-react";
+import { useState, useRef } from "react";
+import { EllipsisVertical, Globe2, LockKeyhole, MessageCircle, Share2, Trash2, X } from "lucide-react";
 import { profilePath } from "../../auth/postLinks";
 import Avatar from "../globalcomp/Avatar";
 import Modal from "../media/Modal";
@@ -20,15 +20,21 @@ const stamp = new Intl.DateTimeFormat(undefined, { day: "numeric", month: "short
 
 function preloadComments(id) {
     return cache.prefetchQuery(privateQuery(["comments", id, ""],
-        async signal => (await postsApi(id + "/comments", { signal })).json()));
+        async signal => (await postsApi(id + "/comments?sync=1", { signal })).json()));
 }
 
-function PostOptions({ post, owner, onClose, remove }) {
+function PostOptions({ post, owner, onClose, remove, anchor, onShare, readAt, refresh, onRemoved }) {
     const [confirm, setConfirm] = useState(false);
-    return <Modal className="post-sheet post-options" label="Post options" onDismiss={onClose}>
-        <header><h2>{confirm ? "Delete post?" : "Post options"}</h2>
+    const bounds = anchor.current?.getBoundingClientRect();
+    const position = confirm || !bounds ? undefined : {
+        position: "fixed", margin: 0, width: "186px", padding: 0, borderRadius: "18px",
+        inset: "auto", top: Math.max(8, Math.min(bounds.bottom + 6, window.innerHeight - 184)),
+        left: Math.max(8, Math.min(bounds.right - 186, window.innerWidth - 194))
+    };
+    return <Modal style={position} className={"post-sheet post-options" + (confirm ? "" : " quick-options")} label="Post options" onDismiss={onClose}>
+        {confirm && <header><h2>Delete post?</h2>
             <button type="button" aria-label="Close post options" onClick={onClose}><X size={20}/></button>
-        </header>
+        </header>}
         <div className="post-sheet-body">
             {confirm ? <>
                 <p>The photo, likes and comments will be removed. This can’t be undone.</p>
@@ -40,8 +46,14 @@ function PostOptions({ post, owner, onClose, remove }) {
                 </div>
 
             </> : <>
+                <button type="button" disabled={post.audience !== "everyone"} onClick={onShare}
+                    title={post.audience === "everyone" ? "Share post" : "Only public posts can be shared"}>
+                    <Share2 size={18}/> Share
+                </button>
+                {typeof post.saved === "boolean" && <PostSaveButton menu post={post} readAt={readAt}
+                    refresh={refresh} onRemoved={onRemoved}/>}
                 {owner ? <button type="button" className="post-danger" onClick={() => setConfirm(true)}>
-                    <Trash2 size={18}/> Delete post
+                    <Trash2 size={18}/> Delete
                 </button> : <PostReportButton post={post}/>}
             </>}
         </div>
@@ -57,22 +69,11 @@ function PostAuthor({ post, name, owner, onProfile }) {
         <a className="post-person" aria-label={label} href={profilePath(post.author)}>{author}</a>;
 }
 
-export default function PostCard({ post, owner, readAt, refresh, onProfile, onRemoved }) {
+export default function PostCard({ post, priority, owner, readAt, refresh, onProfile, onRemoved }) {
     const like = useRef(null);
-    const card = useRef(null);
+    const options = useRef(null);
     const [hidden, setHidden] = useState(false);
     const [error, setError] = useState("");
-    useEffect(() => {
-        if (hidden || !card.current) return;
-        if (!window.IntersectionObserver) { void preloadComments(post._id); return; }
-        const observer = new IntersectionObserver(([entry]) => {
-            if (!entry.isIntersecting) return;
-            observer.disconnect();
-            void preloadComments(post._id);
-        });
-        observer.observe(card.current);
-        return () => observer.disconnect();
-    }, [post._id, hidden]);
     async function remove() {
         close();
         setHidden(true);
@@ -91,37 +92,35 @@ export default function PostCard({ post, owner, readAt, refresh, onProfile, onRe
     const created = new Date(post.createdAt);
     const comments = () => setPanel("comments");
     if (hidden) return null;
-    return <article ref={card} className="post-card feed-tile" aria-label={"Post by " + name}>
-        <header className="post-head">
+    return <article className="post-card feed-tile" aria-label={"Post by " + name}>
+        <PostPhoto post={post} priority={priority} onLike={post.reaction ? () => like.current?.() : undefined}/>
+        <button ref={options} className="post-icon options-toggle" type="button" aria-label="Post options"
+            aria-haspopup="dialog" aria-expanded={panel === "options"} onClick={() => setPanel("options")}>
+            <EllipsisVertical size={22}/>
+        </button>
+        {error && <p role="alert">{error}</p>}
+        {post.caption && <p className="feed-caption" dir="auto">{post.caption}</p>}
+        <footer className="post-head">
             <div className="post-identity">
                 <PostAuthor post={post} owner={owner} name={name} onProfile={onProfile}/>
                 <div className="post-meta">
                     <time dateTime={post.createdAt} title={created.toLocaleString()}>{stamp.format(created)}</time>
-                    {isPublic ? <Globe2 size={12} aria-label={audience}/> : <><LockKeyhole size={12}/>{audience}</>}
+                    {isPublic ? <Globe2 size={12} aria-label={audience}/> : <LockKeyhole size={12} aria-label={audience}/>}
                 </div>
             </div>
-            <button className="post-icon" type="button" aria-label="Post options" title="Post options"
-                aria-haspopup="dialog" onClick={() => setPanel("options")}><Ellipsis size={22}/></button>
-        </header>
-        {error && <p role="alert">{error}</p>}
-        <PostPhoto post={post} onLike={post.reaction ? () => like.current?.() : undefined}/>
-        <div className="post-controls">
-            {post.reaction && <PostLikeButton likeRef={like} post={post} readAt={readAt} refresh={refresh}/>}
-            <button type="button" className="post-icon post-comment" title="Comment" aria-label="Comment"
-                aria-haspopup="dialog" onClick={comments}><MessageCircle size={23}/></button>
-            <button type="button" className="post-icon post-share" title={isPublic ? "Share post" : "Only public posts can be shared"}
-                aria-label="Share post" aria-haspopup="dialog" disabled={!isPublic} onClick={() => setPanel("share")}>
-                <Send size={22}/>
-            </button>
-            {typeof post.saved === "boolean" && <PostSaveButton post={post} readAt={readAt} refresh={refresh} onRemoved={onRemoved}/>}
-        </div>
-        <div className="post-footer">
-            {post.caption && <p className="feed-caption" dir="auto">{post.caption}</p>}
-            <button type="button" className="post-discussion" aria-haspopup="dialog" onClick={comments}>View comments</button>
-            <MakePublic post={post} owner={owner}/>
-        </div>
+            <div className="post-controls">
+                {post.reaction && <PostLikeButton compact likeRef={like} post={post} readAt={readAt} refresh={refresh}/>}
+                <button type="button" className="post-icon post-comment" title="Comments" aria-label="Comment"
+                    aria-haspopup="dialog" onPointerEnter={() => preloadComments(post._id)}
+                    onFocus={() => preloadComments(post._id)} onClick={comments}>
+                    <MessageCircle size={19}/>{post.commentCount ?? ""}
+                </button>
+            </div>
+        </footer>
+        <MakePublic post={post} owner={owner}/>
         {panel === "comments" && <PostComments post={post} onClose={close}/>}
         {panel === "share" && isPublic && <PostLinkActions id={post._id} onClose={close}/>}
-        {panel === "options" && <PostOptions post={post} owner={owner} onClose={close} remove={remove}/>}
+        {panel === "options" && <PostOptions post={post} owner={owner} onClose={close} remove={remove}
+            onShare={() => setPanel("share")} anchor={options} readAt={readAt} refresh={refresh} onRemoved={onRemoved}/>}
     </article>;
 }

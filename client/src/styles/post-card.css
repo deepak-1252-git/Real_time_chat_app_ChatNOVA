@@ -194,3 +194,43 @@ body[data-chatnova-theme] .photo-lightbox > button { min-width: 44px; min-height
         background: var(--border-strong);
     }
 }
+
+
+.post-card.feed-tile { position: relative; border-radius: 20px; box-shadow: 0 2px 6px #042e2010; }
+.feed-tile.post-card .post-image { aspect-ratio: 4 / 3; }
+.post-card.feed-tile button.options-toggle {
+    position: absolute; top: 11px; right: 11px; z-index: 1; height: 40px; width: 40px;
+    min-height: 40px; min-width: 40px; background: #ffffffe0; color: #20312f;
+    box-shadow: 0 1px 8px #001b1830; backdrop-filter: blur(12px);
+}
+.post-card.feed-tile button.options-toggle[aria-expanded=true] { outline: 2px solid #118263; outline-offset: 3px; }
+.post-card.feed-tile .feed-caption { margin: 0 15px; padding: 13px 0; font-size: 15px; line-height: 1.5; border-bottom: 1px solid var(--line); }
+.feed-tile .post-head { padding: 9px 13px; gap: 6px; }
+.feed-tile .post-head .post-controls { display: flex; flex-wrap: wrap; align-items: center; gap: 3px; padding: 0; color: var(--text-secondary); }
+.feed-tile .post-head .post-controls .post-like > span { color: inherit; margin: 0 7px 0 0; font-size: 13px; font-weight: 550; }
+.feed-tile.post-card .post-head button.post-icon {
+    width: auto; min-width: 35px; padding: 0 4px; display: flex; align-items: center; justify-content: center; gap: 5px;
+    font-size: 13px; font-weight: 550; font-variant-numeric: tabular-nums;
+}
+.feed-tile .post-controls svg { width: 19px; height: 19px; }
+.feed-tile .post-meta { font-size: 11px; }
+.feed-tile .post-visibility { padding-inline: 14px; }
+dialog.post-options.quick-options[open] {
+    background: color-mix(in srgb, var(--bg-panel) 91%, transparent); backdrop-filter: blur(18px);
+    box-shadow: 0 8px 36px #00161130; border: 1px solid var(--border-subtle); font-weight: 500;
+}
+dialog.post-options.quick-options::backdrop { background: #071b160e; }
+dialog.post-options.quick-options::before { display: none; }
+.quick-options.post-options .post-sheet-body { padding: 6px 12px; }
+.quick-options .post-sheet-body .post-like { margin: 0; border-block: 1px solid var(--line); }
+.quick-options.post-options .post-sheet-body button {
+    margin: 0; padding: 0 6px; justify-content: start; gap: 12px; background: transparent;
+    width: 100%; min-height: 46px; border-radius: 8px; font-size: 15px; font-weight: 500;
+}
+.quick-options.post-options .post-sheet-body button:hover { background: var(--bg-hover); }
+.quick-options.post-options button.post-bookmark { color: var(--brand); }
+.quick-options.post-options button.post-danger { color: var(--error-ink); }
+@media (max-width: 360px) {
+    .post-card .post-head { padding-inline: 8px; }
+    .feed-tile .post-head .post-controls { gap: 0; }
+}

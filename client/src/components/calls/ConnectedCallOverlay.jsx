@@ -1,10 +1,10 @@
 import { useEffect, useState } from "react";
-import { Mic, MicOff, PhoneOff, RefreshCw } from "lucide-react";
+import { MessageCircle, Mic, MicOff, PhoneOff, RefreshCw } from "lucide-react";
 import SpeakerButton from "./SpeakerButton";
 import Avatar from "../globalcomp/Avatar";
 
 export default function ConnectedCallOverlay({
-    health,
+    health, minimized, onChat,
     onRetry,
     caller,
     selectedUser,
@@ -36,7 +36,7 @@ export default function ConnectedCallOverlay({
         .join(":");
     const name = displayName || caller || selectedUser;
     return (
-        <div className="call-test-overlay">
+        <div className="call-test-overlay" style={minimized ? { display: "none" } : undefined}>
             <section className="call-test-box" role="dialog" aria-label="Connected call">
                 <span className="call-kind">{callType === "audio" ? "Voice call" : "Video call"}</span>
                 <Avatar src={profilePicture} name={name} className="call-avatar" size={88} />
@@ -50,6 +50,9 @@ export default function ConnectedCallOverlay({
                         {health.remote !== null && <span data-active={health.remote}>Incoming</span>}
                     </div>}
                 <div className="incoming-call-actions">
+                    <button type="button" className="call-speaker" aria-label="Chat during call" onClick={onChat}>
+                        <MessageCircle size={21}/>
+                    </button>
                     <SpeakerButton />
                     <button
                         className="mute-call-button"

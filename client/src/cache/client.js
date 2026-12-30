@@ -90,11 +90,12 @@ export function removeContent(kind, id) {
 }
 
 export function updatePost(id, changes) {
+    const patchPost = post => ({ ...post, ...(typeof changes === "function" ? changes(post) : changes) });
     cache.setQueriesData({ predicate: q => postLists.has(q.queryKey[0]) || q.queryKey[0] === "post" }, data => {
-        if (data?.post?._id === id) return { ...data, etag: null, post: { ...data.post, ...changes } };
+        if (data?.post?._id === id) return { ...data, etag: null, post: patchPost(data.post) };
         function patch(page) {
             if (!page?.items?.some(item => item._id === id)) return page;
-            return { ...page, etag: null, items: page.items.map(item => item._id === id ? { ...item, ...changes } : item) };
+            return { ...page, etag: null, items: page.items.map(item => item._id === id ? patchPost(item) : item) };
         }
         return data?.pages ? { ...data, pages: data.pages.map(patch) } : patch(data);
     });

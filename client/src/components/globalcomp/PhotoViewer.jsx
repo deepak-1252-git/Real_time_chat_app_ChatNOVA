@@ -3,7 +3,7 @@ import { useEffect, useRef, useState } from "react";
 import PhotoLightbox from "../media/PhotoLightbox";
 import TextOverlay from "../media/TextOverlay";
 
-export default function PhotoViewer({ src, alt, caption, onLike }) {
+export default function PhotoViewer({ src, alt, caption, onLike, saveBlob }) {
     const [open, setOpen] = useState(false);
     const timer = useRef(null);
     const [burst, setBurst] = useState(0);
@@ -28,6 +28,6 @@ export default function PhotoViewer({ src, alt, caption, onLike }) {
             {burst > 0 && <Heart key={burst} aria-hidden="true" className="photo-love" fill="currentColor" onAnimationEnd={() => setBurst(0)}/>}
             <TextOverlay text={caption} />
         </button>
-        {open && <PhotoLightbox src={src} alt={alt} caption={caption} onClose={() => setOpen(false)} />}
+        {open && <PhotoLightbox src={src} saveBlob={saveBlob} alt={alt} caption={caption} onClose={() => setOpen(false)} />}
     </>;
 }

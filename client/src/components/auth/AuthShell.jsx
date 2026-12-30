@@ -47,8 +47,8 @@ export default function AuthShell({ children }) {
                             <div className="hero-feature">
                                 <Clock3 />
                                 <div>
-                                    <strong>24h Disappearing Chats</strong>
-                                    <span>Messages expire after 24 hours</span>
+                                    <strong>72h Disappearing Chats</strong>
+                                    <span>Messages expire after 72 hours</span>
                                 </div>
                             </div>
                             <div className="hero-feature">

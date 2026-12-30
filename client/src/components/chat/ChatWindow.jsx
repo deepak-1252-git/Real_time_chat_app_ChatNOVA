@@ -69,7 +69,7 @@ function ChatWindow({
                 onVideoCall={onVideoCall}
             />}
             {actions.overlays}
-            <div className="thread-retention"><Timer size={14} aria-hidden="true" /> Messages disappear after 24 hours</div>
+            <div className="thread-retention"><Timer size={14} aria-hidden="true" /> Messages disappear after 72 hours</div>
             <MessageList pagination={pagination} key={selectedUser} historyState={historyState} retryHistory={retryHistory}
                 messages={visible}
                 currentUserId={currentUserId}

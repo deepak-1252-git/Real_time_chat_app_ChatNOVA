@@ -86,3 +86,37 @@ body[data-chatnova-theme] .chat-page .message-row .message-bubble button.reactio
     .chat-page .nova-compose .message-input-area { gap: 0; padding-inline: 5px; }
     .record-strip small { max-width: 86px; }
 }
+
+
+.chat-page main[data-wallpaper] .nova-compose {
+    z-index: 4; position: relative; margin: auto 10px 10px;
+    background: var(--bg-panel); border-radius: 29px; box-shadow: 0 4px 20px #052d2619, 0 1px 4px #052d2610;
+    border: 1px solid var(--border-subtle);
+}
+.chat-page main[data-wallpaper] .nova-compose .message-input-area {
+    display: flex; align-items: center; position: relative; border: none; margin: 0; min-height: 54px;
+    border-radius: 29px; padding: 5px 6px; gap: 2px; background: transparent;
+}
+.chat-page main[data-wallpaper] .nova-compose .message-input-area :is(input[type=text],textarea) {
+    border-radius: 24px; min-height: 42px; border: 1px solid var(--line); font-size: 16px;
+}
+.chat-page main[data-wallpaper] .nova-compose .reply-strip { padding: 10px 12px 0; }
+.chat-page .nova-compose .record-strip { border-radius: 24px; }
+.chat-page .nova-compose .message-input-area button:is(.input-action,.send-button) { flex-shrink: 0; }
+html[data-keyboard] .chat-page main[data-wallpaper] .nova-compose { margin-bottom: 5px; }
+.nova-picker .import-sticker, .sticker-review button, .sticker-review select {
+    display: flex; align-items: center; justify-content: center; gap: 8px; border: 0; border-radius: 15px;
+    padding: 10px 14px; font: inherit; cursor: pointer; min-height: 44px; color: var(--brand); background: var(--brand-soft);
+}
+.nova-picker .import-sticker { width: calc(100% - 16px); margin: 0 8px 8px; font-size: 14px; }
+.sticker-review[open] {
+    margin: auto; width: min(360px,92vw); padding: 20px; border-radius: 24px; border: 0;
+    display: grid; gap: 16px; background: var(--bg-panel); color: var(--text-primary);
+}
+.sticker-review::backdrop { background: #00181480; }
+.sticker-review h2 { font-size: 18px; margin: 0; }
+.sticker-review select { width: 100%; min-width: 0; }
+.sticker-review img { width: 156px; height: 156px; object-fit: contain; margin: auto; }
+.sticker-review footer { display: flex; justify-content: space-between; gap: 8px; }
+.sticker-review footer button:last-child { background: var(--brand-solid); color: white; }
+.sticker-review button:disabled { opacity: .6; }

@@ -1,3 +1,5 @@
+import StickerPreview from "./StickerPreview";
+import { formats } from "../media/stickers";
 import { Sticker, Quote } from "./MessageTools";
 import { messageId, stickerIds } from "./interactions";
 import "../../styles/phase3.css";
@@ -8,7 +10,7 @@ import { useRef, useEffect, useState } from "react";
 import { VoiceComposer } from "./VoiceComposer";
 import { PhotoComposer } from "./ChatPhoto";
 import { lazy, Suspense } from "react";
-import { Smile, SendHorizontal, X } from "lucide-react";
+import { ImagePlus, Smile, SendHorizontal, X } from "lucide-react";
 const EmojiPicker = lazy(() => import("emoji-picker-react"));
 
 function MessageInput({
@@ -19,7 +21,18 @@ function MessageInput({
     onTyping,
     onStopTyping
 }) {
-    const [stickers, setStickers] = useState(false);
+    const [stickers, setStickers] = useState(true);
+    const [file, setFile] = useState(null);
+    const pickerInput = useRef(null);
+    function showFile(image) {
+        if (!image || !enabled) return;
+        setShowEmojiPicker(false);
+        setFile(image);
+    }
+    function paste(event) {
+        const image = Array.from(event.clipboardData.files).find(item => item.type.startsWith("image/"));
+        if (image) { event.preventDefault(); showFile(image); }
+    }
     const phone = usePhone();
     const replyTo = messageId(actions.reply);
     const send = stickerId => {
@@ -112,6 +125,7 @@ function MessageInput({
         setShowEmojiPicker(false);
         stopTyping();
         send();
+        inputRef.current?.focus({ preventScroll: true });
     };
 
     const handleEmojiClick = (emojiData) => {
@@ -154,9 +168,12 @@ function MessageInput({
 
     const picker = <div className="nova-picker">
         <div className="picker-tabs">
-            <button type="button" aria-pressed={!stickers} onClick={() => setStickers(false)}>Emoji</button>
             <button type="button" aria-pressed={stickers} onClick={() => setStickers(true)}>Stickers</button>
+            <button type="button" aria-pressed={!stickers} onClick={() => setStickers(false)}>Emoji</button>
         </div>
+        {stickers && <button className="import-sticker" type="button" onClick={() => pickerInput.current?.click()}>
+            <ImagePlus size={19}/> Choose a sticker from photos
+        </button>}
         {stickers ? <div className="sticker-grid">{stickerIds.map(id =>
             <button key={id} type="button" aria-label={"Send " + id + " sticker"} onClick={() => send(id)}>
                 <Sticker id={id}/></button>)}</div> : <Suspense fallback={<span role="status">Loading emoji…</span>}>
@@ -168,6 +185,10 @@ function MessageInput({
     const Field = group ? "textarea" : "input";
     return (
         <div className="nova-compose">
+            <input ref={pickerInput} type="file" hidden accept={formats} aria-label="Choose sticker file"
+                onChange={e => { showFile(e.target.files?.[0]); e.target.value = ""; }}/>
+            {file && <StickerPreview enabled={enabled} file={file} onClose={() => setFile(null)}
+                onSend={blob => { queue("sticker", blob); setFile(null); }}/>}
             {actions.reply && <div className="reply-strip">
                 <Quote row={actions.reply} onJump={() => actions.jump(replyTo)}/>
                 <button type="button" onClick={actions.cancelReply} aria-label="Cancel reply"><X size={18}/></button>
@@ -181,9 +202,7 @@ function MessageInput({
                     disabled={!enabled} title="Emoji and stickers"
                     aria-label="Choose emoji"
                     aria-expanded={showEmojiPicker}
-                    onClick={() =>
-                        setShowEmojiPicker(prev => !prev)
-                    }
+                    onClick={() => { setStickers(true); setShowEmojiPicker(prev => !prev); }}
                 >
                     <Smile size={21} />
                 </button>
@@ -202,6 +221,7 @@ function MessageInput({
                 dir="auto" disabled={!enabled} onBlur={stopTyping}
                 aria-label="Message" placeholder="Message..."
                 value={message}
+                onPaste={paste} enterKeyHint={group ? "enter" : "send"}
                 onChange={handleChange}
                 onKeyDown={handleKeyDown}
             />
@@ -210,6 +230,10 @@ function MessageInput({
             {message.trim() ? <button
                 type="button"
                 className="send-button"
+                onPointerDown={event => {
+                    if (event.button === 0 && document.activeElement === inputRef.current) event.preventDefault();
+                }}
+                onMouseDown={event => event.preventDefault()}
                 onClick={handleSend}
                 disabled={!enabled}
                 aria-label="Send message"

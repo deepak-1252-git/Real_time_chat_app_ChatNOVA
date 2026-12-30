@@ -19,7 +19,8 @@ async function socialRequest(path, options) {
             refresh("feed");
             refresh("posts", "me");
         } else if (action === "comments") {
-            refresh("comments", id);
+            // Publishing patches the first page and revalidates after reading the response.
+            if (options.method !== "POST" || path.endsWith("/reports")) refresh("comments", id);
             refresh("activity");
         } else if (!action && options.method === "DELETE") {
             removeContent(story ? "story" : "post", id);
@@ -43,7 +44,8 @@ export function postsApi(path, options = {}) {
 // A list request already in flight when a tap completes may still return the old reaction.
 async function reactionPage(path, query, signal) {
     const readAt = performance.now();
-    query.set("limit", "20");
+    query.set("limit", path === "feed" ? "6" : "20");
+    query.set("counts", "1");
     query.set("include", "likes");
     query.set("byline", "1");
     query.set("saved", "me");

@@ -1,3 +1,4 @@
+import { chatLifetime } from "../cache/chatRetention.js";
 import { readJSON } from "../cache/conditional";
 import { useEffect, useRef, useState } from "react";
 import { useQuery } from "@tanstack/react-query";
@@ -109,7 +110,7 @@ export function useMessageExpiry(messages, previews) {
     useEffect(() => {
         const dates = [...messages, ...Object.values(previews)].map(item => Date.parse(item.createdAt));
         if (!dates.length) return;
-        const expiry = dates.reduce((a, b) => Math.min(a, b)) + 86400000;
+        const expiry = dates.reduce((a, b) => Math.min(a, b)) + chatLifetime;
         const timer = setTimeout(() => expireChats(), Math.max(0, expiry - Date.now()) + 5);
         return () => clearTimeout(timer);
     }, [messages, previews]);

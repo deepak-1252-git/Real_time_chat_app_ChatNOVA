@@ -1,3 +1,4 @@
+import { chatLifetime } from "../../cache/chatRetention.js";
 import WallpaperPicker from "./WallpaperPicker";
 import { useDialogBack } from "../../hooks/useMobileBack";
 import { useQuery } from "@tanstack/react-query";
@@ -49,11 +50,11 @@ export default function ContactDrawer({
             return (await res.json()).photos;
         }
     });
-    const photos = (data || []).filter(photo => Date.parse(photo.createdAt) + 86400000 > Date.now());
+    const photos = (data || []).filter(photo => Date.parse(photo.createdAt) + chatLifetime > Date.now());
     const oldest = photos.at(-1)?.createdAt;
     useEffect(() => {
         if (!oldest) return;
-        const timer = setTimeout(() => update(n => n + 1), Math.max(1, Date.parse(oldest) + 86400001 - Date.now()));
+        const timer = setTimeout(() => update(n => n + 1), Math.max(1, Date.parse(oldest) + chatLifetime + 1 - Date.now()));
         return () => clearTimeout(timer);
     }, [oldest]);
     return (
@@ -104,7 +105,7 @@ export default function ContactDrawer({
                         ))}
                     </div>
                 ) : (
-                    <p>No photos from the last 24 hours.</p>
+                    <p>No photos from the last 72 hours.</p>
                 )}
             </section>
             <section>

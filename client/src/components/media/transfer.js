@@ -35,7 +35,7 @@ export async function stage(kind, key, blob, signal, peer, thread) {
         }
         const form = new FormData();
         for (const [field, value] of Object.entries(ticket.fields)) form.set(field, value);
-        form.set("file", blob, kind === "voice" ? "recording.wav" : "photo.jpg");
+        form.set("file", blob, kind === "voice" ? "recording.wav" : blob.type === "image/png" ? "sticker.png" : "photo.jpg");
         const response = await fetch(url, { method: "POST", body: form, signal,
             redirect: "error", credentials: "omit", referrerPolicy: "no-referrer" });
         if (!response.ok) throw fail("Media upload failed. Please retry.", response.status);
@@ -49,11 +49,17 @@ export async function stage(kind, key, blob, signal, peer, thread) {
 }
 
 export async function sendAttachment(kind, peer, key, blob, signal, thread, replyTo) {
+    const query = new URLSearchParams();
+    if (kind === "sticker") {
+        kind = "photo";
+        query.set("sticker", "1");
+    }
+    if (replyTo) query.set("replyTo", replyTo);
     const assetId = await stage(kind, key, blob, signal, peer, thread);
     const path = kind === "photo" ? "photos/" : "voice/";
     const resource = thread ? "/api/groups/" + thread.id + "/messages/attachments/" + kind + "/" + thread.membership + "/" + key
         : "/api/messages/" + path + peer + "/" + key;
-    return checked(await authFetch(api + resource + (replyTo ? "?replyTo=" + encodeURIComponent(replyTo) : ""), {
+    return checked(await authFetch(api + resource + (query.toString() ? "?" + query : ""), {
         method: "POST", signal, headers: { "Content-Type": assetId ? "application/json" : blob.type },
         body: assetId ? JSON.stringify({ assetId }) : blob
     }));

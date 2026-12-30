@@ -6,7 +6,7 @@ import { Clock3, X } from "lucide-react";
 
 export function UploadBubble({ item }) {
     const [url, setUrl] = useState("");
-    const photo = item.kind === "photo";
+    const photo = item.kind === "photo" || item.kind === "sticker";
     useEffect(() => {
         if (!item.blob) return;
         const src = URL.createObjectURL(item.blob);
@@ -16,7 +16,7 @@ export function UploadBubble({ item }) {
     if (item.kind === "text") return <PendingSend item={item}/>;
     return <div className="message-row mine">
         <div className="message-bubble mine upload-card">
-            {photo ? <div className="chat-photo inline-photo">{url && <img src={url} alt="Sending photo"/>}</div> :
+            {photo ? <div className="chat-photo inline-photo" data-sticker={item.kind === "sticker"}>{url && <img src={url} alt="Sending photo"/>}</div> :
                 url && <VoicePlayer blob={item.blob} url={url} duration={(item.blob.size - 44) / 32000}/>}
             {item.waiting ? <div className="upload-failure" role="status">
                 <Clock3 size={15}/> Waiting for connection

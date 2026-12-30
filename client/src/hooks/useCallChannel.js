@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useRef } from "react";
 import socket from "../socket";
-import { getPushState } from "../android/pushState";
+import { getPushState, subscribePush } from "../android/pushState";
 import { hasCallMedia, callMedia } from "../android/callMedia";
 
 export function finishIncoming(id) {
@@ -25,10 +25,12 @@ export default function useCallChannel(userId) {
     useEffect(() => {
         if (!userId) return;
         const visibility = visible => {
-            if (socket.connected) socket.emit("call:ready", { visible, nativeRing: hasCallMedia });
+            const inAppRing = hasCallMedia && ["unavailable", "server", "failed", "disabled"].includes(getPushState());
+            if (socket.connected) socket.emit("call:ready", { visible, nativeRing: hasCallMedia && !inAppRing, inAppRing });
         };
         const ready = () => visibility(!document.hidden);
         const pause = () => visibility(false);
+        const unsubscribe = subscribePush(ready);
         window.addEventListener("chatnova-resume", ready);
         window.addEventListener("chatnova-pause", pause);
         document.addEventListener("visibilitychange", ready);
@@ -69,6 +71,7 @@ export default function useCallChannel(userId) {
             window.removeEventListener("chatnova-pause", pause);
             document.removeEventListener("visibilitychange", ready);
             for (const [event, fn] of Object.entries(events)) socket.off(event, fn);
+            unsubscribe();
             pause();
             endCall();
         };
