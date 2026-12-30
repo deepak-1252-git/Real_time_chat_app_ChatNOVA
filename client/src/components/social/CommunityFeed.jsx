@@ -26,14 +26,14 @@ function StoryStrip({ onCamera }) {
     const queue = ordered.flatMap(group => group.items);
     const add = <button type="button" className={own ? "story-add-small" : "story-link story-add"}
         aria-label="Add to your story" onClick={onCamera}>
-        {own ? <Plus size={15}/> : <><i><Plus/></i>Your story</>}
+        {own ? <Plus size={15} /> : <><i><Plus /></i>Your story</>}
     </button>;
     return <section className="story-strip" aria-label="Stories">
         {deletionError && <small role="alert">Couldn’t delete the story. Try again.</small>}
         {!own && add}
         {ordered.map(({ start, items, seen }) => <div className="story-person" key={start.author}>
             <StoryLink className={"story-link" + (seen ? " story-seen" : "")} item={start} rows={queue} onOpen={setPreview}>
-                <i><Avatar name={start.username} src={start.profilePicture} size={47}/></i>
+                <i><Avatar name={start.username} src={start.profilePicture} size={47} /></i>
                 <span dir="auto">{start.mine ? "Your story" : start.username}</span>
                 <b aria-label={items.length + " stories"}>{items.length}</b>
             </StoryLink>
@@ -41,7 +41,7 @@ function StoryStrip({ onCamera }) {
         </div>)}
         {!rows && <small role="status">{message}</small>}
         {retry && <button type="button" onClick={reload}>Retry stories</button>}
-        {preview && <StoryViewer {...preview} onClose={() => { setPreview(null); reload(); }}/>}
+        {preview && <StoryViewer {...preview} onClose={() => { setPreview(null); reload(); }} />}
     </section>;
 }
 
@@ -59,7 +59,7 @@ function LinkedItem({ id, onProfile }) {
             navigate("/chat?view=feed", { replace: true })}><span aria-hidden="true">← </span>{state?.fromChat ? "Back to chat" :
                 state?.fromActivity ? "Back to activity" : "Back to feed"}</button>
             <span>{state?.fromChat ? "Shared post" : "Featured post"}</span></header>
-        {post ? <PostCard post={post} readAt={readAt} refresh={refresh} owner={post.isOwner} onProfile={onProfile}/> :
+        {post ? <PostCard post={post} readAt={readAt} refresh={refresh} owner={post.isOwner} onProfile={onProfile} /> :
             <p role="status">{result?.message || "Loading post…"} {result?.retry &&
                 <button type="button" onClick={refresh}>Try again</button>}</p>}
     </section>;
@@ -87,28 +87,29 @@ export default function CommunityFeed({ viewer, onFind, onProfile, onCamera }) {
     }
     return <main className="community-feed" aria-label="Community feed" ref={list}>
         <div className="feed-shell">
-            {featured && <LinkedItem key={featured} id={featured} onProfile={onProfile}/>}
+            {featured && <LinkedItem key={featured} id={featured} onProfile={onProfile} />}
             <div className="feed-toolbar">
-                <label><Search size={16}/><input type="search" aria-label="Search posts" placeholder="Search"
-                    value={search} onChange={e => { list.current.scrollTop = 0; setSearch(e.target.value); }}/></label>
-                <button type="button" aria-label="Find people" title="Find people" onClick={onFind}><UserSearch size={19}/></button>
+                <label><Search size={16} /><input type="search" aria-label="Search posts" placeholder="Search"
+                    value={search} onChange={e => { list.current.scrollTop = 0; setSearch(e.target.value); }} /></label>
+                <button type="button" aria-label="Find people" title="Find people" onClick={onFind}><UserSearch size={19} /></button>
                 <div className="feed-filters">
                     <button type="button" aria-pressed={!mine} onClick={() => filter(false)}>All</button>
-                    <button type="button" aria-pressed={mine} onClick={() => filter(true)}>My posts</button>
+                    <button type="button" aria-pressed={mine} onClick={() => filter(true)}>My</button>
                 </div>
-                <button type="button" aria-label="Refresh feed" onClick={restart}><RefreshCw size={16}/></button>
+                <button type="button" aria-label="Refresh feed" onClick={restart}><RefreshCw size={16} /></button>
             </div>
             {(pull.pending || pull.distance > 0) && <small role="status">{pull.pending ? "Refreshing…" :
                 pull.ready ? "Release to refresh" : "Pull to refresh"}</small>}
-            <StoryStrip onCamera={onCamera}/>
+            <StoryStrip onCamera={onCamera} />
             {posts.hasNew && <button type="button" className="new-feed-items" onClick={restart}>See new posts</button>}
             {!featured && !visible.length && !posts.busy && !posts.error && !posts.more && <div className="feed-empty">
                 {query ? "No matching posts." : mine ? "Share your first post from Camera." : "No posts yet."}
             </div>}
             <div className="feed-grid">{visible.map(({ post, readAt }, index) =>
                 <PostCard key={post._id} priority={index < 2} post={post} readAt={readAt} owner={mine || post.author === viewer}
-                    refresh={posts.refresh} onProfile={onProfile}/>)}</div>
-            <MorePosts posts={posts}/>
+                    refresh={posts.refresh} onProfile={onProfile} />)}
+            </div>
+            <MorePosts posts={posts} />
         </div>
     </main>;
 }

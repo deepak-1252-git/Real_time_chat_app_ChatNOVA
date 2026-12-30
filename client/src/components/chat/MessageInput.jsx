@@ -2,7 +2,7 @@ import StickerPreview from "./StickerPreview";
 import { formats } from "../media/stickers";
 import { Sticker, Quote } from "./MessageTools";
 import { messageId, stickerIds } from "./interactions";
-import "../../styles/phase3.css";
+import "../../styles/phase3.css";   
 import { useTheme } from "../../theme";
 import Modal from "../media/Modal";
 import { usePhone } from "../../hooks/useMobileBack";
@@ -10,7 +10,7 @@ import { useRef, useEffect, useState } from "react";
 import { VoiceComposer } from "./VoiceComposer";
 import { PhotoComposer } from "./ChatPhoto";
 import { lazy, Suspense } from "react";
-import { ImagePlus, Smile, SendHorizontal, X } from "lucide-react";
+import { ImagePlus, Smile, SendHorizontal, X, StickerIcon } from "lucide-react";
 const EmojiPicker = lazy(() => import("emoji-picker-react"));
 
 function MessageInput({
@@ -172,74 +172,74 @@ function MessageInput({
             <button type="button" aria-pressed={!stickers} onClick={() => setStickers(false)}>Emoji</button>
         </div>
         {stickers && <button className="import-sticker" type="button" onClick={() => pickerInput.current?.click()}>
-            <ImagePlus size={19}/> Choose a sticker from photos
+            <ImagePlus size={19} /> Choose a sticker from photos
         </button>}
         {stickers ? <div className="sticker-grid">{stickerIds.map(id =>
             <button key={id} type="button" aria-label={"Send " + id + " sticker"} onClick={() => send(id)}>
-                <Sticker id={id}/></button>)}</div> : <Suspense fallback={<span role="status">Loading emoji…</span>}>
-        <EmojiPicker onEmojiClick={handleEmojiClick} height={phone ? "min(380px, 72dvh)" : 350}
-            theme={theme} width="100%" searchPlaceHolder="Search emoji..." autoFocusSearch={!phone}
-            previewConfig={{ showPreview: false }} />
-    </Suspense>}</div>;
+                <Sticker id={id} /></button>)}</div> : <Suspense fallback={<span role="status">Loading emoji…</span>}>
+            <EmojiPicker onEmojiClick={handleEmojiClick} height={phone ? "min(380px, 72dvh)" : 350}
+                theme={theme} width="100%" searchPlaceHolder="Search emoji..." autoFocusSearch={!phone}
+                previewConfig={{ showPreview: false }} />
+        </Suspense>}</div>;
 
     const Field = group ? "textarea" : "input";
     return (
         <div className="nova-compose">
             <input ref={pickerInput} type="file" hidden accept={formats} aria-label="Choose sticker file"
-                onChange={e => { showFile(e.target.files?.[0]); e.target.value = ""; }}/>
+                onChange={e => { showFile(e.target.files?.[0]); e.target.value = ""; }} />
             {file && <StickerPreview enabled={enabled} file={file} onClose={() => setFile(null)}
-                onSend={blob => { queue("sticker", blob); setFile(null); }}/>}
+                onSend={blob => { queue("sticker", blob); setFile(null); }} />}
             {actions.reply && <div className="reply-strip">
-                <Quote row={actions.reply} onJump={() => actions.jump(replyTo)}/>
-                <button type="button" onClick={actions.cancelReply} aria-label="Cancel reply"><X size={18}/></button>
+                <Quote row={actions.reply} onJump={() => actions.jump(replyTo)} />
+                <button type="button" onClick={actions.cancelReply} aria-label="Cancel reply"><X size={18} /></button>
             </div>}
             <div className="message-input-area">
-            <div className="emoji-picker-wrapper" ref={emojiPickerRef}>
+                <div className="emoji-picker-wrapper" ref={emojiPickerRef}>
 
-                <button
+                    <button
+                        type="button"
+                        className="input-action emoji-toggle"
+                        disabled={!enabled} title="Emoji and stickers"
+                        aria-label="Choose emoji"
+                        aria-expanded={showEmojiPicker}
+                        onClick={() => { setStickers(true); setShowEmojiPicker(prev => !prev); }}
+                    >
+                        <StickerIcon size={21} />
+                    </button>
+
+                    {showEmojiPicker && (phone
+                        ? <Modal label="Choose emoji" className="emoji-sheet" onDismiss={() => setShowEmojiPicker(false)}>
+                            {picker}
+                        </Modal>
+                        : <div className="emoji-picker-popup">{picker}</div>)}
+
+                </div>
+
+                <Field
+                    ref={inputRef}
+                    {...(group ? { id: "group-text", rows: 1, maxLength: 4000 } : { type: "text", maxLength: 16000 })}
+                    dir="auto" disabled={!enabled} onBlur={stopTyping}
+                    aria-label="Message" placeholder="Message..."
+                    value={message}
+                    onPaste={paste} enterKeyHint={group ? "enter" : "send"}
+                    onChange={handleChange}
+                    onKeyDown={handleKeyDown}
+                />
+                <PhotoComposer connected={enabled} onQueue={queue} />
+        
+                {message.trim() ? <button
                     type="button"
-                    className="input-action emoji-toggle"
-                    disabled={!enabled} title="Emoji and stickers"
-                    aria-label="Choose emoji"
-                    aria-expanded={showEmojiPicker}
-                    onClick={() => { setStickers(true); setShowEmojiPicker(prev => !prev); }}
+                    className="send-button"
+                    onPointerDown={event => {
+                        if (event.button === 0 && document.activeElement === inputRef.current) event.preventDefault();
+                    }}
+                    onMouseDown={event => event.preventDefault()}
+                    onClick={handleSend}
+                    disabled={!enabled}
+                    aria-label="Send message"
                 >
-                    <Smile size={21} />
-                </button>
-
-                {showEmojiPicker && (phone
-                    ? <Modal label="Choose emoji" className="emoji-sheet" onDismiss={() => setShowEmojiPicker(false)}>
-                        {picker}
-                    </Modal>
-                    : <div className="emoji-picker-popup">{picker}</div>)}
-
-            </div>
-
-            <Field
-                ref={inputRef}
-                {...(group ? { id: "group-text", rows: 1, maxLength: 4000 } : { type: "text", maxLength: 16000 })}
-                dir="auto" disabled={!enabled} onBlur={stopTyping}
-                aria-label="Message" placeholder="Message..."
-                value={message}
-                onPaste={paste} enterKeyHint={group ? "enter" : "send"}
-                onChange={handleChange}
-                onKeyDown={handleKeyDown}
-            />
-
-            <PhotoComposer connected={enabled} onQueue={queue} />
-            {message.trim() ? <button
-                type="button"
-                className="send-button"
-                onPointerDown={event => {
-                    if (event.button === 0 && document.activeElement === inputRef.current) event.preventDefault();
-                }}
-                onMouseDown={event => event.preventDefault()}
-                onClick={handleSend}
-                disabled={!enabled}
-                aria-label="Send message"
-            >
-                <SendHorizontal size={19} />
-            </button> : <VoiceComposer connected={enabled} onQueue={queue}/>}
+                    <SendHorizontal size={19} />
+                </button> : <VoiceComposer connected={enabled} onQueue={queue} />}
             </div>
         </div>
     );

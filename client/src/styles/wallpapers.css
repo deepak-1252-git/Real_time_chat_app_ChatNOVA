@@ -93,7 +93,29 @@ body[data-chatnova-theme="dark"] [data-wallpaper="star-dust"] {
     --paper: #111f3e;
 }
 
-.chat-page main[data-wallpaper] :is(.message-list, .group-messages, .group-empty),
+/* Paint the artwork once, beneath the history and the floating composer.
+   Only the artwork extends into the bottom inset. Controls stay above it. */
+.chat-page main[data-wallpaper] {
+    position: relative;
+    isolation: isolate;
+    --notice-height: 28px;
+    --notice-gap: 10px;
+    --notice-overlap: calc(var(--notice-height) + var(--notice-gap));
+}
+
+.chat-page main[data-wallpaper]::before {
+    content: "";
+    position: absolute;
+    inset: 0 0 calc(0px - var(--safe-bottom, 0px));
+    z-index: -1;
+    pointer-events: none;
+}
+
+.chat-page main[data-wallpaper]> :is(.message-list, .group-messages, .group-empty) {
+    background: transparent;
+}
+
+.chat-page main[data-wallpaper]::before,
 .wall-preview,
 .wall-sample {
     background-color: var(--paper);
@@ -367,7 +389,7 @@ body[data-chatnova-theme="dark"] [data-wallpaper="ocean-sunset"] {
     container: sunset-chat / size;
 }
 
-.chat-page main[data-wallpaper="ocean-sunset"] :is(.message-list, .group-messages, .group-empty),
+.chat-page main[data-wallpaper="ocean-sunset"]::before,
 .wall-sample[data-wallpaper="ocean-sunset"],
 .wall-preview[data-wallpaper="ocean-sunset"] {
     background-size: cover;
@@ -380,7 +402,7 @@ body[data-chatnova-theme="dark"] [data-wallpaper="ocean-sunset"] {
 }
 
 @container sunset-chat (min-aspect-ratio: 4/5) {
-    .chat-page main[data-wallpaper="ocean-sunset"] :is(.message-list, .group-messages, .group-empty) {
+    .chat-page main[data-wallpaper="ocean-sunset"]::before {
         --tile: url("/wallpapers/ocean-sunset-wide.webp");
     }
 }
@@ -417,5 +439,99 @@ body[data-chatnova-theme="dark"] [data-wallpaper="ocean-sunset"] {
     .wall-sheet header,
     .wall-sheet footer {
         padding-inline: 12px;
+    }
+}
+
+/* The notice stays outside the scroll container, pinned just below the
+   header. The history scrolls underneath it, with space for the first row. */
+.chat-page main[data-wallpaper]> :is(.thread-retention, .group-info) {
+    position: sticky;
+    top: var(--notice-gap);
+    z-index: 3;
+    flex: none;
+    align-self: center;
+    margin: var(--notice-gap) auto 0;
+    max-width: calc(100% - 16px);
+    pointer-events: none;
+}
+
+.chat-page main[data-wallpaper]>.group-info {
+    padding: 0;
+    gap: 6px;
+}
+
+.chat-page main[data-wallpaper]>.thread-retention,
+.chat-page main[data-wallpaper]>.group-info>p {
+    display: inline-flex;
+    justify-content: center;
+    align-items: center;
+    gap: 6px;
+    width: fit-content;
+    min-height: var(--notice-height);
+    padding: 3px 12px;
+    border-radius: 100px;
+    border: 1px solid var(--border-subtle);
+    background: var(--bg-panel);
+    background: color-mix(in srgb, var(--bg-panel) 92%, transparent);
+    color: var(--text-secondary);
+    box-shadow: 0 2px 9px #071b231a;
+    font-size: 12px;
+    line-height: 16px;
+    font-weight: 500;
+    text-align: center;
+    -webkit-backdrop-filter: blur(10px);
+    backdrop-filter: blur(10px);
+}
+
+.chat-page main[data-wallpaper]>.group-info>p {
+    margin: 0;
+}
+
+.chat-page main[data-wallpaper] :is(.thread-retention, .group-info p) svg {
+    color: var(--brand);
+    flex: none;
+}
+
+.chat-page main[data-wallpaper]>.group-info>button {
+    pointer-events: auto;
+    border: 1px solid var(--border-subtle);
+    border-radius: 22px;
+    background: var(--bg-panel);
+}
+
+.chat-page main[data-wallpaper]>.thread-retention+.message-list,
+.chat-page main[data-wallpaper]>.group-info+.group-messages {
+    margin-top: calc(0px - var(--notice-overlap));
+    padding-top: calc(var(--notice-overlap) + 10px);
+    scroll-padding-top: calc(var(--notice-overlap) + 10px);
+}
+
+.chat-page main[data-wallpaper]>.nova-compose {
+    box-shadow: 0 4px 16px #04182720, 0 1px 3px #04182712;
+}
+
+@media (max-height: 480px) {
+    .chat-page main[data-wallpaper] {
+        --notice-height: 24px;
+        --notice-gap: 5px;
+    }
+
+    .chat-page main[data-wallpaper]>.thread-retention,
+    .chat-page main[data-wallpaper]>.group-info>p {
+        font-size: 11px;
+        padding-block: 2px;
+    }
+}
+
+/* On narrow panes, let the history fade behind the pinned notice so
+   a long line of text doesn't compete with it while scrolling. */
+@media (max-width: 1100px) {
+
+    .chat-page main[data-wallpaper]>.thread-retention+.message-list,
+    .chat-page main[data-wallpaper]>.group-info+.group-messages {
+        --history-edge: linear-gradient(to bottom, transparent, #0001 calc(var(--notice-overlap) - 8px),
+                #000 calc(var(--notice-overlap) + 9px));
+        -webkit-mask-image: var(--history-edge);
+        mask-image: var(--history-edge);
     }
 }

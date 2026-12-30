@@ -1,5 +1,6 @@
 import { Component, createRef } from "react";
 import MessageBubble from "./MessageBubble";
+import { Timer } from "lucide-react"
 
 export default class MessageList extends Component {
     list = createRef();
@@ -79,6 +80,9 @@ export default class MessageList extends Component {
         const { messages, currentUserId, actions, historyState, retryHistory, pagination } = this.props;
         return <div className="message-list paged-history" ref={this.list} onScroll={this.onScroll}
             tabIndex={0} aria-label="Conversation history" role="region">
+
+            {/* <div className="thread-retention"><Timer size={14} aria-hidden="true" /> Messages disappear after 72 hours</div> */}
+
             {pagination.cursor && <div className="history-pager">
                 {pagination.state === "error" && <span role="alert">Could not load older messages.</span>}
                 <button type="button" aria-disabled={pagination.state === "loading"} onClick={pagination.loadOlder}>
