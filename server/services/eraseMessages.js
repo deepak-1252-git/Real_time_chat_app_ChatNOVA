@@ -1,5 +1,5 @@
+const { chatLifetime } = require("../config/chatRetention");
 const assets = require("./mediaAssets");
-const { day } = require("./groupInbox");
 
 function messageIds(body) {
     const ids = body?.ids;
@@ -11,7 +11,7 @@ function messageIds(body) {
 // Retain only routing, rate-limit and retry metadata until the original TTL.
 // This lets older clients resync and prevents retries recreating the content.
 async function erase(model, scope, ids) {
-    const filter = { ...scope, _id: { $in: ids }, createdAt: { $gt: new Date(Date.now() - day) } };
+    const filter = { ...scope, _id: { $in: ids }, createdAt: { $gt: new Date(Date.now() - chatLifetime) } };
     const rows = await model.find(filter).select("_id +mediaAsset").lean();
     if (rows.length !== ids.length) return false;
     const fields = ["replyTo", "stickerId", "message", "text", "reactions", "photoData", "voiceData", "voiceMs",

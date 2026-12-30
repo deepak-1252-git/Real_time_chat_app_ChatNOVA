@@ -50,7 +50,8 @@ module.exports = function callSessions(io, connectedPeers) {
         send(id, "call:incoming", { callId: call.id, callerId: call.caller, callType: call.callType,
             offer: call.offer, expiresAt: call.expiresAt });
         const device = io.sockets.sockets.get(id);
-        if (!device || device.data.identity?.mobile || device.data.nativeRing) return;
+        if (!device || device.data.nativeRing || (device.data.identity?.mobile &&
+            (!device.data.callForeground || !device.data.inAppRing))) return;
         call.webSound ??= canRingWeb(call.peer, call.caller).catch(() => false);
         void call.webSound.then(allowed => {
             if (allowed && !call.closed && !call.winner && call.devices.has(id) && call.expiresAt > Date.now()) {
@@ -105,10 +106,11 @@ module.exports = function callSessions(io, connectedPeers) {
                 }).catch(() => respond(unavailable)).finally(() => { pending--; });
             });
         }
-        listen("call:ready", async ({ visible, nativeRing }, ack) => {
+        listen("call:ready", async ({ visible, nativeRing, inAppRing }, ack) => {
             socket.data.callsReady = true;
             socket.data.callForeground = visible !== false;
             socket.data.nativeRing = nativeRing === true;
+            socket.data.inAppRing = inAppRing === true;
             const call = byUser.get(user);
             if (call && call.peer === user && !call.winner && !call.devices.has(socket.id)) {
                 if (!await connectedPeers(call.caller, user)) {
@@ -142,8 +144,8 @@ module.exports = function callSessions(io, connectedPeers) {
             if (!budget(user)) return ack({ ok: false, message: "Too many calls. Try again in a minute." });
             const call = { id: randomUUID(), caller: user, peer: receiverId, callType, origin: socket.id,
                 devices: new Set(), notified: new Set(), winner: null, candidates: [],
-                offer: { type: "offer", sdp: offer.sdp }, expiresAt: Date.now() + 45000 };
-            call.timer = setTimeout(() => close(call, "unanswered"), 45000);
+                offer: { type: "offer", sdp: offer.sdp }, expiresAt: Date.now() + 30000 };
+            call.timer = setTimeout(() => close(call, "unanswered"), 30000);
             call.timer.unref();
             byUser.set(user, call); byUser.set(receiverId, call);
             ack({ ok:true, callId:call.id });

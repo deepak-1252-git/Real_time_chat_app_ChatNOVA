@@ -65,6 +65,10 @@ async function checkPostComments({ db, request, baseURL }) {
         assert.equal((await call(1, "POST", "", { ...draft, text: "different" })).status, 409);
         const [item] = (await page(2)).items;
         assert.deepEqual(Object.keys(item).sort(), ["_id","createdAt","mine","text","username"]);
+        assert.equal((await (await call(1, "GET", "?sync=1")).json()).items[0].requestId, draft.requestId);
+        assert.equal((await (await call(2, "GET", "?sync=1")).json()).items[0].requestId, undefined);
+        const feed = await request("/api/v1/feed?include=likes&saved=me&counts=1&limit=20", "GET", null, tokens[2]);
+        assert.equal((await feed.json()).items.find(p => p._id === String(shared._id)).commentCount, 1);
         assert.equal(item.text, draft.text.trim()); assert.equal(item.mine, false);
         assert.equal((await page(1)).items[0].mine, true);
         assert.equal((await call(2, "DELETE", "/" + id)).status, 404);

@@ -1,10 +1,11 @@
+const { chatLifetime } = require("../config/chatRetention");
 const mongoose = require("mongoose");
 const express = require("express");
 const Message = require("../models/Message");
 const Connection = require("../models/Connection");
 const protect = require("../middleware/authMiddleware");
 const { encodeCursor, decodeCursor } = require("../services/historyCursor");
-const { readAllGroups, day } = require("../services/groupInbox");
+const { readAllGroups } = require("../services/groupInbox");
 const PAGE_SIZE = 50;
 const router = express.Router();
 
@@ -36,7 +37,7 @@ router.get("/unread", protect, async (req, res) => {
             String(item.requester) === String(currentUserId) ? item.recipient : item.requester
         );
         const self = new mongoose.Types.ObjectId(currentUserId);
-        const cutoff = new Date(Date.now() - 86400000);
+        const cutoff = new Date(Date.now() - chatLifetime);
         const rows = await Message.aggregate([
             { $match: { deleted: { $ne: true }, createdAt: { $gt: cutoff }, $or: [
                 { sender: self, receiver: { $in: connectedIds } },
@@ -84,7 +85,7 @@ router.put("/read-all", protect, async (req, res) => {
     try {
         const peers = await Connection.peersWithStatus(viewer, "accepted");
         const filter = { receiver: viewer, sender: { $in: peers }, isRead: false,
-            createdAt: { $gt: new Date(+through - day), $lte: through } };
+            createdAt: { $gt: new Date(+through - chatLifetime), $lte: through } };
         const senders = await Message.distinct("sender", filter);
         if (senders.length) {
             await Message.updateMany({ ...filter, sender: { $in: senders } },
@@ -173,7 +174,7 @@ router.get("/:userId", protect, async (req, res) => {
             return res.status(400).json({ success: false, message: "Invalid sync cursor." });
         }
         const filter = {
-            createdAt: { $gt: new Date(Date.now() - 86400000) },
+            createdAt: { $gt: new Date(Date.now() - chatLifetime) },
             $or: [
                 {
                     sender: currentUserId,
@@ -196,7 +197,7 @@ router.get("/:userId", protect, async (req, res) => {
         // Delivery, read and reaction writes also advance updatedAt. A large gap
         // falls back to a contiguous latest page with normal backwards pagination.
         let changed = null;
-        if (since && since.createdAt <= started && started - since.createdAt < 86400000) {
+        if (since && since.createdAt <= started && started - since.createdAt < chatLifetime) {
             changed = await Message.find({ ...filter, updatedAt: { $gte: since.createdAt } })
                 .limit(PAGE_SIZE + 1).lean();
         }

@@ -1,3 +1,4 @@
+const { chatLifetime } = require("../config/chatRetention");
 const Message = require("../models/Message");
 const Text = require("../models/GroupText");
 const { visibleTexts } = require("./groupAccess");
@@ -14,7 +15,7 @@ function extras(input = {}) {
 async function directTarget(sender, receiver, id) {
     if (id === undefined) return true;
     return validId(id) && !!await Message.exists({ _id: id, deleted: { $ne: true },
-        createdAt: { $gt: new Date(Date.now() - 86400000) },
+        createdAt: { $gt: new Date(Date.now() - chatLifetime) },
         $or: [{ sender, receiver }, { sender: receiver, receiver: sender }] });
 }
 async function groupTarget(group, sender, seat, id) {

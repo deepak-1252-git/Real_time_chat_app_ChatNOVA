@@ -50,7 +50,7 @@ module.exports = async function checkCallSessions({db, request, connect}) {
             const [item] = arrivals;
             assert.equal(item.callId,held.callId);
             assert.deepEqual(item.offer,offer);
-            assert.ok(item.expiresAt >= before + 45000 && item.expiresAt <= Date.now() + 45000);
+            assert.ok(item.expiresAt >= before + 30000 && item.expiresAt <= Date.now() + 30000);
             return phone;
         };
         (await wake()).disconnect();

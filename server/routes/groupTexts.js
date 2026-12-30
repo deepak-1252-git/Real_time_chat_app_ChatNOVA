@@ -1,3 +1,4 @@
+const { chatLifetime } = require("../config/chatRetention");
 const express = require("express");
 const Group = require("../models/PrivateGroup");
 const Text = require("../models/GroupText");
@@ -8,7 +9,7 @@ const { validKey } = require("../services/chatSend");
 const { encodeCursor, decodeCursor } = require("../services/historyCursor");
 
 const router = express.Router({ mergeParams: true });
-const { day, readOperation } = require("../services/groupInbox");
+const { readOperation } = require("../services/groupInbox");
 const pageSize = 30;
 const unavailable = res => res.status(404).json({ message: "Group conversation unavailable." });
 
@@ -33,7 +34,7 @@ router.post("/:messageId/reports", (req, res) => submitMessageReport(req, res, a
 router.get("/:messageId/attachment", async (req, res) => {
     const file = await media.attachment(req.params.id, String(req.user.userId), req.params.messageId);
     if (!file) return unavailable(res);
-    res.set("X-Content-Type-Options", "nosniff").type(file.kind === "voice" ? "audio/wav" : "image/jpeg").end(file.bytes);
+    res.set("X-Content-Type-Options", "nosniff").type(file.kind === "voice" ? "audio/wav" : file.bytes[0] === 137 ? "image/png" : "image/jpeg").end(file.bytes);
 });
 
 router.post("/delete", async (req, res) => {
@@ -96,7 +97,7 @@ router.get("/", async (req, res) => {
     const next = rows.length > pageSize ? encodeCursor(page.at(-1), viewer, context) : null;
     const visibleSeats = new Set(page.some(row => row.reactions?.length)
         ? (await recipients(access.group, viewer)).map(p => String(p.seat)) : []);
-    const messages = page.reverse().filter(r => names.has(String(r.sender)) && +r.createdAt + day > Date.now())
+    const messages = page.reverse().filter(r => names.has(String(r.sender)) && +r.createdAt + chatLifetime > Date.now())
         .map(r => ({ id: r._id, text: r.text,
             ...(r.stickerId && { stickerId: r.stickerId }),
             ...(r.replyTo && { replyTo: parents.has(String(r.replyTo)) ? r.replyTo : null }),
@@ -105,7 +106,7 @@ router.get("/", async (req, res) => {
             reactions: (r.reactions || []).filter(item => visibleSeats.has(String(item.seat)))
                 .map(item => ({ emoji: item.emoji, mine: String(item.seat) === String(access.seat) })),
             mine: String(r.sender) === viewer, author: names.get(String(r.sender)),
-            createdAt: r.createdAt, expiresAt: new Date(+r.createdAt + day) }));
+            createdAt: r.createdAt, expiresAt: new Date(+r.createdAt + chatLifetime) }));
     const last = messages.at(-1);
     const sync = last ? encodeCursor({ createdAt: last.createdAt, _id: last.id }, viewer, syncScope) : null;
     const anchor = since ? messages.findIndex(m => String(m.id) === since.id &&

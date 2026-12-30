@@ -21,7 +21,7 @@ function ticket(asset) {
     const fields = {
         timestamp: Math.floor(+asset.issuedAt / 1000), type: "authenticated",
         public_id: asset.publicId, overwrite: "false",
-        allowed_formats: asset.kind === "voice" ? "wav" : "jpg,jpeg",
+        allowed_formats: asset.kind === "voice" ? "wav" : asset.kind === "photo" ? "jpg,jpeg,png" : "jpg,jpeg",
         context: "reservation=" + asset._id
     };
     return { assetId: asset._id, action: "upload",
@@ -56,7 +56,8 @@ async function download(asset) {
     return bytes;
 }
 
-async function verify(asset) {
+async function verify(asset, { sticker = false } = {}) {
+    const png = sticker && asset.kind === "photo";
     const voice = asset.kind === "voice";
     const info = await cloud.api.resource(asset.publicId, {
         resource_type: resource(asset.kind), type: "authenticated", context: true, timeout: 15000
@@ -64,7 +65,8 @@ async function verify(asset) {
     if (info.public_id !== asset.publicId || info.type !== "authenticated" ||
         info.resource_type !== resource(asset.kind) || info.context?.custom?.reservation !== String(asset._id) ||
         info.bytes !== asset.bytes || info.bytes > maxSize(asset.kind) ||
-        !(voice ? info.format === "wav" : ["jpg", "jpeg"].includes(info.format))) throw invalid();
+        !(voice ? info.format === "wav" : png ? info.format === "png" : ["jpg", "jpeg"].includes(info.format))) throw invalid();
+    if (png && (info.width > 512 || info.height > 512)) throw invalid();
     if (!voice && (!(info.width > 0 && info.height > 0) || info.width * info.height > maxPixels)) throw invalid();
     if (asset.kind === "icon" && (info.width !== info.height || info.width > 384)) {
         throw error(422, "Choose a square group icon up to 384 pixels.");
@@ -81,7 +83,7 @@ async function verify(asset) {
         if (voice) return { voiceMs: prepareVoice(bytes).voiceMs };
         const image = sharp(bytes, { limitInputPixels: maxPixels, failOn: "warning" });
         const m = await image.metadata();
-        if (m.format !== "jpeg" || m.width !== info.width || m.height !== info.height ||
+        if (m.format !== (png ? "png" : "jpeg") || m.width !== info.width || m.height !== info.height ||
             m.exif || m.xmp || (m.pages || 1) > 1) throw invalid();
         await image.resize(32, 32, { fit: "inside" }).toBuffer();
         return {};

@@ -61,11 +61,25 @@ module.exports = async function checkChatPhotos({ db, request, baseURL, origin }
         assert.equal((await send(testKey)).status, 409);
         assert.ok(!(await shared()).some(m => m._id === extra._id));
         assert.equal((await messages.findOne({ clientMessageId: testKey })).photoData, undefined);
+        const customKey = key();
+        const custom = await sharp({ create: { width: 640, height: 320, channels: 4, background: "#27995580" } }).png().toBuffer();
+        const sticker = await send(customKey + "?sticker=1", custom);
+        assert.equal(sticker.status, 201);
+        const stickerId = (await sticker.json()).message._id;
+        const result = await download(1, stickerId);
+        assert.equal(result.headers.get("content-type"), "image/png");
+        const metadata = await sharp(Buffer.from(await result.arrayBuffer())).metadata();
+        assert.equal(metadata.hasAlpha, true);
+        assert.equal(metadata.width, 512);
+        assert.equal((await send(customKey, custom)).status, 409);
+        await messages.deleteOne({ sender: ids[0], clientMessageId: customKey });
+        await messages.updateOne({sender:ids[0],clientMessageId:firstKey},{$set:{createdAt:new Date(Date.now()-48*3600000)}});
+        assert.equal((await download(1)).status, 200);
         const hour = Math.floor(Date.now()/3600000);
         await messages.insertMany(Array.from({length:10},(_,i)=>({sender:ids[0],receiver:ids[1],
             createdAt:new Date(),photo:true,photoHour:hour,photoSlot:i+2,message:"Photo"})));
         assert.equal((await send(key())).status,429);
-        await messages.updateOne({sender:ids[0],clientMessageId:firstKey},{$set:{createdAt:new Date(Date.now()-86410000)}});
+        await messages.updateOne({sender:ids[0],clientMessageId:firstKey},{$set:{createdAt:new Date(Date.now()-259210000)}});
         assert.equal((await download(1)).status,404);
         await messages.updateOne({sender:ids[0],clientMessageId:firstKey},{$set:{createdAt:new Date()}});
         await request("/api/safety/blocks/"+ids[0],"PUT",null,tokens[1]);

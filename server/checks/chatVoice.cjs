@@ -44,7 +44,7 @@ module.exports = async function checkVoice({ request, baseURL, origin, tokens, i
         assert.equal(item.voiceDigest, undefined);
     }
     const filter = { sender: ids[0], clientMessageId: firstKey };
-    await messages.updateOne(filter, { $set: { createdAt: new Date(Date.now() - 86410000) } });
+    await messages.updateOne(filter, { $set: { createdAt: new Date(Date.now() - 259210000) } });
     assert.equal((await download(1)).status, 404);
     await messages.updateOne(filter, { $set: { createdAt: new Date() } });
     const hour = Math.floor(Date.now() / 3600000);

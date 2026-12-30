@@ -95,7 +95,7 @@ module.exports = async function checkGroupTexts({ db, request, connect }) {
         const row = (await page(2)).messages[0];
         assert.equal(row.author, "TextReader"); assert.equal(row.mine, false);
         assert.equal(row.audience, undefined); assert.equal(row.sender, undefined);
-        assert.equal(Date.parse(row.expiresAt) - Date.parse(row.createdAt), 86400000);
+        assert.equal(Date.parse(row.expiresAt) - Date.parse(row.createdAt), 259200000);
         assert.deepEqual(await changed, [group]);
         const inbox = await summary(2);
         assert.equal(inbox.unread, 1);
@@ -141,7 +141,7 @@ module.exports = async function checkGroupTexts({ db, request, connect }) {
         const fixture = { group: groupId, owner: ids[0], sender: ids[0], senderSeat: groupId,
             audience: seats.map(s => new ObjectId(s)), createdAt: now };
         const seeded = await texts.insertMany(Array.from({ length: 36 }, (_, i) => ({ ...fixture,
-            clientMessageId: key(), text: "row " + i, ...(i === 35 && { createdAt: new Date(Date.now() - 86401000), text: "expired" }) })));
+            clientMessageId: key(), text: "row " + i, ...(i === 35 && { createdAt: new Date(Date.now() - 259201000), text: "expired" }) })));
         assert.equal((await summary(1)).unread, 35);
         const mark = i => read(1, String(seeded.insertedIds[i]));
         assert.equal((await mark(35)).status, 409);

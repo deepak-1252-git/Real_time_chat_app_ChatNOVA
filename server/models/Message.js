@@ -65,13 +65,13 @@ const messageSchema = new mongoose.Schema(
         }]
     },
     {
-        timestamps: true
+        timestamps: true, autoIndex: false
     }
 );
 
 messageSchema.index(
     { createdAt: 1 },
-    { expireAfterSeconds: 86400 }
+    { expireAfterSeconds: require("../config/chatRetention").seconds }
 );
 
 messageSchema.index({ sender: 1, receiver: 1, createdAt: -1, _id: -1 });

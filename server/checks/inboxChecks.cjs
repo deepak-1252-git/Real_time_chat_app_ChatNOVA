@@ -11,7 +11,7 @@ module.exports = async ({ db, request, token, userId }) => {
         pairKey: [String(peer), String(self)].sort().join("_") });
     const now = Date.now();
     const records = [
-        [peer, self, "Old", now - 86405000],
+        [peer, self, "Old", now - 259205000],
         [peer, self, "Hello", now - 4000],
         [self, peer, "Reply", now - 3000],
         [stranger, self, "Unrelated", now - 1000]

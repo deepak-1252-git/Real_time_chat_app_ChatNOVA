@@ -1,3 +1,4 @@
+const { chatLifetime, ensureChatIndexes } = require("./config/chatRetention");
 const dns = require("dns");
 
 dns.setServers([
@@ -253,7 +254,7 @@ io.on("connection", (socket) => {
                 return acknowledge({ success: false, message: "Invalid reaction" });
             }
 
-            const active = { _id: messageId, deleted: { $ne: true }, createdAt: { $gt: new Date(Date.now() - 86400000) } };
+            const active = { _id: messageId, deleted: { $ne: true }, createdAt: { $gt: new Date(Date.now() - chatLifetime) } };
             const targetMessage = await Message.findOne(active).select("sender receiver");
             if (!targetMessage) {
                 return acknowledge({ success: false, message: "Message not found" });
@@ -590,14 +591,14 @@ async function reconcileRecoveredAccounts() {
 async function start() {
     await connectDB(config.mongoUri);
     // The sender/key uniqueness constraint must exist before this process accepts retries.
-    await Promise.all([Message.init(), Connection.init(), require("./models/UserReport").init(), require("./models/MessageReport").createIndexes()]);
+    await Promise.all([ensureChatIndexes(Message), Connection.init(), require("./models/UserReport").init(), require("./models/MessageReport").createIndexes()]);
     await Message.ensureSendIndex();
     await require("./models/MediaAsset").createIndexes();
     await Promise.all([User.createIndexes(), require("./models/GoogleChallenge").createIndexes()]);
     await Promise.all([require("./models/NotificationMute").createIndexes(), require("./models/Post").createIndexes(), require("./models/PostLike").createIndexes(),
         require("./models/PostComment").createIndexes(), require("./models/PostSave").createIndexes(), require("./models/Story").createIndexes()]);
     await require("./models/PrivateGroup").createIndexes();
-    await Promise.all([require("./models/GroupText").createIndexes(), require("./models/GroupTextWindow").createIndexes()]);
+    await Promise.all([ensureChatIndexes(require("./models/GroupText")), require("./models/GroupTextWindow").createIndexes()]);
     require("./services/signupMail").startSignupMailer(config);
     require("./services/recovery").startRecoveryMail(config);
     require("./services/mediaCleanup").start();

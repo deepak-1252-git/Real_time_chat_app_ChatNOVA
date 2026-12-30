@@ -1,3 +1,4 @@
+const { chatLifetime } = require("../config/chatRetention");
 const assets = require("../services/mediaAssets");
 const cloud = require("../services/cloudMedia");
 const { emitAlertTone } = require("../services/notificationSounds");
@@ -28,18 +29,18 @@ module.exports = function privateMedia({ kind, label, limit, types, outputType, 
     router.get("/:id", async (req, res) => {
         const owner = String(req.user.userId);
         if (!isId(req.params.id)) return unavailable(res);
-        const filter = { deleted: { $ne: true }, _id: req.params.id, [kind]: true, createdAt: { $gt: new Date(Date.now() - 24 * hourMs) },
+        const filter = { deleted: { $ne: true }, _id: req.params.id, [kind]: true, createdAt: { $gt: new Date(Date.now() - chatLifetime) },
             $or: [{ sender: owner }, { receiver: owner }] };
         const row = await Message.findOne(filter).select("sender receiver").lean();
         if (!row || !await accepted(row.sender, row.receiver)) return unavailable(res);
         const file = await Message.findOne(filter).select("+mediaAsset +" + dataField);
         const bytes = await assets.read(file, kind);
         if (!bytes || !await accepted(row.sender, row.receiver) || !await Message.exists(filter)) return unavailable(res);
-        res.type(outputType).end(bytes);
+        res.type(kind === "photo" && bytes[0] === 137 ? "image/png" : outputType).end(bytes);
     });
 
-    function replay(res, row, peer, digest, replyTo) {
-        if (String(row.replyTo || "") !== (replyTo || "") || row.deleted || !row[kind] || String(row.receiver) !== peer || row[digestField] !== digest) {
+    function replay(res, row, peer, digest, replyTo, sticker) {
+        if ((row.message === "Sticker") !== sticker || String(row.replyTo || "") !== (replyTo || "") || row.deleted || !row[kind] || String(row.receiver) !== peer || row[digestField] !== digest) {
             return res.status(409).json({ message: "This send ID was used for another message." });
         }
         return res.json({ message: chatPayload(row) });
@@ -50,6 +51,7 @@ module.exports = function privateMedia({ kind, label, limit, types, outputType, 
         if (!validKey(key) || !isId(peer) || sender === peer) return res.status(400).json({ message: "Invalid or expired send." });
         if (!await accepted(sender, peer)) return unavailable(res);
         const replyTo = req.query.replyTo;
+        const sticker = kind === "photo" && req.query.sticker === "1";
         const type = req.get("Content-Type");
         const direct = req.is("application/json");
         if (!direct && !cloud.legacyWrites()) return res.status(415).json({ message: "Upload media using a signed request." });
@@ -66,7 +68,7 @@ module.exports = function privateMedia({ kind, label, limit, types, outputType, 
             const digest = createHash("sha256").update(asset ? String(asset._id) : req.body).digest("hex");
             const prior = () => Message.findOne({ sender, clientMessageId: key }).select("+" + digestField).lean();
             const existing = await prior();
-            if (existing) return replay(res, existing, peer, digest, replyTo);
+            if (existing) return replay(res, existing, peer, digest, replyTo, sticker);
             if (!await require("../services/messageExtras").directTarget(sender, peer, replyTo)) {
                 return res.status(400).json({ message: "Original message unavailable." });
             }
@@ -76,8 +78,8 @@ module.exports = function privateMedia({ kind, label, limit, types, outputType, 
             for (let slot = 0; slot < hourlyLimit; slot++) {
                 if (used.has(slot)) continue;
                 if (!media) {
-                    if (asset) media = await assets.verify(asset);
-                    else try { media = await prepare(req.body, type); }
+                    if (asset) media = await assets.verify(asset, { sticker });
+                    else try { media = await prepare(req.body, type, sticker); }
                     catch { return res.status(422).json({ message: invalid }); }
                 }
                 if (!await accepted(sender, peer)) return unavailable(res);
@@ -87,14 +89,14 @@ module.exports = function privateMedia({ kind, label, limit, types, outputType, 
                 let saved;
                 try {
                     saved = await Message.create({
-                        sender, receiver: peer, replyTo, clientMessageId: key, message: label, isRead,
+                        sender, receiver: peer, replyTo, clientMessageId: key, message: sticker ? "Sticker" : label, isRead,
                         [kind]: true, ...media, [digestField]: digest, [hourField]: hour, [slotField]: slot,
                         isDelivered: Boolean(sockets?.size), deliveredAt: sockets?.size ? new Date() : null
                     });
                 } catch (err) {
                     if (err.code !== 11000) throw err;
                     const raced = await prior();
-                    if (raced) return replay(res, raced, peer, digest, replyTo);
+                    if (raced) return replay(res, raced, peer, digest, replyTo, sticker);
                     if (!err.keyPattern?.[slotField]) throw err;
                     continue;
                 }

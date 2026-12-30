@@ -35,7 +35,7 @@ function payload(token, kind, recipient, target, activityV2 = true) {
         token, data,
         notification: { title: "ChatNOVA", body },
         android: {
-            priority: channel === "activity" ? "normal" : "high", ttl: channel === "messages" ? "86400s" : "300s",
+            priority: channel === "activity" ? "normal" : "high", ttl: channel === "messages" ? require("../config/chatRetention").seconds + "s" : "300s",
             notification: { channel_id: channelId, tag: screen + (data.target ? "-" + data.target : ""),
                 ...(channelId !== "activity" && { default_sound: true }) }
         }

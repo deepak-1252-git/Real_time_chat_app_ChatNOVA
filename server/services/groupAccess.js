@@ -1,8 +1,9 @@
+const { chatLifetime } = require("../config/chatRetention");
 const { sendPush, pushEnabled } = require("./mobilePush");
 const Group = require("../models/PrivateGroup");
 const Connection = require("../models/Connection");
 const User = require("../models/userModel");
-const { day, hiddenSenders } = require("./groupInbox");
+const { hiddenSenders } = require("./groupInbox");
 const { quietNow } = require("./notificationSounds");
 
 // A rejoin has a new seat ID. A message's audience is fixed at send time, including the owner's group-ID seat.
@@ -36,7 +37,7 @@ async function visibleTexts(id, viewer) {
     if (!access) return null;
     const hidden = await hiddenSenders(viewer);
     const filter = { deleted: { $ne: true }, group: access.group._id, audience: access.seat, sender: { $nin: hidden },
-        createdAt: { $gt: new Date(Date.now() - day) } };
+        createdAt: { $gt: new Date(Date.now() - chatLifetime) } };
     return { access, filter };
 }
 

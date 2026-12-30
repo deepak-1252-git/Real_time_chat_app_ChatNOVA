@@ -58,11 +58,12 @@ router.get("/", async (req, res) => {
         { $lookup: { from: User.collection.name, localField: "sender", foreignField: "_id",
             pipeline: [{ $project: { username: 1 } }], as: "person" } },
         { $unwind: "$person" }, { $limit: pageSize + 1 },
-        { $project: { sender: 1, username: "$person.username", text: 1, createdAt: 1 } }
+        { $project: { sender: 1, username: "$person.username", text: 1, createdAt: 1, requestId: 1 } }
     ]);
     const page = rows.slice(0, pageSize), isOwner = String(author) === String(viewer);
     res.json({ enabled: commentsEnabled !== false, isOwner,
-        items: page.map(({ _id, username, text, createdAt, sender }) => ({
+        items: page.map(({ _id, username, text, createdAt, sender, requestId }) => ({
+            ...(req.query.sync === "1" && String(sender) === String(viewer) && { requestId }),
             _id, username, text, createdAt, mine: String(sender) === String(viewer)
         })), next: rows.length > pageSize ? encodeCursor(page.at(-1), viewer, scope) : null });
 });

@@ -20,7 +20,7 @@ module.exports = async function checkMessageReports({ db, request }) {
         const original = "📨".repeat(279) + "文" + " extras";
         const messages = Array.from({length: 8}, (_, i) => ({
             sender: ids[1], receiver: ids[0], message: i ? "fixture " + i : original,
-            createdAt: new Date(Date.now() - (i === 7 ? 86410000 : 10000))
+            createdAt: new Date(Date.now() - (i === 7 ? 259210000 : 10000))
         }));
         const { insertedIds: mids } = await db.collection("messages").insertMany(messages);
         const report = (actor, n, extra = {}) => request("/api/safety/messages/" + mids[n] + "/reports",

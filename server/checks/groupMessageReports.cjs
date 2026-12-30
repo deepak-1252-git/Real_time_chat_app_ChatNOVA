@@ -72,7 +72,7 @@ module.exports = async function checkGroupReports({ request, db }) {
         assert.ok(!JSON.stringify(history).includes(receipt));
 
         const expired = await send(1, "Expired text");
-        await db.collection("grouptexts").updateOne({ _id: new ObjectId(expired) }, { $set: { createdAt: new Date(Date.now() - 86401000) } });
+        await db.collection("grouptexts").updateOne({ _id: new ObjectId(expired) }, { $set: { createdAt: new Date(Date.now() - 259201000) } });
         assert.equal((await report(2, expired)).status, 404);
         const other = (await (await request("/api/groups", "POST", { name: "Second chat" }, tokens[0])).json()).id;
         assert.equal((await request("/api/groups/" + other + "/messages/" + message + "/reports", "POST",

@@ -1,3 +1,4 @@
+const { chatLifetime } = require("../config/chatRetention");
 const { Types } = require("mongoose");
 const Text = require("../models/GroupText");
 const User = require("../models/userModel");
@@ -33,7 +34,7 @@ async function present(groups, viewer) {
     return result;
 }
 
-const day = 86400000;
+
 async function hiddenSenders(viewer) {
     return (await Connection.hiddenUserIds(viewer)).filter(user => String(user) !== String(viewer));
 }
@@ -64,7 +65,7 @@ async function inboxRows(page, visible, viewer, through = null) {
     // One indexed batch per page. Collapse repeated senders before looking up
     // usernames, so sender deletion hides both preview and count as in history.
     const rows = await Text.aggregate([
-        { $match: { deleted: { $ne: true }, $or: scopes, sender: { $nin: hidden }, createdAt: { $gt: new Date(Date.now() - day), ...(through && { $lte: through }) } } },
+        { $match: { deleted: { $ne: true }, $or: scopes, sender: { $nin: hidden }, createdAt: { $gt: new Date(Date.now() - chatLifetime), ...(through && { $lte: through }) } } },
         { $project: { group: 1, sender: 1, createdAt: 1, preview: { $substrCP: ["$text", 0, 120] },
             unread: { $cond: [{ $and: [newer, { $ne: ["$sender", new Types.ObjectId(viewer)] }] }, 1, 0] } } },
         { $sort: { createdAt: -1, _id: -1 } },
@@ -77,14 +78,14 @@ async function inboxRows(page, visible, viewer, through = null) {
     const summaries = new Map(result.map(item => [String(item.id), item]));
     for (const { last, unread, firstUnread } of rows) {
         const author = names.get(String(last.sender));
-        if (!author || +last.createdAt + day <= Date.now()) continue;
+        if (!author || +last.createdAt + chatLifetime <= Date.now()) continue;
         const item = summaries.get(String(last.group));
         // Only the internal bulk reader needs the marker. Keep IDs out of previews.
         if (through && !item.last) item.readId = last._id;
         item.last ??= { author, mine: String(last.sender) === String(viewer), text: last.preview,
-            createdAt: last.createdAt, expiresAt: new Date(+last.createdAt + day) };
+            createdAt: last.createdAt, expiresAt: new Date(+last.createdAt + chatLifetime) };
         item.unread += unread;
-        if (firstUnread) item.unreadUntil = Math.min(item.unreadUntil ?? Infinity, +firstUnread + day);
+        if (firstUnread) item.unreadUntil = Math.min(item.unreadUntil ?? Infinity, +firstUnread + chatLifetime);
     }
     return result;
 }
@@ -123,4 +124,4 @@ async function readAllGroups(viewer, through) {
     }
 }
 
-module.exports = { day, hiddenSenders, present, inboxRows, readOperation, readAllGroups };
+module.exports = { hiddenSenders, present, inboxRows, readOperation, readAllGroups };

@@ -1,7 +1,7 @@
 const mongoose = require("mongoose");
 
 // Embedded in the conversation row so the audience, retry key, attachment and
-// 24-hour TTL are committed together. Inline bytes are for Mongo storage only.
+// 72-hour TTL are committed together. Inline bytes are for Mongo storage only.
 module.exports = {
     mediaKind: { type: String, enum: ["photo", "voice"] },
     mediaAsset: { type: mongoose.Schema.Types.ObjectId, select: false },

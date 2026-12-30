@@ -14,8 +14,10 @@ test("authenticated media with disposable MongoDB and an isolated Cloudinary dou
     const port = process.env.CHATNOVA_TEST_MONGO_PORT || "27017";
     assert.match(port, /^\d{1,5}$/);
     const secret = () => randomBytes(32).toString("hex");
-    Object.assign(process.env, { JWT_SECRET: secret(), MEDIA_CRON_SECRET: secret(), MEDIA_STORAGE: "cloudinary",
-        CLOUDINARY_CLOUD_NAME: "fixture", CLOUDINARY_API_KEY: "test", CLOUDINARY_API_SECRET: secret() });
+    Object.assign(process.env, {
+        JWT_SECRET: secret(), MEDIA_CRON_SECRET: secret(), MEDIA_STORAGE: "cloudinary",
+        CLOUDINARY_CLOUD_NAME: "fixture", CLOUDINARY_API_KEY: "test", CLOUDINARY_API_SECRET: secret()
+    });
     delete process.env.CLOUDINARY_URL;
     await mongoose.connect("mongodb://127.0.0.1:" + port + "/chatnova_media_test_" + randomBytes(10).toString("hex"),
         { serverSelectionTimeoutMS: 3000 });
@@ -41,9 +43,11 @@ test("authenticated media with disposable MongoDB and an isolated Cloudinary dou
     const files = new Map();
     let failDestroy = false, corrupt = false, downloads = 0;
     const store = (publicId, reservation, bytes, voice = false) => {
-        const info = { public_id: publicId, type: "authenticated", context: { custom: { reservation } },
+        const info = {
+            public_id: publicId, type: "authenticated", context: { custom: { reservation } },
             resource_type: voice ? "video" : "image", bytes: bytes.length, format: voice ? "wav" : "jpg",
-            width: 120, height: 90 };
+            width: 120, height: 90
+        };
         files.set(publicId, { info, bytes });
         return info;
     };
@@ -80,13 +84,17 @@ test("authenticated media with disposable MongoDB and an isolated Cloudinary dou
         files.delete(id);
         return { result: "ok" };
     };
-    sdk.uploader.upload_stream = (opts, done) => new Writable({ write(bytes, _enc, next) {
-        done(null, store(opts.public_id, opts.context.reservation, bytes)); next();
-    } });
+    sdk.uploader.upload_stream = (opts, done) => new Writable({
+        write(bytes, _enc, next) {
+            done(null, store(opts.public_id, opts.context.reservation, bytes)); next();
+        }
+    });
     const app = express();
     app.use(express.json());
-    for (const [prefix, router] of Object.entries({ media: "media", groups: "groupRoutes", messages: "messageRoutes", "v1/posts": "posts",
-        "v1/stories": "stories", safety: "safetyRoutes", users: "userRoutes" })) {
+    for (const [prefix, router] of Object.entries({
+        media: "media", groups: "groupRoutes", messages: "messageRoutes", "v1/posts": "posts",
+        "v1/stories": "stories", safety: "safetyRoutes", users: "userRoutes"
+    })) {
         app.use("/api/" + prefix, require("../../routes/" + router));
     }
     server = app.listen(0, "127.0.0.1");
@@ -95,8 +103,10 @@ test("authenticated media with disposable MongoDB and an isolated Cloudinary dou
     const password = secret();
     const hash = await bcrypt.hash(password, 5);
     const ids = Array.from({ length: 3 }, () => new mongoose.Types.ObjectId());
-    await db.collection("users").insertMany(ids.map((_id, i) => ({ _id, username: "Media" + i,
-        email: "media" + i + "@example.test", password: hash, authVersion: 0 })));
+    await db.collection("users").insertMany(ids.map((_id, i) => ({
+        _id, username: "Media" + i,
+        email: "media" + i + "@example.test", password: hash, authVersion: 0
+    })));
     const tokens = await Promise.all(ids.map(id => issueDeviceSession(id, "test")));
     const edge = { requester: ids[0], recipient: ids[1], status: "accepted", pairKey: ids.slice(0, 2).map(String).sort().join("_") };
     const links = db.collection("connections");
@@ -106,11 +116,13 @@ test("authenticated media with disposable MongoDB and an isolated Cloudinary dou
         body: body && JSON.stringify(body)
     });
     const jpeg = await sharp({ create: { width: 120, height: 90, channels: 3, background: "#307c54" } }).jpeg().toBuffer();
-    const portrait = await sharp(jpeg).resize(90,160).jpeg().toBuffer();
+    const portrait = await sharp(jpeg).resize(90, 160).jpeg().toBuffer();
     const postPhoto = await sharp(jpeg).resize(120, 150).jpeg().toBuffer();
     const key = () => Date.now() + "." + randomUUID();
-    const sign = (kind, data = jpeg, peer = String(ids[1])) => ({ kind, key: kind === "post" ? randomUUID() : key(),
-        bytes: data.length, digest: cloud.digest(data), peer });
+    const sign = (kind, data = jpeg, peer = String(ids[1])) => ({
+        kind, key: kind === "post" ? randomUUID() : key(),
+        bytes: data.length, digest: cloud.digest(data), peer
+    });
     async function upload(kind, bytes = kind === "story" ? portrait : kind === "post" ? postPhoto : jpeg) {
         const input = sign(kind, bytes);
         const response = await api(0, "media/sign", input);
@@ -125,8 +137,12 @@ test("authenticated media with disposable MongoDB and an isolated Cloudinary dou
         if (bytes === postPhoto) Object.assign(info, { width: 120, height: 150 });
         const social = kind === "post" || kind === "story";
         const root = social ? (kind === "story" ? "v1/stories/" : "v1/posts/") : "messages/" + (kind === "voice" ? "voice/" : "photos/");
-        const body = { assetId: ticket.assetId, ...(social && { caption: "Test", alt: "Forest",
-            audience: kind === "post" ? "everyone" : "connections" }) };
+        const body = {
+            assetId: ticket.assetId, ...(social && {
+                caption: "Test", alt: "Forest",
+                audience: kind === "post" ? "everyone" : "connections"
+            })
+        };
         const path = root + (social ? "" : ids[1] + "/") + input.key;
         return { input, ticket, info, body, root, path, publish: () => api(0, path, body) };
     }
@@ -149,7 +165,7 @@ test("authenticated media with disposable MongoDB and an isolated Cloudinary dou
         const { info, publish, ticket, path } = photo;
         assert.equal((await api(1, path.replace(String(ids[1]), String(ids[0])), photo.body)).status, 404);
         for (const [field, bad] of [["width", 300000], ["bytes", 500], ["format", "svg"], ["type", "upload"],
-            ["context", { custom: { reservation: "other" } }]]) {
+        ["context", { custom: { reservation: "other" } }]]) {
             const saved = info[field]; info[field] = bad;
             assert.equal((await publish()).status, 422);
             info[field] = saved;
@@ -170,6 +186,19 @@ test("authenticated media with disposable MongoDB and an isolated Cloudinary dou
         const prior = downloads;
         assert.equal((await api(2, photo.root + photo.id)).status, 404);
         assert.equal(downloads, prior);
+    });
+    await t.test("transparent stickers are signed and delivered only to chat participants", async () => {
+        const data = await sharp(jpeg).ensureAlpha(.5).png().toBuffer();
+        const custom = await upload("photo", data);
+        custom.info.format = "png";
+        const result = await api(0, custom.path + "?sticker=1", custom.body);
+        assert.equal(result.status, 201);
+        const { message } = await result.json();
+        assert.equal(message.message, "Sticker");
+        const image = await api(1, custom.root + message._id);
+        assert.equal(image.headers.get("content-type"), "image/png");
+        assert.deepEqual(Buffer.from(await image.arrayBuffer()), data);
+        assert.equal((await api(2, custom.root + message._id)).status, 404);
     });
     await t.test("verified WAV duration, preview state and evidence independent of parent TTL", async () => {
         voice = await upload("voice", wave());
@@ -269,7 +298,7 @@ test("authenticated media with disposable MongoDB and an isolated Cloudinary dou
         const active = await Asset.findById(photo.ticket.assetId);
         assert.equal(active.state, "live");
         const msg = await Message.findById(photo.id);
-        assert.equal(+active.deleteAfter, +msg.createdAt + 86400000);
+        assert.equal(+active.deleteAfter, +msg.createdAt + 259200000);
         await Asset.updateOne({ refId: photo.id }, { $set: { nextCheck: new Date(0) } });
         assert.ok((await cleanup()).kept > 0);
         assert.ok(files.has(photo.info.public_id));

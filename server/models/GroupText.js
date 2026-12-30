@@ -13,12 +13,12 @@ const schema = new mongoose.Schema({
     clientMessageId: { type: String, required: true },
     text: { type: String, required: true, maxlength: 4000 },
     createdAt: { type: Date, required: true }
-});
+}, { autoIndex: false });
 schema.add(require("./GroupMedia"));
 schema.index({ sender: 1, mediaKind: 1, mediaHour: 1, mediaSlot: 1 }, { unique: true,
     partialFilterExpression: { mediaSlot: { $type: "number" } } });
 schema.index({ group: 1, audience: 1, createdAt: -1, _id: -1 });
 schema.index({ sender: 1, clientMessageId: 1 }, { unique: true });
 schema.index({ owner: 1 });
-schema.index({ createdAt: 1 }, { expireAfterSeconds: 86400 });
+schema.index({ createdAt: 1 }, { expireAfterSeconds: require("../config/chatRetention").seconds });
 module.exports = mongoose.model("GroupText", schema);

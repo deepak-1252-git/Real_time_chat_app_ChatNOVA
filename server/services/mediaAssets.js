@@ -1,3 +1,4 @@
+const { chatLifetime } = require("../config/chatRetention");
 const { Types } = require("mongoose");
 const { randomUUID } = require("node:crypto");
 const Asset = require("../models/MediaAsset");
@@ -9,7 +10,7 @@ const User = require("../models/userModel");
 const cloud = require("./cloudMedia");
 const { validKey } = require("./chatSend");
 
-const minute = 60000, day = 86400000;
+const minute = 60000;
 const id = v => typeof v === "string" && /^[a-f0-9]{24}$/i.test(v);
 const uuid = /^[a-f0-9]{8}-[a-f0-9]{4}-4[a-f0-9]{3}-[89ab][a-f0-9]{3}-[a-f0-9]{12}$/;
 const chat = kind => kind === "photo" || kind === "voice";
@@ -92,10 +93,10 @@ async function pending(owner, kind, key, assetId, peer, group, membership) {
     return asset;
 }
 
-async function verify(asset) {
+async function verify(asset, options) {
     if (asset.state !== "pending") throw conflict();
     try {
-        const meta = await cloud.verify(asset);
+        const meta = await cloud.verify(asset, options);
         if (!await Asset.exists({ _id: asset._id, state: "pending", deleteAfter: { $gt: new Date() } }) ||
             !await User.exists({ _id: asset.owner })) throw missing();
         if (asset.peer && String((await link(asset.owner, asset.peer))?._id) !== String(asset.connection)) throw missing();
@@ -108,7 +109,7 @@ async function verify(asset) {
 
 function expiry(kind, row) {
     if (kind === "post" || kind === "icon") return null;
-    return kind === "story" ? row.expiresAt : new Date(+row.createdAt + day);
+    return kind === "story" ? row.expiresAt : new Date(+row.createdAt + chatLifetime);
 }
 
 async function activate(asset, row) {

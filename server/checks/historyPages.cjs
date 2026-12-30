@@ -15,7 +15,7 @@ module.exports = async function checkHistoryPages({ db, request, token, userId }
     const path = "/api/messages/";
     const page = (cursor, id = peer) => request(path + id + (cursor === undefined ? "" : "?before=" + encodeURIComponent(cursor)), "GET", undefined, token);
     try {
-        await messages.insertMany([...records, { sender: self, receiver: peer, message: "expired", createdAt: new Date(now - 86403000) }]);
+        await messages.insertMany([...records, { sender: self, receiver: peer, message: "expired", createdAt: new Date(now - 259203000) }]);
         const head = await (await page()).json();
         assert.equal(head.messages.length, 50);
         assert.ok(head.nextCursor);

@@ -64,7 +64,10 @@ function runMailWorker(jobName, processOne) {
         } catch (error) {
             let reason = "Mail queue processing failed.";
             if (error instanceof MailDeliveryError) reason = error.message;
-            else if (/^(Mongo|Mongoose)/.test(error?.name || "")) reason = "MongoDB queue operation failed. Check database connectivity and permissions.";
+            // else if (/^(Mongo|Mongoose)/.test(error?.name || "")) reason = "MongoDB queue operation failed. Check database connectivity and permissions.";
+            else if (/^(Mongo|Mongoose)/.test(error?.name || "")) {
+                reason = `MongoDB Error: ${error.name} | Code: ${error.code ?? "N/A"} | Type: ${error.codeName ?? "N/A"}`;
+            }
             const now = Date.now();
             if (reason !== lastWarning || now - lastLoggedAt >= 60000) {
                 console.warn("Account mail [" + jobName + "] " + reason);

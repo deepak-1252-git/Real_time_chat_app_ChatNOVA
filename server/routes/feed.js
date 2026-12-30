@@ -81,8 +81,14 @@ router.get("/", async (req, res) => {
         readPage(blocked, cursors, req.query.anchor, cursor, req.query.byline === "1", req.query.limit === "20" ? 20 : pageSize),
         cursor.upper ? visiblePosts(blocked, timeBoundary(cursor.upper, "$gt"), 1) : []
     ]);
-    if (req.query.include === "likes") page.items = await PostLike.summaries(page.items, viewer);
-    if (req.query.saved === "me") page.items = await PostSave.withSaved(page.items, viewer);
+    const [likes, saves, counts] = await Promise.all([
+        req.query.include === "likes" && PostLike.summaries(page.items, viewer),
+        req.query.saved === "me" && PostSave.withSaved(page.items, viewer),
+        req.query.counts === "1" && require("../services/postCounts")(page.items, viewer, blocked)
+    ]);
+    page.items = page.items.map((post, i) => ({ ...post,
+        ...(likes && { reaction: likes[i].reaction }), ...(saves && { saved: saves[i].saved }),
+        ...(counts && { commentCount: counts.get(String(post._id)) || 0 }) }));
     res.json({ ...page, hasNew: newer.length > 0 });
 });
 

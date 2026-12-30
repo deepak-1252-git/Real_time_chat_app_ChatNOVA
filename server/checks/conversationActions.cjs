@@ -35,6 +35,17 @@ module.exports = async ({ request, db, baseURL, origin, connect }) => {
         assert.equal((await get(1, early)).status, 404);
         assert.equal((await call(1, seat + "/join", null, "PUT")).status, 204);
         assert.equal((await get(1, early)).status, 404);
+        const transparent = await require("sharp")({ create: {
+            width: 80, height: 80, channels: 4, background: "#22ff0080" } }).png().toBuffer();
+        const sticker = await fetch(baseURL + "/api/groups" + messages + "/attachments/photo/" + group + "/" + key() + "?sticker=1", {
+            method: "POST", headers: { Origin: origin, Authorization: "Bearer " + tokens[0], "Content-Type": "image/png" },
+            body: transparent
+        });
+        assert.equal(sticker.status, 201);
+        const stickerId = (await sticker.json()).id;
+        assert.equal((await get(1, stickerId)).headers.get("content-type"), "image/png");
+        assert.equal((await get(2, stickerId)).status, 404);
+        await db.collection("grouptexts").deleteOne({ _id: new ObjectId(stickerId) });
         socket = await connect(tokens[0]);
         await db.collection("users").updateOne({ _id: ids[0] }, { $set: { "preferences.showOnlineStatus": false } });
         const members = (await (await roster(1)).json()).members;

@@ -1,7 +1,7 @@
+const { chatLifetime } = require("../config/chatRetention");
 const Message = require("../models/Message");
 const Connection = require("../models/Connection");
 const { erase, messageIds } = require("../services/eraseMessages");
-const { day } = require("../services/groupInbox");
 const router = require("express").Router({ mergeParams: true });
 
 router.use(async (req, res, next) => {
@@ -16,7 +16,7 @@ router.use(async (req, res, next) => {
 router.get("/shared", async (req, res) => {
     const sender = req.user.userId, receiver = req.params.peer;
     const rows = await Message.find({ photo: true, deleted: { $ne: true },
-        createdAt: { $gt: new Date(Date.now() - day) },
+        createdAt: { $gt: new Date(Date.now() - chatLifetime) },
         $or: [{ sender, receiver }, { sender: receiver, receiver: sender }]
     }).select("_id createdAt").sort({ createdAt: -1, _id: -1 }).lean();
     res.json({ photos: rows });

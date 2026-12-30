@@ -56,8 +56,14 @@ router.get("/by/:author", async (req, res) => {
         row.username = person.username;
         row.profilePicture = person.profilePicture;
     }
-    let page = req.query.include === "likes" ? await PostLike.summaries(items, viewer) : items;
-    if (req.query.saved === "me") page = await PostSave.withSaved(page, viewer);
+    const [likes, saves, counts] = await Promise.all([
+        req.query.include === "likes" && PostLike.summaries(items, viewer),
+        req.query.saved === "me" && PostSave.withSaved(items, viewer),
+        req.query.counts === "1" && require("../services/postCounts")(items, viewer)
+    ]);
+    const page = items.map((post, i) => ({ ...post,
+        ...(likes && { reaction: likes[i].reaction }), ...(saves && { saved: saves[i].saved }),
+        ...(counts && { commentCount: counts.get(String(post._id)) || 0 }) }));
     res.json({ items: page, next: rows.length > items.length ? encodeCursor(items.at(-1), viewer, scope) : null });
 });
 

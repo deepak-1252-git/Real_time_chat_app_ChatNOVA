@@ -1,3 +1,4 @@
+const { chatLifetime } = require("../config/chatRetention");
 const mongoose = require("mongoose");
 const MessageReport = require("../models/MessageReport");
 const User = require("../models/userModel");
@@ -17,7 +18,7 @@ async function submitMessageReport(req, res, readEvidence, kind = "message") {
     if (!/^[a-f\d]{24}$/i.test(photo ? req.params.id : req.params.messageId)) return unavailable(res);
     const source = await readEvidence();
     const now = new Date();
-    if (!source || (message && +source.createdAt <= +now - dayMs) || String(source.sender) === String(reporter)) return unavailable(res);
+    if (!source || (message && +source.createdAt <= +now - chatLifetime) || String(source.sender) === String(reporter)) return unavailable(res);
 
     // Every reader gets a separate receipt for content with multiple viewers.
     let identity = { reporter, _id: source._id };
@@ -25,6 +26,9 @@ async function submitMessageReport(req, res, readEvidence, kind = "message") {
     else if (kind === "post") identity = { reporter, reportedPost: source._id };
     else if (kind === "comment") identity = { reporter, comment: source._id };
     else if (source.group) identity = { reporter, groupMessage: source._id };
+    if (source.attachment?.kind === "photo" && source.attachment.bytes[0] === 137) {
+        source.attachment.bytes = await require("./preparePhoto")(source.attachment.bytes, "image/png");
+    }
     const evidence = {
         ...identity, _id: identity._id || new mongoose.Types.ObjectId(),
         ...(kind === "comment" && { post: source.post }),

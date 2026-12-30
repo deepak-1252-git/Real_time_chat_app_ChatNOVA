@@ -16,7 +16,8 @@ async function prepare(req, res, sender, access, key, kind) {
     busy.add(sender);
     try {
         const voice = kind === "voice";
-        const label = voice ? "Voice note" : "Photo";
+        const sticker = !voice && req.query.sticker === "1";
+        const label = voice ? "Voice note" : sticker ? "Sticker" : "Photo";
         const direct = req.is("application/json");
         let asset;
         if (direct) {
@@ -41,9 +42,9 @@ async function prepare(req, res, sender, access, key, kind) {
         const fields = { mediaDigest, mediaKind: kind, mediaHour, mediaSlot };
         if (previous) return { label, fields, previous };
         if (mediaSlot === undefined) throw error(429, "Hourly group attachment limit reached.");
-        if (asset) Object.assign(fields, await assets.verify(asset));
+        if (asset) Object.assign(fields, await assets.verify(asset, { sticker }));
         else try {
-            Object.assign(fields, voice ? prepareVoice(req.body) : { photoData: await preparePhoto(req.body, req.get("Content-Type")) });
+            Object.assign(fields, voice ? prepareVoice(req.body) : { photoData: await preparePhoto(req.body, req.get("Content-Type"), { sticker }) });
         } catch { throw error(422, "Invalid photo or voice note."); }
         return { asset, fields, label };
     } finally { busy.delete(sender); }
