@@ -29,3 +29,34 @@ dist-ssr
 # Keep native assets and local release kits out of the web deployment.
 dist-android/
 release-kits/
+
+# ChatNOVA Android local settings and credentials
+local.properties
+google-services.json
+firebase-admin*.json
+*firebase-adminsdk*.json
+serviceAccount*.json
+service-account*.json
+*.jks
+*.keystore
+*.p12
+*.pfx
+*.pem
+*.key
+keystore.properties
+key.properties
+signing.properties
+ChatNOVA-Keys/
+
+# Generated Android output and local signing reports
+android/.gradle/
+android/build/
+android/app/build/
+*.apk
+*.aab
+*.idsig
+*.apk.sha256
+*.apk.json
+CHATNOVA_ANDROID_RELEASE.json
+ChatNOVA*Signing*Kit*/
+ChatNOVA*.zip
