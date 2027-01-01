@@ -1,6 +1,6 @@
 import { useMedia } from "../../cache/useMedia";
 import PhotoViewer from "../globalcomp/PhotoViewer";
-import { lazy, Suspense, useCallback, useEffect, useRef, useState } from "react";
+import { lazy, Suspense, useEffect, useRef, useState } from "react";
 import { Camera, Image as PhotoIcon, Mic } from "lucide-react";
 import { authFetch } from "../../auth/webSession";
 import "../../styles/chat-photo.css";
@@ -8,7 +8,6 @@ import { voiceTime } from "./voiceRecording";
 import PhotoEditor from "../media/PhotoEditor";
 import Modal from "../media/Modal";
 import { generation } from "../../cache/client";
-import { validPhoto } from "../media/transfer";
 import { PhotoDialog } from "../media/PhotoDialog";
 import "../../styles/camera.css";
 import SaveMedia from "../media/SaveMedia";
@@ -20,43 +19,20 @@ const ChatStudio = lazy(() => import("../media/PhotoStudio"));
 
 const endpoint = import.meta.env.VITE_API_URL + "/api/messages/photos/";
 export function PhotoComposer({ connected, onQueue }) {
-    const picker = useRef(null);
-    const galleryFilter = useRef("Normal");
     const [camera, setCamera] = useState(false);
     const [draft, setDraft] = useState(null);
-    const [error, setError] = useState("");
-    const cameraError = useCallback(message => { setError(message); }, []);
-    function choose(e) {
-        const file = e.target.files?.[0];
-        e.target.value = "";
-        if (!file) return;
-        setError("");
-        if (!validPhoto(file)) {
-            setError("Choose a JPEG or PNG up to 10 MB."); return;
-        }
-        setDraft({ file, filter: galleryFilter.current });
-    }
-    function openGallery(filter = "Normal") {
-        galleryFilter.current = filter;
-        setCamera(false); setError("");
-        picker.current.click();
-    }
     function capture(file, { filter, tool }) {
         setCamera(false); setDraft({ file, filter, tool });
     }
     return <>
-        <input hidden type="file" accept="image/jpeg,image/png" aria-label="Choose photo file" ref={picker} onChange={choose} />
-        <button type="button" className="input-action" disabled={!connected} onClick={() => { setError(""); setCamera(true); }}
+        <button type="button" className="input-action" disabled={!connected} onClick={() => setCamera(true)}
             aria-label="Take a photo" title="Take a photo"><Camera size={20}/></button>
         {camera && <PhotoDialog className="camera-dialog" title="Camera" label="Camera" closeLabel="Close camera"
-            onDismiss={() => { setCamera(false); setError(""); }}>
-            {error ? <div className="camera-recovery"><p role="alert">{error}</p>
-                <button type="button" onClick={() => openGallery()}>Choose from gallery</button>
-                <button type="button" onClick={() => setError("")}>Retry camera</button></div> : <Suspense fallback={<p role="status">Opening camera…</p>}>
-                <LiveCamera onPhoto={capture} onGallery={openGallery} onClose={() => setCamera(false)} onError={cameraError}/>
-            </Suspense>}
+            onDismiss={() => setCamera(false)}>
+            <Suspense fallback={<p role="status">Opening camera…</p>}>
+                <LiveCamera onPhoto={capture} onClose={() => setCamera(false)}/>
+            </Suspense>
         </PhotoDialog>}
-        {!camera && error && !draft && <span className="photo-input-error" role="alert">{error} <button type="button" onClick={() => setError("")}>Dismiss</button></span>}
         {draft && (draft.tool === "text" || draft.tool === "draw" ?
             <Suspense fallback={<span role="status">Opening editor…</span>}>
                 <ChatStudio kind="chat" initialPhoto={draft.file} initialFilter={draft.filter} initialTool={draft.tool}

@@ -1,6 +1,11 @@
 export const modes = ["post", "story", "chat"];
 export const aspectFor = mode => mode === "story" ? 9 / 16 : 4 / 5;
 
+// A trio has one full-width cell above two half-width cells.
+export function cellAspectFor(mode, count, index) {
+    return aspectFor(mode) * (count === 2 || (count === 3 && index === 0) ? 2 : 1);
+}
+
 export function videoConstraints(facing) {
     return { audio: false, video: {
         facingMode: { ideal: facing }, width: { ideal: 1280 }, height: { ideal: 720 }
@@ -26,10 +31,15 @@ export function captureCell(player, aspect, zoom) {
 
 // Keep unfiltered frames local until the final edit. No extra JPEG round trip per cell.
 export async function combineFrames(frames, mode) {
-    const cols = frames.length === 4 ? 2 : 1;
-    const rows = frames.length === 1 ? 1 : 2;
+    if (frames.length < 1 || frames.length > 4) throw Error("Incomplete layout");
+    // Single shots keep the visible camera frame until the destination editor.
+    if (frames.length === 1) return encodeFrame(frames[0]);
+    const cols = frames.length >= 3 ? 2 : 1;
+    const rows = 2;
     const aspect = aspectFor(mode);
-    const width = Math.min(1440, ...frames.map(cell => Math.min(cell.width * cols, cell.height * rows * aspect)));
+    const trio = frames.length === 3;
+    const width = Math.min(1440, ...frames.map((cell, i) =>
+        Math.min(cell.width * (trio && i === 0 ? 1 : cols), cell.height * rows * aspect)));
     const target = document.createElement("canvas");
     const unit = Math.max(1, Math.floor(width / (mode === "story" ? 9 : 4) / cols) * cols);
     target.width = unit * (mode === "story" ? 9 : 4);
@@ -37,7 +47,17 @@ export async function combineFrames(frames, mode) {
     const ctx = target.getContext("2d", { alpha: false });
     ctx.imageSmoothingQuality = "high";
     const w = target.width / cols, h = target.height / rows;
-    frames.forEach((cell, i) => ctx.drawImage(cell, i % cols * w, Math.floor(i / cols) * h, w, h));
+    frames.forEach((cell, i) => {
+        if (trio && i === 0) ctx.drawImage(cell, 0, 0, target.width, h);
+        else {
+            const slot = trio ? i + 1 : i;
+            ctx.drawImage(cell, slot % cols * w, Math.floor(slot / cols) * h, w, h);
+        }
+    });
+    return encodeFrame(target);
+}
+
+async function encodeFrame(target) {
     const photo = await new Promise(resolve => target.toBlob(resolve, "image/jpeg", .95));
     if (!photo) throw new Error("Capture failed");
     return photo;

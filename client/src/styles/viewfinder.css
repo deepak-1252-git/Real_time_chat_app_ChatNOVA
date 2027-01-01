@@ -1,147 +1,537 @@
-/* The viewfinder uses the real capture aspect, independent of the device safe area. */
 .camera-dialog .story-camera.viewfinder {
-    --mint: #9bffda;
-    --edge: clamp(12px, 3vw, 24px);
-    position: relative; flex: 1; width: 100%; min-height: 0; height: 100%;
-    color: #fff; background: black; overflow: hidden; isolation: isolate;
-    padding: 0; touch-action: manipulation; user-select: none; color-scheme: dark;
+    --mint: #abffdf;
+    --edge: clamp(10px, 3vw, 24px);
+    --dock: calc(58px + var(--safe-bottom));
+    --rail: clamp(48px, 8dvh, 68px);
+    position: relative;
+    flex: 1;
+    width: 100%;
+    min-height: 0;
+    height: 100%;
+    overflow: hidden;
+    isolation: isolate;
+    color: white;
+    background: #050506;
+    padding: 0;
+    touch-action: manipulation;
+    user-select: none;
+    color-scheme: dark;
 }
-.viewfinder :is(.lens-top,.lens-bottom,.lens-tools,.lens-settings,.lens-note,.lens-wait,.lens-cancel) {
-    position: absolute; z-index: 1;
+
+.viewfinder .lens-space {
+    position: absolute;
+    inset: calc(60px + var(--safe-top)) var(--safe-right) calc(var(--dock) + 150px + var(--rail)) var(--safe-left);
+    display: grid;
+    place-items: center;
+    container-type: size;
 }
-.lens-space {
-    position: absolute; inset: calc(62px + var(--safe-top)) var(--safe-right) calc(135px + var(--safe-bottom)) var(--safe-left);
-    display: grid; place-items: center; container-type: size;
+
+.viewfinder[data-layout="1"] .lens-space {
+    top: var(--safe-top);
+    bottom: var(--dock);
 }
-.viewfinder[data-mode="story"] .lens-space { top: var(--safe-top); bottom: calc(72px + var(--safe-bottom)); }
+
 .lens-frame {
-    display: grid; position: relative; width: min(100cqw, calc(100cqh * var(--frame)));
-    aspect-ratio: var(--frame); background: #101111; border-radius: 20px;
-    overflow: hidden; grid-template-rows: minmax(0, 1fr); grid-template-columns: minmax(0, 1fr);
+    display: grid;
+    position: relative;
+    width: min(100cqw, calc(100cqh * var(--frame)));
+    aspect-ratio: var(--frame);
+    background: #111315;
+    border-radius: 16px;
+    overflow: hidden;
+    grid-template-rows: minmax(0, 1fr);
+    grid-template-columns: minmax(0, 1fr);
 }
-.lens-frame:not([data-layout="1"]) { grid-template-rows: repeat(2, minmax(0, 1fr)); }
-.lens-frame[data-layout="4"] { grid-template-columns: repeat(2, minmax(0, 1fr)); }
-.lens-cell { position: relative; overflow: hidden; }
-.lens-empty { display: grid; place-items: center; color: #a1a1a6; background: #191a1c; box-shadow: inset 0 0 0 1px #313133; }
-.lens-cell :is(video,canvas) {
-    position: absolute; inset: 0; width: 100%; height: 100%; display: block; border-radius: 0;
-    max-width: none; max-height: none; object-fit: cover; pointer-events: none;
+
+.lens-frame[data-layout="1"] {
+    width: min(100cqw, 82cqh);
+    height: 100cqh;
+    aspect-ratio: auto;
+    border-radius: 0;
 }
-.lens-gestures { position: absolute; inset: 0; touch-action: none; }
-.lens-frame:not([data-layout="1"]) .lens-gestures { box-shadow: inset 0 0 0 2px var(--mint); }
+
+.lens-frame:not([data-layout="1"]) {
+    grid-template-rows: repeat(2, minmax(0, 1fr));
+    gap: 2px;
+}
+
+.lens-frame:is([data-layout="3"], [data-layout="4"]) {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+}
+
+.lens-frame[data-layout="3"] .lens-cell:first-child {
+    grid-column: 1 / -1;
+}
+
+.lens-cell {
+    position: relative;
+    overflow: hidden;
+}
+
+.lens-live[hidden] {
+    display: none;
+}
+
+.lens-empty {
+    display: grid;
+    place-items: center;
+    color: #a1a1a6;
+    background: #1c1f22;
+}
+
+.lens-cell :is(video, canvas) {
+    position: absolute;
+    inset: 0;
+    width: 100%;
+    height: 100%;
+    display: block;
+    border-radius: 0;
+    max-width: none;
+    max-height: none;
+    object-fit: cover;
+    pointer-events: none;
+}
+
+.lens-gestures {
+    position: absolute;
+    inset: 0;
+    touch-action: none;
+}
+
+.lens-frame:not([data-layout="1"]) .lens-gestures {
+    box-shadow: inset 0 0 0 2px var(--mint);
+}
+
 .lens-gestures[data-grid="true"] {
     background: linear-gradient(90deg, #fff6 1px, transparent 1px) 0 0/33.333% 100%,
         linear-gradient(#fff6 1px, transparent 1px) 0 0/100% 33.333%;
 }
+
 .lens-gestures i {
-    position: absolute; width: 54px; height: 54px; transform: translate(-50%, -50%);
-    border-radius: 13px; border: 2px solid var(--mint); box-shadow: 0 1px 5px #0004;
+    position: absolute;
+    width: 54px;
+    height: 54px;
+    transform: translate(-50%, -50%);
+    border-radius: 13px;
+    border: 2px solid var(--mint);
+    box-shadow: 0 1px 5px #0004;
 }
+
 .lens-count {
-    position: absolute; inset: 0; display: grid; place-items: center; pointer-events: none;
-    font: 600 clamp(40px, 9vh, 88px)/1 system-ui; text-shadow: 0 2px 15px #0009;
+    position: absolute;
+    inset: 0;
+    display: grid;
+    place-items: center;
+    pointer-events: none;
+    font: 600 clamp(40px, 9vh, 88px)/1 system-ui;
+    text-shadow: 0 2px 15px #0009;
 }
+
 .camera-dialog .viewfinder button:not(:where(.filter-strip button)) {
-    height: 46px; min-height: 44px; min-width: 46px; color: white; border: 0; border-radius: 24px;
-    padding: 0; background: #171719c9; display: inline-flex; align-items: center; justify-content: center;
-    font: 600 13px/1 system-ui; cursor: pointer; touch-action: manipulation;
+    height: 44px;
+    min-height: 44px;
+    min-width: 44px;
+    color: white;
+    border: 0;
+    border-radius: 24px;
+    padding: 0;
+    background: #15171b91;
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    font: 550 13px/1 system-ui;
+    cursor: pointer;
+    touch-action: manipulation;
+    backdrop-filter: blur(12px);
 }
-.camera-dialog .viewfinder button svg { width: 22px; height: 22px; stroke-width: 1.9; }
-.camera-dialog .viewfinder button:disabled { opacity: .46; cursor: default; }
-.camera-dialog .viewfinder button:focus-visible { outline: 2px solid var(--mint); outline-offset: 2px; }
-.camera-dialog .viewfinder button:is([aria-expanded="true"],[aria-pressed="true"]):not(:disabled) {
-    background: #13382e; color: var(--mint);
+
+.camera-dialog .viewfinder button svg {
+    width: 21px;
+    height: 21px;
+    stroke-width: 2;
 }
-.lens-top, .lens-bottom {
-    inset-inline: var(--safe-left) var(--safe-right); margin-inline: auto;
-    max-width: 780px; display: flex; align-items: center; justify-content: space-between;
+
+.camera-dialog .viewfinder button:disabled {
+    opacity: .46;
+    cursor: default;
 }
-.lens-top { top: calc(8px + var(--safe-top)); padding-inline: var(--edge); pointer-events: none; }
-.lens-top button, .lens-bottom > * { pointer-events: auto; }
-.lens-cancel { top: calc(8px + var(--safe-top)); right: calc(var(--edge) + var(--safe-right)); }
-.lens-wait, .lens-note {
-    left: 50%; transform: translate(-50%, -50%); text-align: center; font: 500 13px/1.4 system-ui;
-    color: white; pointer-events: none;
+
+.camera-dialog .viewfinder button:focus-visible {
+    outline: 2px solid white;
+    outline-offset: 2px;
 }
-.lens-wait { top: 45%; }
+
+.camera-dialog .viewfinder button:is([aria-expanded="true"], [aria-pressed="true"]):not(:disabled) {
+    background: #ffffff38;
+    color: var(--mint);
+}
+
+.camera-dialog .viewfinder .lens-cell .lens-replace {
+    display: block;
+    position: absolute;
+    inset: 0;
+    width: 100%;
+    height: 100%;
+    border-radius: 0;
+    opacity: 1;
+}
+
+.lens-top,
+.lens-bottom {
+    position: absolute;
+    z-index: 1;
+    inset-inline: var(--safe-left) var(--safe-right);
+    margin-inline: auto;
+    max-width: 760px;
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    pointer-events: none;
+}
+
+.lens-top {
+    top: var(--safe-top);
+    padding: 10px var(--edge) 18px;
+    background: linear-gradient(#0004, transparent);
+    gap: 8px;
+}
+
+.lens-top button:first-child {
+    margin-right: auto;
+}
+
+.lens-top button,
+.lens-bottom>* {
+    pointer-events: auto;
+}
+
+.lens-wait,
+.lens-note,
+.lens-access {
+    position: absolute;
+    z-index: 2;
+    left: 50%;
+    transform: translate(-50%, -50%);
+    text-align: center;
+    font: 500 13px/1.45 system-ui;
+    color: white;
+}
+
+.lens-wait {
+    top: 40%;
+    pointer-events: none;
+}
+
 .lens-note {
-    top: calc(94px + var(--safe-top)); width: max-content; max-width: 78%;
-    background: #141919e6; padding: 10px 14px; border-radius: 24px;
+    top: calc(96px + var(--safe-top));
+    width: max-content;
+    max-width: 90%;
+    pointer-events: none;
+    background: #141919eb;
+    padding: 10px 14px;
+    border-radius: 20px;
 }
-.lens-tools {
-    left: max(calc(var(--edge) + var(--safe-left)), calc(50% - 380px)); top: 43%;
-    transform: translateY(-50%); display: flex; flex-direction: column; gap: 10px; align-items: flex-start;
+
+.lens-access {
+    top: 37%;
+    border-radius: 22px;
+    padding: 14px;
+    width: min(300px, 90%);
+    background: #1c1e21ed;
+    max-height: 36dvh;
+    overflow: auto;
 }
-.camera-dialog .viewfinder .lens-tools button { gap: 10px; padding-inline: 12px; backdrop-filter: blur(10px); }
-.lens-tools span { font-weight: 500; padding-right: 4px; }
-.lens-bottom { bottom: var(--safe-bottom); flex-direction: column; gap: 10px; padding: 0 12px 8px; pointer-events: none; }
-.lens-options, .lens-modes, .lens-actions, .lens-settings > div {
-    display: flex; align-items: center; justify-content: center; gap: 5px;
+
+.lens-access p {
+    color: #fff;
+    margin: 0 auto 8px;
 }
+
+.camera-dialog .viewfinder .lens-access button {
+    padding: 0 13px;
+    margin: 2px;
+    color: #fff;
+    background: #ffffff24;
+}
+
+.lens-bottom {
+    bottom: var(--safe-bottom);
+    flex-direction: column;
+    gap: 8px;
+    background: linear-gradient(transparent, #0004 65%, #0001 76%, black 80%);
+    padding-top: 16px;
+}
+
+.lens-options,
+.lens-modes,
+.lens-actions,
+.lens-settings>div,
+.lens-rail {
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    gap: 4px;
+}
+
 .lens-options {
-    color: white; border-radius: 36px; background: #10111195; padding: 2px; backdrop-filter: blur(14px);
+    color: white;
+    border-radius: 36px;
+    background: #10111195;
+    padding: 2px;
+    backdrop-filter: blur(14px);
 }
-.camera-dialog .viewfinder .lens-options button { padding: 0 12px; background: transparent; height: 44px; }
-.lens-options span { padding-right: 10px; font-size: 12px; }
-.lens-actions { width: min(100%, 340px); justify-content: space-between; padding: 0 13px; }
-.camera-dialog .viewfinder .lens-actions button { width: 48px; height: 48px; background: #232325; }
+
+.lens-options:empty {
+    display: none;
+}
+
+.camera-dialog .viewfinder .lens-options button {
+    padding: 0 10px;
+    background: transparent;
+    gap: 6px;
+}
+
+.lens-options span {
+    padding-inline: 10px;
+    font-size: 12px;
+    font-weight: 600;
+}
+
+.lens-rail {
+    width: min(100%, 640px);
+    padding-inline: 8px;
+    justify-content: flex-start;
+    overflow-x: auto;
+    gap: 4px;
+    scrollbar-width: none;
+    touch-action: pan-x;
+    overscroll-behavior-x: contain;
+}
+
+.camera-dialog .viewfinder .lens-rail button {
+    width: var(--rail);
+    height: var(--rail);
+    flex: none;
+    border-radius: 6px;
+    overflow: hidden;
+    background: #10121699;
+    border: 1px solid #fff4;
+}
+
+.camera-dialog .viewfinder .lens-rail button:only-child {
+    width: auto;
+    height: 44px;
+    margin-inline: auto;
+    padding: 0 16px;
+    gap: 7px;
+    border-radius: 26px;
+}
+
+.lens-rail img,
+.lens-gallery img {
+    width: 100%;
+    height: 100%;
+    object-fit: cover;
+}
+
+.lens-actions {
+    width: min(100%, 420px);
+    justify-content: space-between;
+    padding: 0 16px;
+}
+
+.camera-dialog .viewfinder .lens-actions button {
+    width: 46px;
+    height: 46px;
+    border-radius: 50%;
+}
+
 .camera-dialog .viewfinder .lens-actions .lens-gallery {
-    border-radius: 15px; border: 2px solid #fff; overflow: hidden;
-    background: linear-gradient(155deg, #456961, #29394c 54%, #1c212a);
+    overflow: hidden;
 }
-.lens-gallery img { width: 100%; height: 100%; object-fit: cover; }
+
 .camera-dialog .viewfinder .lens-actions .lens-shutter {
-    border-radius: 50%; background: white; width: 78px; height: 78px; border: 3px solid #fff;
-    box-shadow: inset 0 0 0 4px #111; transition: transform .15s; color: #111;
+    border-radius: 50%;
+    background: white;
+    width: 72px;
+    height: 72px;
+    border: 3px solid #fff;
+    box-shadow: inset 0 0 0 4px #151516bf;
+    transition: transform .15s;
+    color: #111;
 }
-.camera-dialog .viewfinder .lens-shutter:active { transform: scale(.91); }
-.lens-modes { gap: 6px; min-height: 44px; }
-.camera-dialog .viewfinder .lens-modes :is(button,span) {
-    font: 650 12px/1 system-ui; letter-spacing: .09em; text-transform: uppercase; color: #ababaf;
-    background: transparent; padding: 0 16px; height: 44px; position: relative;
+
+.camera-dialog .viewfinder .lens-shutter svg {
+    width: 30px;
+    height: 30px;
+    stroke-width: 2.5;
 }
-.camera-dialog .viewfinder .lens-modes span { color: white; display: flex; align-items: center; }
-.camera-dialog .viewfinder .lens-modes button[aria-pressed="true"] { background: transparent; color: var(--mint); opacity: 1; }
-.lens-modes button[aria-pressed="true"]::after {
-    content: ""; width: 5px; height: 5px; border-radius: 50%; background: var(--mint); position: absolute; bottom: 3px;
+
+.camera-dialog .viewfinder .lens-shutter:active {
+    transform: scale(.91);
 }
+
+.lens-modes {
+    gap: 5px;
+    height: 50px;
+    background: black;
+    width: 100%;
+}
+
+.camera-dialog .viewfinder .lens-modes button {
+    font: 550 13px/1 system-ui;
+    text-transform: capitalize;
+    color: white;
+    background: transparent;
+    backdrop-filter: none;
+    padding: 0 20px;
+    height: 38px;
+    min-height: 38px;
+}
+
+.camera-dialog .viewfinder .lens-modes button[aria-pressed="true"] {
+    background: #242428;
+    color: white;
+    opacity: 1;
+}
+
 .viewfinder .lens-settings {
-    top: calc(64px + var(--safe-top)); left: max(calc(var(--safe-left) + var(--edge)), calc(50% - 380px));
-    padding: 8px 14px; width: min(260px, 88%); background: #121212f2; border: 1px solid #ffffff26;
-    border-radius: 20px; box-shadow: 0 12px 32px #0005; z-index: 3; font-size: 13px;
+    position: absolute;
+    top: calc(62px + var(--safe-top));
+    right: max(calc(var(--safe-right) + var(--edge)), calc(50% - 380px));
+    padding: 8px 14px;
+    width: min(260px, 88%);
+    background: #121212f2;
+    border: 1px solid #ffffff26;
+    border-radius: 20px;
+    box-shadow: 0 12px 32px #0005;
+    z-index: 3;
+    font-size: 13px;
 }
-.camera-dialog .viewfinder .lens-settings > button {
-    padding: 0 10px; width: 100%; justify-content: space-between; margin-bottom: 5px;
+
+.camera-dialog .viewfinder .lens-settings>button {
+    padding: 0 10px;
+    width: 100%;
+    justify-content: space-between;
+    margin-bottom: 5px;
 }
-.camera-dialog .viewfinder .lens-settings > div { justify-content: space-between; padding-left: 10px; }
+
+.camera-dialog .viewfinder .lens-settings>div {
+    justify-content: space-between;
+    padding-left: 10px;
+}
+
 @media (hover: hover) {
-    .camera-dialog .viewfinder button:not(:disabled):hover { outline: 2px solid #ffffffa6; outline-offset: 1px; }
+    .camera-dialog .viewfinder button:not(:disabled):hover {
+        outline: 2px solid #ffffffa6;
+        outline-offset: 1px;
+    }
 }
-@media (max-width: 800px), (max-height: 600px) {
-    .viewfinder .lens-tools span { display: none; }
-    .viewfinder .lens-tools { gap: 5px; }
+
+@media (max-width: 359px) {
+    .lens-actions {
+        padding-inline: 8px;
+    }
+
+    .camera-dialog .viewfinder .lens-options button {
+        padding-inline: 7px;
+    }
 }
-@media (max-height: 670px) and (orientation: portrait) {
-    .lens-space { top: var(--safe-top); bottom: calc(88px + var(--safe-bottom)); }
-    .lens-tools { top: 38%; }
-    .lens-bottom { gap: 4px; }
-    .viewfinder[data-panel="filters"] .lens-tools { top: calc(69px + var(--safe-top)); transform: none; gap: 2px; }
+
+@media (max-height: 640px) {
+    .camera-dialog .story-camera.viewfinder {
+        --rail: 46px;
+    }
+
+    .lens-bottom {
+        gap: 4px;
+    }
+
+    .lens-actions .lens-shutter {
+        scale: .88;
+    }
 }
+
 @media (max-height: 520px) and (orientation: landscape) {
-    .viewfinder .lens-space { inset: var(--safe-top) 110px var(--safe-bottom) 84px; }
-    .viewfinder .lens-top { right: auto; top: calc(5px + var(--safe-top)); gap: 6px; padding-left: 8px; }
-    .viewfinder .lens-tools { top: auto; transform: none; bottom: calc(10px + var(--safe-bottom)); left: calc(8px + var(--safe-left)); }
+
+    .viewfinder .lens-space,
+    .viewfinder[data-layout="1"] .lens-space {
+        inset: var(--safe-top) calc(98px + var(--safe-right)) var(--safe-bottom) calc(65px + var(--safe-left));
+    }
+
+    .lens-frame[data-layout="1"] {
+        width: 100cqw;
+    }
+
+    .viewfinder .lens-top {
+        right: auto;
+        flex-direction: column;
+        gap: 6px;
+        padding-left: 7px;
+    }
+
     .viewfinder .lens-bottom {
-        inset: var(--safe-top) var(--safe-right) var(--safe-bottom) auto; height: auto;
-        width: 104px; padding: 6px 10px; justify-content: center;
+        inset: var(--safe-top) var(--safe-right) var(--safe-bottom) auto;
+        width: 86px;
+        padding: 4px;
+        justify-content: center;
+        background: none;
     }
-    .lens-actions { flex-direction: column; height: min(66vh, 290px); }
-    .lens-bottom .lens-options, .lens-bottom .filter-strip, .lens-bottom .lens-modes {
-        position: absolute; right: 100%; bottom: 5px; width: max-content; max-width: calc(100vw - 180px);
+
+    .lens-actions {
+        flex-direction: column;
+        height: min(94dvh, 330px);
+        padding: 0;
     }
-    .lens-bottom .lens-options, .lens-bottom .filter-strip { bottom: 56px; }
-    .viewfinder .lens-settings { top: calc(56px + var(--safe-top)); left: calc(65px + var(--safe-left)); }
-    .camera-dialog .viewfinder .lens-modes button { padding-inline: 10px; }
-    .lens-modes { background: #000c; border-radius: 30px; }
-    .viewfinder .lens-modes button:not([aria-pressed="true"]) { color: #e2e2e2; }
+
+    .lens-bottom> :not(.lens-actions) {
+        position: absolute;
+        right: 100%;
+        bottom: 4px;
+        width: max-content;
+        max-width: calc(100vw - 158px);
+    }
+
+    .lens-bottom .lens-options,
+    .lens-bottom .filter-strip {
+        bottom: 54px;
+    }
+
+    .lens-bottom .lens-status {
+        top: 4px;
+        bottom: auto;
+    }
+
+    .lens-bottom .lens-rail {
+        bottom: auto;
+        right: calc(100% + 4px);
+        top: 58px;
+        max-height: 41dvh;
+        flex-direction: column;
+        overflow-y: auto;
+        touch-action: pan-y;
+    }
+
+    .lens-rail .lens-add {
+        font-size: 0 !important;
+    }
+
+    .viewfinder .lens-settings {
+        top: calc(12px + var(--safe-top));
+        left: calc(62px + var(--safe-left));
+    }
+
+    .camera-dialog .viewfinder .lens-modes button {
+        padding-inline: 10px;
+    }
+
+    .lens-bottom .lens-modes[data-locked="true"],
+    .lens-tip {
+        display: none;
+    }
+
+    .lens-modes {
+        background: #000a;
+        border-radius: 30px;
+    }
 }

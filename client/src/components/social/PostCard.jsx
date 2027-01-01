@@ -69,7 +69,7 @@ function PostAuthor({ post, name, owner, onProfile }) {
         <a className="post-person" aria-label={label} href={profilePath(post.author)}>{author}</a>;
 }
 
-export default function PostCard({ post, priority, owner, readAt, refresh, onProfile, onRemoved }) {
+export default function PostCard({ post, priority, owner, readAt, refresh, onProfile, onRemoved, detail = false }) {
     const like = useRef(null);
     const options = useRef(null);
     const [hidden, setHidden] = useState(false);
@@ -91,7 +91,7 @@ export default function PostCard({ post, priority, owner, readAt, refresh, onPro
     const audience = isPublic ? "Everyone signed in" : "Only me";
     const created = new Date(post.createdAt);
     const comments = () => setPanel("comments");
-    if (hidden) return null;
+    if (hidden) return detail ? <p className="post-result" role="status">Post removed.</p> : null;
     return <article className="post-card feed-tile" aria-label={"Post by " + name}>
         <PostPhoto post={post} priority={priority} onLike={post.reaction ? () => like.current?.() : undefined}/>
         <button ref={options} className="post-icon options-toggle" type="button" aria-label="Post options"

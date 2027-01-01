@@ -52,7 +52,7 @@ function Preview({ photo, onError, onChoose, onRetake, onGallery, mode, filter, 
     }, [photo, onError]);
 
     return <div className="camera-preview">
-        <div className="camera-image">
+        <div className="camera-image" data-target={target}>
             {url && <img src={url} alt="Photo preview" style={{ filter: filterCSS(filter) }}
                 onLoad={event => {
                     if (galleryPhoto) onThumbnail(thumbnail(event.currentTarget));
@@ -77,11 +77,12 @@ function Preview({ photo, onError, onChoose, onRetake, onGallery, mode, filter, 
 export default function CameraDialog({ groups, onGroup, storyMode, contacts, loading, error, onRetry, connected, onQueue, onClose }) {
     const camera = useRef(null), gallery = useRef(null);
     const live = Boolean(navigator.mediaDevices?.getUserMedia);
-    const [step, setStep] = useState(live ? "camera" : "choose");
+    const [step, setStep] = useState("camera");
     const [photo, setPhoto] = useState(null);
     const [mode, setMode] = useState(storyMode ? "story" : "post");
     const [filter, setFilter] = useState("Normal");
     const [tool, setTool] = useState("crop");
+    const [initialSelection, setInitialSelection] = useState(null);
     const [galleryThumb, setGalleryThumb] = useState("");
     const [galleryPhoto, setGalleryPhoto] = useState(false);
     const [problem, setProblem] = useState("");
@@ -114,6 +115,7 @@ export default function CameraDialog({ groups, onGroup, storyMode, contacts, loa
         setStep("choose");
     }, []);
     function select(file, options = {}) {
+        setInitialSelection(null);
         if (!file) return;
         if (!validPhoto(file)) return failed("Choose a JPEG or PNG up to 10 MB.");
         setProblem("");
@@ -125,12 +127,15 @@ export default function CameraDialog({ groups, onGroup, storyMode, contacts, loa
         setStep(initial === "crop" ? "preview" : mode === "chat" ? "editChat" : mode);
     }
     function pick(event) {
-        select(event.target.files?.[0], { filter, gallery: event.target === gallery.current });
+        const files = Array.from(event.target.files || []);
         event.target.value = "";
+        if (files.length <= 1) select(files[0], { filter, gallery: event.target === gallery.current });
+        else {
+            setInitialSelection(files);
+            setStep("camera");
+        }
     }
-    function chooseGallery(preset) {
-        if (typeof preset === "string") setFilter(preset);
-        if (step === "camera") setStep("choose");
+    function chooseGallery() {
         gallery.current.click();
     }
     function retake() {
@@ -156,10 +161,10 @@ export default function CameraDialog({ groups, onGroup, storyMode, contacts, loa
 
     return <PhotoDialog className="camera-dialog" label="Camera" title={step === "camera" && storyMode ? "Story" : titles[step]} closeLabel="Close camera"
         onBack={["chat", "group"].includes(step) ? preview : null} onDismiss={onClose}>
-        <input ref={gallery} hidden type="file" accept="image/jpeg,image/png" aria-label="Gallery photo" onChange={pick}/>
+        <input ref={gallery} hidden type="file" multiple accept="image/jpeg,image/png" aria-label="Gallery photo" onChange={pick}/>
         <input ref={camera} hidden type="file" capture="environment" accept="image/*" aria-label="Camera photo" onChange={pick}/>
-        {step === "camera" && <LiveCamera mode={mode} onMode={setMode} initialFilter={filter}
-            onPhoto={select} onError={failed} onGallery={chooseGallery} galleryThumb={galleryThumb} onClose={onClose}/>}
+        {step === "camera" && <LiveCamera initialSelection={initialSelection} mode={mode} onMode={setMode} initialFilter={filter}
+            onPhoto={select} galleryThumb={galleryThumb} onClose={onClose}/>}
         {step === "choose" && <div className="story-choice">
             <Camera size={44} aria-hidden="true"/>
             <h3>Choose a photo</h3>

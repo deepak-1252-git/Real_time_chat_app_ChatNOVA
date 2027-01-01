@@ -2,11 +2,12 @@ import { useEffect, useEffectEvent, useRef, useState } from "react";
 import { videoConstraints, frameRect } from "./cameraFrames";
 
 // Mounting the live view after a user action is the only way to start capture.
-export default function useViewfinder(facing, onError) {
+export default function useViewfinder(facing, onError, active = true) {
     const video = useRef(null);
     const [size, setSize] = useState(null);
     const fail = useEffectEvent(onError);
     useEffect(() => {
+        if (!active) { setSize(null); return; }
         let stopped = false, stream, upgrade;
         const player = video.current;
         const stop = () => {
@@ -66,6 +67,6 @@ export default function useViewfinder(facing, onError) {
             window.removeEventListener("pagehide", interrupted);
             window.removeEventListener("chatnova-pause", interrupted);
         };
-    }, [facing]);
-    return { video, size: size?.facing === facing ? size : null };
+    }, [facing, active]);
+    return { video, size: active && size?.facing === facing ? size : null };
 }

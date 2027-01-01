@@ -796,7 +796,8 @@ function Chat() {
     };
 
     const detail = Boolean(canOpen || groupId || hasSubView);
-    const showTabs = !detail || isOwnProfile || isActivityView;
+    const postOpen = view === "feed" && viewParams.has("post");
+    const showTabs = !postOpen && (!detail || isOwnProfile || isActivityView);
     const currentTab = isOwnProfile ? "profile" : isActivityView ? "activity" : view;
     const mobileTab = phone && showTabs ? currentTab : null;
     const { frame, pages } = useTabSwipe(mobileTab, open, !panel && !setup && callStatus === "idle");

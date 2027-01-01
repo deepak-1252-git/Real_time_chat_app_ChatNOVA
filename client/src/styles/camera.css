@@ -61,6 +61,15 @@
 .camera-dialog .story-shell:has(.viewfinder) > header { display: none; }
 .camera-dialog .camera-preview { display: flex; flex-direction: column; height: 100%; padding-bottom: var(--safe-bottom); }
 .camera-dialog .camera-image { flex: 1; min-height: 0; }
+.camera-dialog .camera-image[data-target="post"] { container-type: size; }
+.camera-dialog .camera-image[data-target="post"] img {
+    width: min(100cqw, 80cqh);
+    height: auto;
+    aspect-ratio: 4 / 5;
+    margin: auto;
+    object-fit: cover;
+    object-position: center;
+}
 .camera-dialog .camera-destinations { padding: 13px 10px 0; gap: 6px; }
 .camera-dialog .camera-destinations button { padding: 9px 2px; font-size: 13px; color: #fff; background: #ffffff14; }
 .camera-dialog .camera-destinations button[aria-pressed="true"] { color: #bbffe2; background: #104d3e; outline: 1px solid #4de2ad; }
