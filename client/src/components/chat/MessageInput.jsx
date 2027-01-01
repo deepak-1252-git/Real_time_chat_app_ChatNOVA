@@ -1,19 +1,16 @@
+import { useRef, useEffect, useLayoutEffect, useState } from "react";
+import { Keyboard, SendHorizontal, X, StickerIcon } from "lucide-react";
+import { useMobileBack } from "../../hooks/useMobileBack";
 import StickerPreview from "./StickerPreview";
-import { formats } from "../media/stickers";
-import { Sticker, Quote } from "./MessageTools";
-import { messageId, stickerIds } from "./interactions";
-import "../../styles/phase3.css";   
-import { useTheme } from "../../theme";
-import Modal from "../media/Modal";
-import { usePhone } from "../../hooks/useMobileBack";
-import { useRef, useEffect, useState } from "react";
+import StickerTray from "./StickerTray";
+import { Quote } from "./MessageTools";
+import { messageId } from "./interactions";
 import { VoiceComposer } from "./VoiceComposer";
 import { PhotoComposer } from "./ChatPhoto";
-import { lazy, Suspense } from "react";
-import { ImagePlus, Smile, SendHorizontal, X, StickerIcon } from "lucide-react";
-const EmojiPicker = lazy(() => import("emoji-picker-react"));
+import "../../styles/phase3.css";
 
 function MessageInput({
+    owner,
     message,
     setMessage,
     onSend, onQueue, actions, group = false, enabled = true,
@@ -21,36 +18,77 @@ function MessageInput({
     onTyping,
     onStopTyping
 }) {
-    const [stickers, setStickers] = useState(true);
+    const [expanded, setOpen] = useState(false);
+    const open = enabled && expanded;
     const [file, setFile] = useState(null);
-    const pickerInput = useRef(null);
+    const [warning, setWarning] = useState(false);
+    const inputRef = useRef(null);
+    const toggleRef = useRef(null);
+    const tray = useRef(null);
+    const caret = useRef(null);
+    const typingTimeoutRef = useRef(null);
+    const callbacksRef = useRef({});
+    const replyTo = messageId(actions.reply);
+
     function showFile(image) {
         if (!image || !enabled) return;
-        setShowEmojiPicker(false);
+        setOpen(false);
         setFile(image);
     }
     function paste(event) {
-        const image = Array.from(event.clipboardData.files).find(item => item.type.startsWith("image/"));
+        const transfer = event.clipboardData || event.dataTransfer;
+        if (!transfer) return;
+        const image = Array.from(transfer.files).find(item => item.type.startsWith("image/"))
+            || Array.from(transfer.items || []).find(item => item.type.startsWith("image/"))?.getAsFile();
         if (image) { event.preventDefault(); showFile(image); }
     }
-    const phone = usePhone();
-    const replyTo = messageId(actions.reply);
     const send = stickerId => {
-        if (enabled && onSend({ stickerId, replyTo })) {
-            actions.cancelReply();
-            setShowEmojiPicker(false);
-        }
+        if (enabled && onSend({ stickerId, replyTo })) actions.cancelReply();
     };
     const queue = (kind, blob) => {
         onQueue(kind, blob, replyTo);
         actions.cancelReply();
     };
-    const theme = useTheme();
-    const typingTimeoutRef = useRef(null);
-    const callbacksRef = useRef({});
-    const inputRef = useRef(null);
-    const emojiPickerRef = useRef(null);
-    const [showEmojiPicker, setShowEmojiPicker] = useState(false);
+
+    useMobileBack(open, () => setOpen(false));
+    useEffect(() => {
+        const warn = () => setWarning(true);
+        window.addEventListener("chatnova:sticker-save-failed", warn);
+        return () => window.removeEventListener("chatnova:sticker-save-failed", warn);
+    }, []);
+
+    useEffect(() => {
+        if (!open) return;
+        function outside(event) {
+            // The click can replace the sticker SVG before it bubbles to document.
+            const path = event.composedPath();
+            if (!path.includes(tray.current) && !path.includes(toggleRef.current)
+                && !path.some(el => el.matches?.("dialog, .nova-compose"))) setOpen(false);
+        }
+        function escape(event) {
+            if (event.key === "Escape" && !document.querySelector("dialog[open]")) {
+                setOpen(false);
+                toggleRef.current?.focus({ preventScroll: true });
+            }
+        }
+        document.addEventListener("click", outside);
+        document.addEventListener("keydown", escape);
+        return () => {
+            document.removeEventListener("click", outside);
+            document.removeEventListener("keydown", escape);
+        };
+    }, [open]);
+
+    function toggleTray() {
+        if (open) {
+            setOpen(false);
+            // Android requires focus inside the original tap to reopen the IME.
+            inputRef.current?.focus({ preventScroll: true });
+        } else {
+            inputRef.current?.blur();
+            setOpen(true);
+        }
+    }
 
     useEffect(() => {
         callbacksRef.current = {
@@ -58,22 +96,6 @@ function MessageInput({
             onStopTyping
         };
     }, [onTyping, onStopTyping]);
-
-    useEffect(() => {
-        if (!showEmojiPicker || phone) return;
-
-        const handleOutsideClick = (event) => {
-            if (!emojiPickerRef.current?.contains(event.target)) {
-                setShowEmojiPicker(false);
-            }
-        };
-
-        document.addEventListener("pointerdown", handleOutsideClick);
-
-        return () => {
-            document.removeEventListener("pointerdown", handleOutsideClick);
-        };
-    }, [showEmojiPicker, phone]);
 
     useEffect(() => {
         return () => {
@@ -122,42 +144,36 @@ function MessageInput({
     const handleSend = () => {
         if (!enabled || !message.trim()) return;
 
-        setShowEmojiPicker(false);
+        setOpen(false);
         stopTyping();
         send();
         inputRef.current?.focus({ preventScroll: true });
     };
 
-    const handleEmojiClick = (emojiData) => {
-        const emoji = emojiData.emoji;
-        const input = inputRef.current;
-
-        const start = input?.selectionStart ?? message.length;
-        const end = input?.selectionEnd ?? message.length;
-
-        const updatedMessage =
-            message.slice(0, start) +
-            emoji +
-            message.slice(end);
-
-        setMessage(updatedMessage);
-        if (phone) setShowEmojiPicker(false);
-
-        requestAnimationFrame(() => {
-            input?.focus();
-
-            const cursorPosition = start + emoji.length;
-
-            input?.setSelectionRange(
-                cursorPosition,
-                cursorPosition
-            );
-        });
-    };
+    function insertEmoji({ emoji }) {
+        const field = inputRef.current;
+        if (!enabled || !field) return;
+        const start = field.selectionStart ?? message.length;
+        const end = field.selectionEnd ?? start;
+        const next = message.slice(0, start) + emoji + message.slice(end);
+        if (next.length > field.maxLength) return;
+        caret.current = start + emoji.length;
+        setMessage(next);
+        if (next === message) {
+            field.setSelectionRange(caret.current, caret.current);
+            caret.current = null;
+        }
+    }
+    useLayoutEffect(() => {
+        // Keep the selection without focusing the field while the tray is open.
+        if (caret.current === null) return;
+        inputRef.current?.setSelectionRange(caret.current, caret.current);
+        caret.current = null;
+    }, [message]);
 
     const handleKeyDown = (e) => {
         if (e.key === "Escape") {
-            setShowEmojiPicker(false);
+            setOpen(false);
         }
 
         if (e.key === "Enter" && !e.shiftKey && !e.nativeEvent.isComposing && (!group || window.matchMedia("(pointer:fine)").matches)) {
@@ -166,82 +182,61 @@ function MessageInput({
         }
     };
 
-    const picker = <div className="nova-picker">
-        <div className="picker-tabs">
-            <button type="button" aria-pressed={stickers} onClick={() => setStickers(true)}>Stickers</button>
-            <button type="button" aria-pressed={!stickers} onClick={() => setStickers(false)}>Emoji</button>
-        </div>
-        {stickers && <button className="import-sticker" type="button" onClick={() => pickerInput.current?.click()}>
-            <ImagePlus size={19} /> Choose a sticker from photos
-        </button>}
-        {stickers ? <div className="sticker-grid">{stickerIds.map(id =>
-            <button key={id} type="button" aria-label={"Send " + id + " sticker"} onClick={() => send(id)}>
-                <Sticker id={id} /></button>)}</div> : <Suspense fallback={<span role="status">Loading emoji…</span>}>
-            <EmojiPicker onEmojiClick={handleEmojiClick} height={phone ? "min(380px, 72dvh)" : 350}
-                theme={theme} width="100%" searchPlaceHolder="Search emoji..." autoFocusSearch={!phone}
-                previewConfig={{ showPreview: false }} />
-        </Suspense>}</div>;
-
     const Field = group ? "textarea" : "input";
     return (
-        <div className="nova-compose">
-            <input ref={pickerInput} type="file" hidden accept={formats} aria-label="Choose sticker file"
-                onChange={e => { showFile(e.target.files?.[0]); e.target.value = ""; }} />
-            {file && <StickerPreview enabled={enabled} file={file} onClose={() => setFile(null)}
-                onSend={blob => { queue("sticker", blob); setFile(null); }} />}
-            {actions.reply && <div className="reply-strip">
-                <Quote row={actions.reply} onJump={() => actions.jump(replyTo)} />
-                <button type="button" onClick={actions.cancelReply} aria-label="Cancel reply"><X size={18} /></button>
-            </div>}
-            <div className="message-input-area">
-                <div className="emoji-picker-wrapper" ref={emojiPickerRef}>
-
-                    <button
-                        type="button"
-                        className="input-action emoji-toggle"
-                        disabled={!enabled} title="Emoji and stickers"
-                        aria-label="Choose emoji"
-                        aria-expanded={showEmojiPicker}
-                        onClick={() => { setStickers(true); setShowEmojiPicker(prev => !prev); }}
-                    >
-                        <StickerIcon size={21} />
+        <>
+            {warning && <p className="sticker-warning" role="alert">Sticker sent, but it couldn’t be saved on this device.
+                <button type="button" onClick={() => setWarning(false)}>Dismiss</button></p>}
+            <div className="nova-compose">
+                {file && <StickerPreview enabled={enabled} file={file} onClose={() => setFile(null)}
+                    onSend={blob => { queue("sticker", blob); setFile(null); }} />}
+                {actions.reply && <div className="reply-strip">
+                    <Quote row={actions.reply} onJump={() => actions.jump(replyTo)} />
+                    <button type="button" onClick={actions.cancelReply} aria-label="Cancel reply"><X size={18} /></button>
+                </div>}
+                <div className="message-input-area">
+                    <button ref={toggleRef} type="button" className="input-action emoji-toggle"
+                        disabled={!enabled} title={open ? "Show keyboard" : "Stickers and emoji"}
+                        aria-label={open ? "Show keyboard" : "Stickers and emoji"} aria-expanded={open}
+                        onPointerDown={event => event.preventDefault()} onClick={toggleTray}>
+                        {open ? <Keyboard size={22} /> : <StickerIcon size={21} />}
                     </button>
 
-                    {showEmojiPicker && (phone
-                        ? <Modal label="Choose emoji" className="emoji-sheet" onDismiss={() => setShowEmojiPicker(false)}>
-                            {picker}
-                        </Modal>
-                        : <div className="emoji-picker-popup">{picker}</div>)}
+                    <Field
+                        ref={inputRef}
+                        {...(group ? { id: "group-text", rows: 1, maxLength: 4000 } : { type: "text", maxLength: 16000 })}
+                        dir="auto" disabled={!enabled} onBlur={stopTyping}
+                        aria-label="Message" placeholder="Message..."
+                        value={message}
+                        onFocus={() => setOpen(false)}
+                        onDragOver={event => {
+                            if (event.dataTransfer.types.includes("Files")) event.preventDefault();
+                        }}
+                        onPaste={paste} onDrop={paste} enterKeyHint={group ? "enter" : "send"}
+                        onChange={handleChange}
+                        onKeyDown={handleKeyDown}
+                    />
+                    <PhotoComposer connected={enabled} onQueue={queue} />
 
+                    {message.trim() ? <button
+                        type="button"
+                        className="send-button"
+                        onPointerDown={event => {
+                            if (event.button === 0 && document.activeElement === inputRef.current) event.preventDefault();
+                        }}
+                        onMouseDown={event => event.preventDefault()}
+                        onClick={handleSend}
+                        disabled={!enabled}
+                        aria-label="Send message"
+                    >
+                        <SendHorizontal size={19} />
+                    </button> : <VoiceComposer connected={enabled} onQueue={queue} />}
                 </div>
-
-                <Field
-                    ref={inputRef}
-                    {...(group ? { id: "group-text", rows: 1, maxLength: 4000 } : { type: "text", maxLength: 16000 })}
-                    dir="auto" disabled={!enabled} onBlur={stopTyping}
-                    aria-label="Message" placeholder="Message..."
-                    value={message}
-                    onPaste={paste} enterKeyHint={group ? "enter" : "send"}
-                    onChange={handleChange}
-                    onKeyDown={handleKeyDown}
-                />
-                <PhotoComposer connected={enabled} onQueue={queue} />
-        
-                {message.trim() ? <button
-                    type="button"
-                    className="send-button"
-                    onPointerDown={event => {
-                        if (event.button === 0 && document.activeElement === inputRef.current) event.preventDefault();
-                    }}
-                    onMouseDown={event => event.preventDefault()}
-                    onClick={handleSend}
-                    disabled={!enabled}
-                    aria-label="Send message"
-                >
-                    <SendHorizontal size={19} />
-                </button> : <VoiceComposer connected={enabled} onQueue={queue} />}
             </div>
-        </div>
+            {open && <StickerTray key={owner} tray={tray} owner={owner} onClose={() => setOpen(false)}
+                onPreview={showFile} onPaste={paste} onSticker={send} onSaved={blob => queue("sticker", blob)}
+                onEmoji={insertEmoji}/>}
+        </>
     );
 }
 

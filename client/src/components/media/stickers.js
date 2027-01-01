@@ -1,7 +1,24 @@
+import { android } from "../../android/bridge";
 import { registerPlugin } from "@capacitor/core";
 
 export const sharedMedia = registerPlugin("SharedMedia");
 export const formats = "image/png,image/webp,image/jpeg,image/gif";
+
+export function sharedBlob({ data, type }) {
+    if (!data) return null;
+    const bytes = Uint8Array.from(atob(data), char => char.charCodeAt(0));
+    return new Blob([bytes], { type });
+}
+
+export async function pasteSticker() {
+    if (android) return sharedBlob(await sharedMedia.pasteSticker());
+    if (!navigator.clipboard?.read) throw Error("Paste an image into the message box.");
+    for (const item of await navigator.clipboard.read()) {
+        const type = item.types.find(value => formats.split(",").includes(value));
+        if (type) return item.getType(type);
+    }
+    throw Error("Copy an image first, then tap Paste.");
+}
 
 export async function stickerBlob(file) {
     if (!file?.size || file.size > 10_000_000 || !formats.split(",").includes(file.type))

@@ -1,3 +1,4 @@
+import { stickerIds } from "../components/chat/interactions.js";
 import { chatLifetime } from "../cache/chatRetention.js";
 // Only these read models can be persisted. Never serialize the query client,
 // a session response, upload ticket, attachment, mutation or pending send.
@@ -24,7 +25,7 @@ function historySnapshot(key, data, now) {
         if ((remaining -= text.length) < 0) break;
         // No cursors, signed URLs, files, refresh credentials or pending jobs.
         const common = { ...(oid(m.replyTo) && { replyTo: m.replyTo }),
-            ...(typeof m.stickerId === "string" && /^[a-z]{2,10}$/.test(m.stickerId) && { stickerId: m.stickerId }),
+            ...(stickerIds.includes(m.stickerId) && { stickerId: m.stickerId }),
             createdAt: m.createdAt, clientMessageId: m.clientMessageId,
             photo: !!m.photo, voiceMs: m.voiceMs, reactions: (m.reactions || []).map(r =>
                 group ? { emoji: r.emoji, mine: r.mine } : { emoji: r.emoji, userId: r.userId }) };

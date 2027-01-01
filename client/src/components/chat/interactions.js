@@ -1,4 +1,7 @@
-export const stickerIds = ["wave", "love", "laugh", "sleep", "party", "cry", "yes", "wow", "cool"];
+export const stickerIds = [
+    "wave", "love", "laugh", "sleep", "party", "cry", "yes", "wow", "cool",
+    "fox-kiss", "fox-shy", "fox-pizza", "fox-grumpy", "fox-facepalm", "fox-please", "fox-boba", "fox-flowers", "fox-cozy"
+];
 export const messageId = row => row?._id || row?.id;
 
 export function dragIntent(dx, dy, mic = false) {

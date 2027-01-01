@@ -49,7 +49,7 @@
     cursor: pointer;
 }
 
-.chat-page main[data-wallpaper] .nova-compose .message-input-area:has(
+html:not([data-android-input="pointer"]) .chat-page main[data-wallpaper] .nova-compose .message-input-area:has(
     :is(input[type="text"], textarea):focus
 ) {
     box-shadow: inset 0 0 0 2px var(--brand);
@@ -126,52 +126,6 @@
 .camera-recovery button {
     min-height: 44px;
     border-radius: 12px;
-}
-
-.nova-picker {
-    background: var(--bg-panel);
-    color: var(--text-primary);
-    overflow: auto;
-    max-height: 78dvh;
-}
-
-.nova-picker .picker-tabs {
-    display: flex;
-    gap: 4px;
-    padding: 8px;
-}
-
-.nova-picker .picker-tabs button,
-.nova-picker .sticker-grid button {
-    flex: 1;
-    padding: 6px;
-    color: inherit;
-    font-weight: 650;
-    border: none;
-    background: transparent;
-    min-height: 38px;
-    cursor: pointer;
-    border-radius: 12px;
-}
-
-.nova-picker .picker-tabs button[aria-pressed=true],
-.nova-picker .sticker-grid button:hover {
-    color: var(--brand);
-    background: var(--brand-soft);
-}
-
-.sticker-grid {
-    display: grid;
-    grid-template-columns: repeat(3, minmax(0, 1fr));
-    gap: 2px;
-    padding: 4px 8px 12px;
-}
-
-.sticker-grid .nova-sticker {
-    display: block;
-    width: min(100%, 100px);
-    height: auto;
-    margin: auto;
 }
 
 .message-bubble .nova-sticker {
@@ -403,7 +357,6 @@ html[data-keyboard] .chat-page main[data-wallpaper] .nova-compose {
     margin-bottom: 5px;
 }
 
-.nova-picker .import-sticker,
 .sticker-review button,
 .sticker-review select {
     display: flex;
@@ -420,15 +373,11 @@ html[data-keyboard] .chat-page main[data-wallpaper] .nova-compose {
     background: var(--brand-soft);
 }
 
-.nova-picker .import-sticker {
-    width: calc(100% - 16px);
-    margin: 0 8px 8px;
-    font-size: 14px;
-}
-
 .sticker-review[open] {
     margin: auto;
     width: min(360px, 92vw);
+    max-height: calc(100dvh - var(--safe-top) - var(--safe-bottom) - 16px);
+    overflow-y: auto;
     padding: 20px;
     border-radius: 24px;
     border: 0;

@@ -551,8 +551,8 @@ body[data-chatnova-theme] dialog.bubble-actions[open] [role="group"] button {
     flex-shrink: 0;
 }
 
-/* Photos and stickers, including uploads, in direct and group conversations. */
-.chat-page main:is(.chat-window, .group-thread) .message-row .message-bubble:has( > .nova-sticker) {
+/* Built-in and imported stickers, including uploads, in direct and group conversations. */
+.chat-page main:is(.chat-window, .group-thread) .message-row .message-bubble:has(> .nova-sticker, > .chat-photo[data-sticker="true"]) {
     background: transparent;
     border: 0;
     box-shadow: none;
@@ -560,16 +560,16 @@ body[data-chatnova-theme] dialog.bubble-actions[open] [role="group"] button {
     color: var(--text-primary);
 }
  
-.chat-page .message-row .message-bubble:has(  > .nova-sticker) .message-time {
+.chat-page .message-row .message-bubble:has(> .nova-sticker, > .chat-photo[data-sticker="true"]) .message-time {
     color: var(--text-secondary);
     opacity: 1;
     text-shadow: 0 0 3px var(--bg-panel), 0 0 1px var(--bg-panel);
 }
 
-.chat-page .message-row .message-bubble:has( > .nova-sticker) .message-ticks.is-delivered {
+.chat-page .message-row .message-bubble:has(> .nova-sticker, > .chat-photo[data-sticker="true"]) .message-ticks.is-delivered {
     color: inherit;
 }
 
-.chat-page .message-row .message-bubble:has( > .nova-sticker) .message-ticks.is-read {
+.chat-page .message-row .message-bubble:has(> .nova-sticker, > .chat-photo[data-sticker="true"]) .message-ticks.is-read {
     color: var(--brand) !important;
 }

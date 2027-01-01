@@ -157,7 +157,7 @@ export default function GroupThread({ owner, thread, onBack, onManage, covered, 
                 <ArrowDown size={15}/> Jump to latest</button>}
             {retryRead && <p role="alert">Couldn’t update read status. <button onClick={retryRead}>Retry</button></p>}
             {sendError && <p role="alert">{sendError}</p>}
-            <MessageInput group actions={actions} enabled={!!data} onQueue={queue} onSend={send}
+            <MessageInput owner={owner} group actions={actions} enabled={!!data} onQueue={queue} onSend={send}
                 message={draft} setMessage={text => { onDraft(text); setSendError(""); }} recipientId={thread.id}
                 onTyping={() => typing.update(true)} onStopTyping={() => typing.update(false)}/>
         </>}

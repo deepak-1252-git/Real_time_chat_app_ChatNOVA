@@ -2,6 +2,7 @@ import { useEffect, useEffectEvent, useRef, useState } from "react";
 import { generation, cache } from "../cache/client";
 import { syncGroupInbox } from "../cache/groups";
 import { recordMessage } from "../cache/chat";
+import { rememberSticker } from "../components/media/savedStickers";
 import { sendAttachment } from "../components/media/transfer";
 
 // Owned by the signed-in chat screen, independent of the currently open thread.
@@ -81,6 +82,12 @@ export function useAttachmentQueue(account) {
                 recordMessage(data.message, false);
             }
             jobs.current.delete(key);
+            // Local storage may be full. Never retry a confirmed send because of it.
+            if (kind === "sticker") {
+                void rememberSticker(account, blob).catch(() => {
+                    if (generation() === job.epoch) window.dispatchEvent(new Event("chatnova:sticker-save-failed"));
+                });
+            }
         } catch (error) {
             if (valid() && !abort.signal.aborted) {
                 job.retryOnReconnect = !error.status;

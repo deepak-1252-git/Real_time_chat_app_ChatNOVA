@@ -211,13 +211,13 @@ body[data-chatnova-theme] .chat-page { background: var(--bg-panel); }
         width: 100%;
         max-width: none;
     }
-    .emoji-sheet, .reaction-sheet {
+    .reaction-sheet {
         padding: 14px 8px;
         border: 0;
         background: var(--bg-panel);
         color: var(--text-primary);
     }
-    .emoji-sheet::backdrop, .reaction-sheet::backdrop { background: #061c1770; }
+    .reaction-sheet::backdrop { background: #061c1770; }
     .feed-toolbar input { height: 44px; }
     .feed-toolbar label svg { top: 14px; }
     .feed-section-title > a { display: inline-flex; min-height: 44px; align-items: center; }
@@ -235,4 +235,17 @@ body[data-chatnova-theme] .chat-page { background: var(--bg-panel); }
 @media (width < 768px) and (max-height: 420px) {
     .chat-page .thread-retention { display: none; }
     .chat-page .chat-window .message-input-area { padding-top: 3px; }
+}
+
+
+/* WebView tap flash and focus outlines are independent. */
+html[data-android-input] {
+    -webkit-tap-highlight-color: transparent;
+}
+html[data-android-input="pointer"] :focus-within {
+    outline: none !important;
+}
+html[data-android-input="pointer"] :is(.people-search [role="search"], .post-recipient-search):focus-within {
+    border-color: var(--border-subtle);
+    box-shadow: none;
 }

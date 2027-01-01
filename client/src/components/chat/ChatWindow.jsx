@@ -77,7 +77,7 @@ function ChatWindow({
             />
 
             {sendError && <p role="alert" className="thread-status">{sendError}</p>}
-            <MessageInput connected={connected} key={`compose-${selectedUser}`}
+            <MessageInput owner={currentUserId} connected={connected} key={`compose-${selectedUser}`}
                 message={message}
                 setMessage={setMessage}
                 actions={actions} onQueue={(kind, blob, replyTo) => uploads.enqueue({ kind, blob, peer: selectedUser, replyTo })}

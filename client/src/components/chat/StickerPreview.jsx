@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState } from "react";
 import { SendHorizontal } from "lucide-react";
-import { sharedMedia, stickerBlob } from "../media/stickers";
+import { sharedBlob, sharedMedia, stickerBlob } from "../media/stickers";
 import Modal from "../media/Modal";
 
 export function SharedSticker({ contacts, groups, onSend }) {
@@ -12,12 +12,11 @@ export function SharedSticker({ contacts, groups, onSend }) {
         const listener = sharedMedia.addListener("sticker", async () => {
             if (!mounted) return;
             try {
-                const { data, type } = await sharedMedia.takeSticker();
-                if (!mounted || !data) return;
-                const bytes = Uint8Array.from(atob(data), char => char.charCodeAt(0));
+                const blob = sharedBlob(await sharedMedia.takeSticker());
+                if (!mounted || !blob) return;
                 setRecipient("");
                 setError("");
-                setFile(new Blob([bytes], { type }));
+                setFile(blob);
             } catch (err) { if (mounted) setError(err.message || "Could not open sticker."); }
         });
         return () => { mounted = false; listener.then(handle => handle.remove()).catch(() => {}); };
@@ -67,6 +66,7 @@ export default function StickerPreview({ file, onClose, onSend, enabled = true, 
         <h2>Send sticker</h2>
         {preview?.file === file && <img src={preview.url} alt="Sticker preview"/>}
         {children}
+        <small>Sent stickers stay in Saved on this device, even after the message expires.</small>
         {error && <p role="alert">{error}</p>}
         <footer><button type="button" onClick={onClose}>Cancel</button>
             <button type="button" onClick={send} disabled={!enabled || preview?.file !== file}>
