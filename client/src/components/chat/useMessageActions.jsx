@@ -1,4 +1,6 @@
 import { useCallback, useState, useEffect, useRef } from "react";
+import { SaveAttachment } from "./ChatPhoto";
+import { stickerIds } from "./interactions";
 import { MessageTools, ReactionPill } from "./MessageTools";
 import { CheckSquare, Reply, Copy, Flag, Trash2, X } from "lucide-react";
 import { useMobileBack } from "../../hooks/useMobileBack";
@@ -179,6 +181,9 @@ export function useMessageActions({ rows: source, viewer, peer, thread, onReact,
             <div className="nova-tool-row">
                 <button type="button" onClick={() => { close(); chooseReply(active); }}><Reply/>Reply</button>
                 <button type="button" onClick={() => { close(); void copy([active]); }}><Copy/>Copy</button>
+                {(active.photo || active.voiceMs > 0 || stickerIds.includes(active.stickerId)) &&
+                    <SaveAttachment key={idOf(active)} message={active} peer={peer} thread={thread}
+                        onDone={feedback => { close(); if (feedback) setNotice(feedback); }}/>}
                 <button type="button" onClick={() => { toggle(idOf(active)); close(); }}><CheckSquare/>Select</button>
                 {owns(active, viewer) ?
                     <button type="button" className="danger" aria-label="Delete for everyone" onClick={() => setPopup({ ...popup, mode: "delete" })}><Trash2/>Delete</button> :

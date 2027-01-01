@@ -12,6 +12,7 @@ import { validPhoto } from "../media/transfer";
 import { PhotoDialog } from "../media/PhotoDialog";
 import "../../styles/camera.css";
 import SaveMedia from "../media/SaveMedia";
+import { stickerIds } from "./interactions";
 import VoicePlayer from "./VoicePlayer";
 
 const LiveCamera = lazy(() => import("../media/LiveCamera"));
@@ -109,15 +110,31 @@ export function SendPhotoDialog({ file, initialFilter, recipient, connected, onQ
     </Modal>;
 }
 
-function VisibleAttachment({ peer, id, voiceMs, thread, sticker }) {
+// Use the same authenticated request and cache entry for playback and saving.
+function useChatMedia({ peer, id, voiceMs, thread, stickerId }) {
     const resource = voiceMs ? import.meta.env.VITE_API_URL + "/api/messages/voice/" : endpoint;
     const path = thread ? (import.meta.env.VITE_API_URL || "") + "/api/groups/" + thread.id + "/messages/" + id + "/attachment" : resource + id;
     const key = thread ? ["media", "group", thread.id, thread.membership, id] : ["media", "chat", String(peer), id];
-    const { url, blob, busy, error, open } = useMedia(key,
-        signal => authFetch(path, { signal, cache: "no-store" }));
+    const local = stickerIds.includes(stickerId);
+    return useMedia(local ? ["media", "sticker", stickerId] : key, signal => local
+        ? fetch("/stickers/" + stickerId + ".webp", { signal })
+        : authFetch(path, { signal, cache: "no-store" }));
+}
+
+export function SaveAttachment({ message, peer, thread, onDone }) {
+    const { blob, error, open, busy } = useChatMedia({
+        peer, thread, id: message._id || message.id,
+        voiceMs: message.voiceMs, stickerId: message.stickerId
+    });
+    return <SaveMedia blob={blob} retry={error && !busy ? open : null} onDone={onDone}/>;
+}
+
+function VisibleAttachment(props) {
+    const { voiceMs, sticker } = props;
+    const { url, blob, busy, error, open } = useChatMedia(props);
     if (error && !busy) return <button type="button" onClick={open}>Unavailable · Retry</button>;
     if (!url) return <AttachmentPlaceholder voiceMs={voiceMs}/>;
-    return voiceMs ? <><VoicePlayer blob={blob} url={url} duration={voiceMs / 1000}/><SaveMedia blob={blob} url={url}/></>
+    return voiceMs ? <VoicePlayer blob={blob} url={url} duration={voiceMs / 1000}/>
         : <PhotoViewer src={url} saveBlob={blob} alt={sticker ? "Shared sticker" : "Shared chat photo"} />;
 }
 
