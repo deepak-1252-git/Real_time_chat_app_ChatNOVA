@@ -3,7 +3,10 @@ const Message = require("../models/Message");
 const Text = require("../models/GroupText");
 const { visibleTexts } = require("./groupAccess");
 
-const stickers = new Set(["wave", "love", "laugh", "sleep", "party", "cry", "yes", "wow", "cool"]);
+const stickers = new Set([
+    "wave", "love", "laugh", "sleep", "party", "cry", "yes", "wow", "cool",
+    "fox-kiss", "fox-shy", "fox-pizza", "fox-grumpy", "fox-facepalm", "fox-please", "fox-boba", "fox-flowers", "fox-cozy"
+]);
 const validId = id => typeof id === "string" && /^[a-f0-9]{24}$/.test(id);
 function extras(input = {}) {
     const { stickerId, replyTo } = input;
